@@ -13,6 +13,7 @@ PERIOD_MONTHS = {"month": 1, "quarter": 3, "half": 6, "year": 12}
 FOOD = "Lebensmittel & Drogerie"
 DAILY = "Freizeit & Alltag"
 DEFAULTS = [FOOD, "Mobilität", DAILY]
+COST_KEYS = ("housing", "fixed")
 HOUSING_CATEGORIES = {
     "wohnen",
     "wohnen nebenkosten",
@@ -83,7 +84,46 @@ def household_expense(row):
     )
 
 
-def monthly_costs(rows, series):
+def expense_categories(data):
+    return [k for k in data["categories"] if k not in ("Einkommen", "Umbuchung")]
+
+
+def suggested_limits(assignments):
+    limits = list(DEFAULTS)
+    for choice in assignments.values():
+        target = choice.get("single")
+        if target and target not in COST_KEYS and target not in limits:
+            limits.append(target)
+    return limits
+
+
+def assign_category(data, fields):
+    category = fields["category"]
+    if category not in expense_categories(data):
+        raise ValueError("Bitte eine gültige Ausgabenkategorie wählen.")
+    assignments = data.get("categoryAssignments", {})
+    single_targets = set(COST_KEYS).union(suggested_limits(assignments))
+    for plan in data["budgets"].values():
+        single_targets.update(plan["limits"])
+    choice = {}
+    for kind, allowed in (("single", single_targets), ("recurring", COST_KEYS)):
+        target = fields[kind]
+        if target == "":
+            continue
+        if not isinstance(target, str) or target not in allowed:
+            raise ValueError("Bitte einen gültigen Budgetposten wählen.")
+        choice[kind] = target
+    if choice:
+        data.setdefault("categoryAssignments", {})[category] = choice
+    else:
+        assignments.pop(category, None)
+
+
+def default_cost(category):
+    return "housing" if normalize(category) in HOUSING_CATEGORIES else "fixed"
+
+
+def monthly_costs(rows, series, assignments):
     """Price each recurring expense once, using the same latest debit as the schedule."""
     recurring = {
         group["id"]: group
@@ -106,12 +146,23 @@ def monthly_costs(rows, series):
     totals = Counter()
     for series_id, row in latest.items():
         group = recurring[series_id]
-        automatic = "housing" if normalize(row["category"]) in HOUSING_CATEGORIES else "fixed"
+        category = row["category"]
+        automatic = assignments.get(category, {}).get("recurring", default_cost(category))
         key = group.get("costGroup", automatic)
         amount = -row["cents"]
         monthly = round(amount * 52 / 12) if group["period"] == "week" else amount
         group.update(budgetKey=key, automaticKey=automatic, monthly=monthly)
         totals[key] += monthly
+    for row in rows:
+        if row.get("monthlyCost"):
+            row["costKey"] = recurring[row["series"]]["budgetKey"]
+        elif variable(row):
+            target = assignments.get(row["category"], {}).get("single")
+            if target in COST_KEYS:
+                # Count the actual debit without creating a monthly commitment.
+                row["costKey"] = target
+            elif target:
+                row["assignedBucket"] = target
     return totals
 
 
@@ -122,7 +173,7 @@ def assign_cost(data, fields, current):
     if choice not in ("auto", "housing", "fixed", "variable"):
         raise ValueError("Bitte einen gültigen Budgetposten wählen.")
     rows, series = classified(data, current)
-    monthly_costs(rows, series)
+    monthly_costs(rows, series, data.get("categoryAssignments", {}))
     group = next((s for s in series if s["id"] == fields["id"] and "budgetKey" in s), None)
     if not group or group["last"] != fields.get("last"):
         raise ValueError("Die Zahlung hat sich geändert. Bitte die Aufschlüsselung neu öffnen.")
@@ -136,7 +187,7 @@ def assign_cost(data, fields, current):
 
 
 def variable(row):
-    return household_expense(row) and row.get("status") != "confirmed" and not row.get("monthlyCost")
+    return household_expense(row) and row.get("status") != "confirmed" and not row.get("costKey")
 
 
 def bucket_choices(category):
@@ -147,11 +198,14 @@ def bucket_choices(category):
 
 
 def bucket(row, keys):
+    if "assignedBucket" in row:
+        return row["assignedBucket"]
     return next((k for k in bucket_choices(row["category"]) if k in keys), "Sonstiges")
 
 
-def suggest(rows, series, current, monthly_income):
-    costs = monthly_costs(rows, series)
+def suggest(rows, series, current, monthly_income, assignments):
+    costs = monthly_costs(rows, series, assignments)
+    limits = suggested_limits(assignments)
     start = current.replace(day=1)
     totals = defaultdict(Counter)
     first = start
@@ -161,7 +215,7 @@ def suggest(rows, series, current, monthly_income):
         first = min(first, date.fromisoformat(row["date"]))
         part = totals[row["date"][:7]]
         if variable(row):
-            part[bucket(row, DEFAULTS)] -= row["cents"]
+            part[bucket(row, limits)] -= row["cents"]
     # A partial first month and the current month should not skew the estimate.
     months = [
         month_of(shift(start, "month", -n))
@@ -173,7 +227,7 @@ def suggest(rows, series, current, monthly_income):
     def typical(key):
         return round(median(totals[m][key] for m in sample)) if sample else 0
 
-    values = {key: typical(key) for key in DEFAULTS}
+    values = {key: typical(key) for key in limits}
     return dict(
         income=monthly_income,
         housing=costs["housing"],
@@ -379,7 +433,8 @@ def report(data, rows, series, current, month):
     moves = payments(data, rows)
     goals = goals_at(data, rows, moves, current)
     earnings_view = earnings.summarize(data, rows, series, current)
-    proposed = suggest(rows, series, current, earnings_view["monthly"])
+    assignments = data.get("categoryAssignments", {})
+    proposed = suggest(rows, series, current, earnings_view["monthly"], assignments)
 
     def plan_for(m):
         prior = max((key for key in data["budgets"] if key <= month_of(m)), default=None)
@@ -433,6 +488,11 @@ def report(data, rows, series, current, month):
         suggested=proposed,
         spending=spending,
         allowance=allowance(plan, spending, projection, balance, current, month),
+        categoryAssignments=assignments,
+        categoryDefaults={
+            name: dict(single=bucket_choices(name), recurring=default_cost(name))
+            for name in expense_categories(data)
+        },
         bucketChoices=choices,
         goals=goals,
         movements=moves,

@@ -394,7 +394,7 @@ class Preview:
         for r in sorted(self.added, key=lambda r: r["date"], reverse=True)[:5]:
             classified = decorate(r, [rule for rule in rules if r["seq"] > rule["after"]], own)
             sample.append(
-                {key: classified[key] for key in ("date", "shop", "category", "cents", "logo")}
+                {key: classified[key] for key in ("date", "shop", "category", "note", "cents", "logo")}
             )
         return dict(
             token=self.token,

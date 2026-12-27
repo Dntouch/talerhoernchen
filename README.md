@@ -29,6 +29,8 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 - Tippe auf **Kontostand**, um [die einzelnen Konten und ihren Stand](docs/kontostaende.png) zu sehen. Fürs Budget zählt das Girokonto. Mit Tagesgeld und Kinderkonten liegen die Salden zusammen bei 8.475 €. Aktualisierungen erfolgen manuell.
 - **Fixkosten** schlägt einen vierteljährlichen Beitrag vor. Bestätige den Sportverein und wähle **Rücklage bilden**. In der 90-Tage-Prognose erscheint die Rechnung einmal.
 - **Top-Zahlungsempfänger** fasst unterschiedliche Buchungstexte zusammen. Blende Fixkosten aus, wähle den Zeitraum oder öffne die zugrunde liegenden Umsätze.
+- **Umsätze** zeigt deine [Notizen zu Buchungen](talerhoernchen/DOCS.md#kategorien-und-notizen). Für Kategorie und Notiz kannst du getrennt wählen, ob sie auch für andere Buchungen gelten.
+- Unter **Budget → [Kategorien zuordnen](talerhoernchen/DOCS.md#kategorien-zuordnen)** legst du fest, welche Ausgaben zum Beispiel zu „Wohnen & Nebenkosten“ zählen. Einzelkäufe und regelmäßige Zahlungen lassen sich getrennt zuordnen.
 - **Einstellungen → Händler & Zuordnungsregeln** zeigt die lokalen Regeln. Prüfe Treffer, bevor du eine Regel auf frühere Buchungen anwendest.
 - **Sparen** trennt Rücklagen für Rechnungen, Sparziele mit Zielbetrag und fortlaufende Sparpläne. Für ein Kinderkonto reicht bei Bedarf die ausgehende Buchung des Haushaltskontos.
 - **Demo** öffnet die Ersteinrichtung oder setzt alle Beispiele zurück. Änderungen gehen beim Neustart verloren. Bitte ausschließlich Beispieldaten verwenden.

@@ -19,6 +19,7 @@ import {
   icon,
   logo,
   note,
+  notePreview,
   api,
   close,
   reload,
@@ -147,7 +148,7 @@ function preview(p) {
     ${
       p.sample.length > 0 &&
       h`<details class="csvRows"><summary>Neue Buchungen ansehen (${p.sample.length} von ${p.added})</summary>
-      ${p.sample.map((r) => h`<div class="row">${logo(r)}<span class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${r.category || 'Zu prüfen'}</small></span><b>${euro(r.cents)}</b></div>`)}
+      ${p.sample.map((r) => h`<div class="row">${logo(r)}<span class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${r.category || 'Zu prüfen'}</small>${notePreview(r.note)}</span><b>${euro(r.cents)}</b></div>`)}
     </details>`
     }
     <div class="csvButtons">

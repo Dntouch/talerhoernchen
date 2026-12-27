@@ -178,6 +178,10 @@ def label(value, limit=80, *, optional=False):
     return value.strip()
 
 
+def booking_note(value):
+    return label(value, 1000, optional=True)
+
+
 def number(value, lower=0, upper=10**12):
     if type(value) is not int or not lower <= value <= upper:
         raise ValueError("Ungültiger Betrag oder Zahlenwert.")
@@ -233,6 +237,7 @@ def validate_rule(fields):
     return dict(
         name=label(fields.get("name")),
         category=label(fields.get("category", ""), 40, optional=True),
+        note=booking_note(fields.get("note", "")),
         logo=validate_logo(fields.get("logo", "auto")),
         conditions=clean,
         active=fields.get("active", True) is True,
@@ -269,24 +274,40 @@ def rule_matches(row, rule):
     return result
 
 
+def assignment_only(rule):
+    # Existing vaults use categoryOnly for rules created from a booking.
+    return rule.get("assignmentOnly") or rule.get("categoryOnly")
+
+
 def decorate(row, rules, own_ibans):
     item = row.copy()
     shop, logo, category = automatic(item["name"], item["purpose"], item["cents"])
     if item.get("peer") in own_ibans:
         category = "Umbuchung"
+    merchant_found = False
     for rule in rules:
-        if rule["active"] and rule_matches(item, rule):
-            if "rule" not in item:
-                item["rule"] = rule["id"]
-                category = rule["category"] or category
-            # A category for a payment service must not rename every shop it processes.
-            if rule.get("categoryOnly"):
-                continue
+        if merchant_found and not rule.get("note"):
+            continue
+        if not rule["active"] or not rule_matches(row, rule):
+            continue
+        # Notes have their own priority, independent of the category and merchant.
+        if rule.get("note") and "noteRule" not in item:
+            item["noteRule"] = rule["id"]
+            item["autoNote" if "note" in row else "note"] = rule["note"]
+        assignment = assignment_only(rule)
+        if "rule" not in item and (rule["category"] or not assignment):
+            item["rule"] = rule["id"]
+            category = rule["category"] or category
+        if not merchant_found and not assignment:
             shop = rule["name"]
             if rule["logo"] != "auto":
                 logo = rule["logo"]
             elif not logo:
                 logo = extra_icon(shop)
+            merchant_found = True
+        if merchant_found and "noteRule" in item:
             break
     item.update(shop=shop, logo=logo, manual="category" in row, category=row.get("category", category))
+    item["manualNote"] = "note" in row
+    item.setdefault("note", "")
     return item

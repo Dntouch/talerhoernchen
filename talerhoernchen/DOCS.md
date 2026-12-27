@@ -53,7 +53,7 @@ Bei einem leeren Monat öffnet **Alle Monate anzeigen** die passenden Buchungen 
 
 Öffne **Umsätze aktualisieren** in der Kopfzeile und tippe auf dein Konto. Du siehst den letzten Import, den Zeitraum der letzten Datei und den Stichtag des Saldos. Exportiere am besten ab dem letzten enthaltenen Buchungstag oder einige Tage davor. Bei einer passenden IBAN und einem neueren datierten Saldo schlägt die Vorschau den neuen Wert vor. Ein älterer datierter Saldo ist gesperrt. Du kannst auch ausschließlich den Saldo aktualisieren.
 
-Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag, Zahlungspartner, Verwendungszweck, Gegenkonto und Kundenreferenz. Kommen zwei identische Buchungen in derselben Datei vor, zählen beide. Individuelle Kategorien bleiben bei einem erneuten Import erhalten. Geänderte Buchungstexte, Referenzen oder unvollständige Tagesexporte können zu Abweichungen führen.
+Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag, Zahlungspartner, Verwendungszweck, Gegenkonto und Kundenreferenz. Kommen zwei identische Buchungen in derselben Datei vor, zählen beide. Individuelle Kategorien und Notizen bleiben bei einem erneuten Import erhalten. Geänderte Buchungstexte, Referenzen oder unvollständige Tagesexporte können zu Abweichungen führen.
 
 Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen. Ein optionaler späterer FinTS-Abruf nutzt dieselbe IBAN. Prüfe in diesem Fall Überschneidungen, weil sich die Buchungstexte beider Quellen unterscheiden können.
 
@@ -65,17 +65,23 @@ Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buc
 
 ## Zuordnungen und Wiederholungen
 
-Wenn du eine Buchung bearbeitest oder erfasst und eine Kategorie wählst, erscheint direkt darunter **Kategorie anwenden auf**.
+### Kategorien und Notizen
+
+Öffne unter **Umsätze** eine Buchung oder erfasse eine neue. In **Notiz** kannst du bis zu 1.000 Zeichen mit Zeilenumbrüchen eintragen. Der Verwendungszweck bleibt erhalten. Die Umsatzsuche findet auch Wörter aus deinen Notizen. Unter **Alle Umsätze** kannst du nach **Mit Notiz** und **Ohne Notiz** filtern.
+
+Für **Kategorie** und **Notiz** wählst du den Geltungsbereich getrennt. So kannst du alle Einkäufe bei einem Händler der Kategorie „Einkäufe“ zuordnen und „Geburtstagsgeschenk für Mia“ nur bei einem Einkauf vermerken.
 
 - **Nur diese Buchung** ist vorausgewählt. Bestehende Regeln bleiben unverändert.
 - **Diese und künftige Buchungen** berücksichtigt auch alle passenden Buchungen, die du später importierst oder erfasst.
-- **Alle bisherigen und künftigen Buchungen** bezieht zusätzlich die bereits gespeicherten Buchungen aller Monate ein. Andere manuell zugewiesene Kategorien bleiben erhalten.
+- **Alle bisherigen und künftigen Buchungen** bezieht zusätzlich die bereits gespeicherten Buchungen aller Monate ein. Andere manuell zugewiesene Kategorien und Notizen bleiben erhalten.
 
 Die beiden letzten Optionen speichern eine Regel für denselben Zahlungspartner und dieselbe Zahlungsrichtung auf allen Konten. Maßgeblich ist der Name aus der Buchung. Eine Regel für Ausgaben an PayPal kann deshalb mehrere Händler betreffen. Erstattungen, Händlernamen und Logos bleiben dabei unverändert.
 
+Wenn du eine automatisch zugewiesene Notiz änderst oder leerst, gilt das zunächst nur für diese Buchung. Mit **Notiz aus Regel übernehmen** stellst du die automatische Zuordnung wieder her. Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du die Notiz einer Regel ändern, ihre Bedingungen anpassen oder die Regel löschen.
+
 ### Händlerregeln und Wiederholungen
 
-- Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du Schreibweisen zusammenführen, eigene Logos auswählen und Bedingungen für Empfänger, Verwendungszweck, Betrag, IBAN, Richtung oder Konto kombinieren. UND bindet stärker als ODER. Die letzte passende aktive Regel gewinnt. Manuell vergebene Kategorien bleiben erhalten.
+- Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du Schreibweisen zusammenführen, eigene Logos auswählen und Bedingungen für Empfänger, Verwendungszweck, Betrag, IBAN, Richtung oder Konto kombinieren. UND bindet stärker als ODER. Die App wertet Notiz und Kategorie getrennt aus. Manuell vergebene Kategorien und Notizen haben Vorrang.
 - Prüfe mit **Passende Buchungen prüfen** die Treffer, bevor du die Regel rückwirkend anwendest. Bei Zahlungsdiensten wie PayPal hilft ein zusätzlicher Begriff aus dem Verwendungszweck.
 - Auch frühere Buchungen erhalten die neuen Logos ohne erneuten Import. Bei „Aldi“ ohne Zusatz erscheint das Logo von ALDI Süd, bei „ALDI Nord“ weiterhin das von ALDI Nord. „Getraenkesupermarkt/Voerde“ zeigt das Logo von trinkgut. Diese Zuordnungen ändern weder den Namen noch die Kategorie.
 - Bei allgemeinen Bezeichnungen wie „Baeckerei“ oder „Parkhaus“ zeigt die App ein passendes Symbol. Unter **Logo ändern** kannst du ein Logo, ein Symbol, die Initialen oder ein eigenes Bild wählen.
@@ -150,19 +156,29 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 ## Budget und Prognose lesen
 
+### Kategorien zuordnen
+
+Öffne **Budget → Kategorien zuordnen** oder **Einstellungen → Kategorien zuordnen**. Wähle eine Ausgabenkategorie und lege getrennt fest, wohin Einzelbuchungen und wöchentliche oder monatliche Zahlungen zählen. Mit **Zuordnung speichern** gilt die Wahl für alle Monate und Haushaltskonten. Unter **Eigene Zuordnungen** kannst du sie ändern oder mit **Auto** zurücksetzen.
+
+Wenn zum Beispiel ein Möbelkauf der Kategorie „Wohnen“ unter „Freizeit & Alltag“ erscheint, wähle für **Wohnen → Einzelbuchungen** den Posten **Wohnen & Nebenkosten**. Dort erscheint der Kauf im Buchungsmonat unter **Einzelbuchungen**. Er belastet das Alltagsbudget nicht mehr und erzeugt keine künftigen Zahlungen. Der laufende Monatsbetrag für die Miete bleibt gleich.
+
+Für Einzelbuchungen stehen auch die variablen Monatslimits zur Auswahl. Eine eigene Zuordnung hat Vorrang vor der automatischen Verteilung. Für regelmäßige Zahlungen wählst du zwischen **Wohnen & Nebenkosten** und **Sonstige Fixkosten**. Die manuelle Zuordnung einer bestimmten Serie hat Vorrang. Gespeicherte Planbeträge bleiben bestehen, bis du ein geändertes Budget übernimmst.
+
+### Fixkosten und Monatslimits
+
 Tippe im **Monatsplan** auf **Wohnen & Nebenkosten** oder **Sonstige Fixkosten**. Du siehst pro Zahlung den Empfänger, das Intervall, den Monatsbetrag und ob die Serie bestätigt ist. Ein weiterer Klick öffnet die zugehörigen Buchungen. In der Demo ergeben 1.350 € Miete, 215 € für die Stadtwerke und 35 € für Wasser zusammen 1.600 €.
 
 Über den **Stift** neben einer Zahlung kannst du die **Zuordnung ändern**. Wähle den passenden Fixkostenposten und tippe auf **Zuordnung speichern**. Die Auswahl gilt für diese Serie und künftige passende Buchungen. Andere Zahlungen an denselben Empfänger behalten ihre Zuordnung. **Automatisch** verwendet wieder die Kategorie der letzten Buchung. In beiden Fällen bleibt der Bestätigungsstatus der Serie erhalten.
 
-Wähle **Variable Ausgabe**, wenn die App eine Wiederholung irrtümlich erkannt hat. Damit beendest du die Wiederholung für die ganze Serie. Die Buchungen zählen wieder zu den variablen Ausgaben und die zugehörigen Termine entfallen in der Kontoprognose.
+Wähle **Variable Ausgabe** oder **Als Einzelbuchungen behandeln**, wenn die App eine Wiederholung irrtümlich erkannt hat. Damit beendest du die Wiederholung für die ganze Serie. Die Buchungen folgen wieder der Zuordnung für Einzelbuchungen und die zugehörigen Termine entfallen in der Kontoprognose.
 
 Ist nur die Kategorie einer einzelnen Buchung falsch, öffne **Letzte Buchung bearbeiten** oder wähle die Buchung in der Liste der Zahlung aus. Bei variablen Ausgaben kannst du direkt auf die Buchung tippen. Mit **Nur diese Buchung** bleibt die Korrektur auf diesen Umsatz beschränkt.
 
-Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Wohnen und Energie zählen zu den Wohnkosten. Alle übrigen Serien mit diesen Intervallen zählen zu den sonstigen Fixkosten. Ihre Buchungen werden aus den variablen Ausgaben herausgerechnet. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
+Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Standardmäßig zählen Wohnen und Energie zu den Wohnkosten und die übrigen Serien mit diesen Intervallen zu den sonstigen Fixkosten. Ihre Buchungen werden aus den variablen Ausgaben herausgerechnet. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
 
-Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung zählt sie wieder zu den variablen Ausgaben. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
+Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
 
-Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Monat zu sehen. Eigene Limits haben schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
+Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Monat zu sehen. Bei automatischer Zuordnung haben eigene Limits schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
 
 Für den Vorschlag verwendet Talerhörnchen den Median der variablen Ausgaben aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet.
 

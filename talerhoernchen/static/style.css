@@ -73,6 +73,7 @@ small {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   letter-spacing: inherit;
@@ -742,6 +743,7 @@ img.brand {
   }
 }
 input,
+textarea,
 select {
   width: 100%;
   border: 1px solid #b7c5d3;
@@ -752,6 +754,15 @@ select {
   min-width: 0;
   outline-color: var(--teal);
   font-weight: 490;
+}
+textarea {
+  resize: vertical;
+}
+.bookingNote {
+  color: var(--teal);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .field {
   display: flex;
@@ -775,24 +786,24 @@ input[type='radio'] {
   accent-color: var(--teal);
   flex: none;
 }
-.categoryScope {
+.assignmentScope {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
 }
-.categoryScope legend {
+.assignmentScope legend {
   padding: 0;
   font-weight: 600;
 }
-.categoryScope label {
+.assignmentScope label {
   min-height: 40px;
   padding: 6px 0;
 }
-.categoryScope input {
+.assignmentScope input {
   margin: 0;
 }
-.categoryScope small {
+.assignmentScope small {
   margin-top: 4px;
 }
 dialog {
@@ -1345,6 +1356,7 @@ body:has(dialog[open]) {
     margin: 0 0 16px;
   }
   .field input,
+  textarea,
   select,
   input {
     font-size: 16px;

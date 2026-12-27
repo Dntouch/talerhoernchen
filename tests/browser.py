@@ -158,7 +158,7 @@ def test_views(page, url):
     capture(page, "rule-form")
     categories = page.evaluate("list => list.sort((a, b) => a.localeCompare(b, 'de-DE'))", CATEGORIES)
     assert page.locator("#rule [name=category] option").all_text_contents() == [
-        "Nur Händler & Logo",
+        "Keine Kategorie vorgeben",
         *categories,
     ]
     page.select_option("#rule [name=category]", label="Drogerie")
@@ -409,14 +409,15 @@ def test_category_scope(page, url):
     click(page, "bookingEdit")
     assert page.locator(".categoryScope").is_hidden()
     page.select_option("#edit [name=cat]", "Freizeit")
-    assert page.get_by_label("Nur diese Buchung").is_checked()
-    page.get_by_label("Diese und künftige Buchungen", exact=True).check()
+    scope = page.locator(".categoryScope")
+    assert scope.get_by_label("Nur diese Buchung").is_checked()
+    scope.get_by_label("Diese und künftige Buchungen", exact=True).check()
     page.select_option("#edit [name=cat]", "")
     assert page.locator(".categoryScope").is_hidden()
     page.select_option("#edit [name=cat]", "+")
-    assert page.get_by_label("Nur diese Buchung").is_checked()
+    assert scope.get_by_label("Nur diese Buchung").is_checked()
     page.fill("#edit [name=custom]", "Onlinekäufe")
-    page.get_by_label("Alle bisherigen und künftigen Buchungen").check()
+    scope.get_by_label("Alle bisherigen und künftigen Buchungen").check()
     hint = page.locator(".categoryScope small").inner_text()
     assert "Ausgaben an „PayPal“" in hint and "mehrere Händler" in hint
     capture(page, "category-scope")
@@ -433,7 +434,7 @@ def test_category_scope(page, url):
         page.fill("#new [name=amount]", "10")
         if category:
             page.select_option("#new [name=category]", category)
-            page.get_by_label("Alle bisherigen und künftigen Buchungen").check()
+            scope.get_by_label("Alle bisherigen und künftigen Buchungen").check()
             page.select_option("#new [name=direction]", "in")
             assert "Eingänge von „PayPal“" in page.locator(".categoryScope small").inner_text()
             page.select_option("#new [name=direction]", "out")
@@ -449,6 +450,93 @@ def test_category_scope(page, url):
     assert page.locator("#rule [name=category]").input_value() == "Digitales"
 
 
+def test_notes_and_categories(page, url):
+    page.goto(url + "notes/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "entries")
+    page.fill("#query", "Amazon")
+    assert page.locator(".booking").count() == 2
+    click(page, "bookingEdit")
+    assert page.locator(".noteScope").is_hidden()
+    page.select_option("#edit [name=cat]", "Freizeit")
+    page.fill("#edit [name=note]", "Neue Wohnung\nKüche & Bad")
+    scope = page.locator(".noteScope")
+    assert scope.get_by_label("Nur diese Buchung").is_checked()
+    scope.get_by_label("Alle bisherigen und künftigen Buchungen").check()
+    assert page.locator(".categoryScope").get_by_label("Nur diese Buchung").is_checked()
+    capture(page, "booking-note")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.fill("#query", "wohnung küche")
+    tags = page.locator(".booking .tag")
+    assert tags.all_inner_texts() == ["Freizeit", "Einkäufe"]
+    assert page.locator(".bookingNote").count() == 2
+    capture(page, "noted-entries")
+    page.locator(".booking").last.click()
+    assert page.locator("[name=autoNote]").is_checked()
+    page.fill("#edit [name=note]", "")
+    assert not page.locator("[name=autoNote]").is_checked()
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert tags.all_inner_texts() == ["Freizeit"]
+    page.fill("#query", "Amazon")
+    page.select_option(".filter [name=type]", "unnoted")
+    assert tags.all_inner_texts() == ["Einkäufe"]
+    click(page, "bookingEdit")
+    page.check("[name=autoNote]")
+    assert page.locator("#edit [name=note]").input_value() == "Neue Wohnung\nKüche & Bad"
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.select_option(".filter [name=type]", "noted")
+    assert tags.all_inner_texts() == ["Freizeit", "Einkäufe"]
+    click(page, "bookingEdit")
+    page.get_by_role("button", name="Notizregel bearbeiten").click()
+    assert page.locator("#rule [name=note]").input_value() == "Neue Wohnung\nKüche & Bad"
+    page.fill("#rule [name=note]", "Einrichtung")
+    page.click("#rule button[type=submit]")
+    page.wait_for_selector(".bookingNote:has-text('Einrichtung')", state="attached")
+
+    click(page, "go", "budget")
+    page.fill("#budget [name=income]", "5200")
+    click(page, "categoryBudget")
+    page.select_option("#categoryBudget [name=category]", "Einkäufe")
+    assert "Freizeit & Alltag" in page.locator("[name=single] option:checked").inner_text()
+    page.select_option("[name=single]", "housing")
+    for width in (1380, 320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"category-budget-{width}")
+    page.click("#categoryBudget button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert page.locator("#budget [name=income]").input_value() == "5200"
+    click(page, "costDetails", "housing")
+    assert page.locator(".costSummary strong").inner_text() == "1.600 €"
+    assert "1.739" in page.locator(".costSummary").inner_text()
+    assert "Amazon" in page.locator("[data-act=editSingleCost]").inner_text()
+    capture(page, "category-housing")
+    click(page, "editSingleCost")
+    assert page.locator("#edit [name=note]").input_value() == "Einrichtung"
+    click(page, "close")
+    click(page, "go", "settings")
+    click(page, "categoryBudget")
+    page.locator("#dialog [data-act=categoryBudget]").click()
+    assert page.locator("[name=single]").input_value() == "housing"
+    page.select_option("[name=single]", "")
+    page.click("#categoryBudget button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "budget")
+    click(page, "limitDetails", "Freizeit & Alltag")
+    assert page.locator("#dialog .booking:has-text('Amazon')").count() == 2
+    click(page, "close")
+    click(page, "categoryBudget")
+    page.select_option("#categoryBudget [name=category]", "Telefon & Internet")
+    page.select_option("[name=recurring]", "housing")
+    page.click("#categoryBudget button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "costDetails", "housing")
+    assert "Vodafone" in page.locator("#dialog").inner_text()
+    click(page, "close")
+
+
 def test_offline(page, url):
     page.goto(url + "offline/")
     password = "Beispiel mit Umlauten ö 27!"
@@ -462,12 +550,15 @@ def test_offline(page, url):
     click(page, "exitSetup")
     click(page, "newBooking")
     page.fill("#new [name=name]", "EDEKA <test>")
+    text = "Obst & Gemüse\n</textarea><b>Text</b>"
+    page.fill("#new [name=note]", text)
     page.fill("#new [name=amount]", "13,75")
     page.click("#new button[type=submit]")
     page.wait_for_selector('.forecast:has-text("1.986,25")')
     click(page, "lock")
     page.wait_for_selector("#unlock")
     assert "EDEKA" not in page.content()
+    assert "Gemüse" not in page.content()
     time.sleep(1.05)
     page.fill("[name=password]", "Falsches Passwort")
     page.click("#unlock button[type=submit]")
@@ -495,7 +586,9 @@ def test_offline(page, url):
     page.wait_for_selector('.forecast:has-text("1.986,25")')
     click(page, "go", "entries")
     assert page.locator(".booking .tag").inner_text() == "Lebensmittel"
+    assert not page.locator(".bookingNote b").count()
     click(page, "bookingEdit")
+    assert page.locator("#edit [name=note]").input_value() == text
     page.select_option("#edit [name=cat]", "+")
     page.fill("#edit [name=custom]", "Ärzte")
     page.click("#edit button[type=submit]")
@@ -872,6 +965,7 @@ if __name__ == "__main__":
             {
                 "/demo": create_app(folder, True, True),
                 "/budget": create_app(folder, True, True),
+                "/notes": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
@@ -900,6 +994,7 @@ if __name__ == "__main__":
             test_views(page, url)
             test_payday(page, url)
             test_category_scope(page, url)
+            test_notes_and_categories(page, url)
             test_offline(page, url)
             test_csv_history(page, url)
             test_csv(page, url)

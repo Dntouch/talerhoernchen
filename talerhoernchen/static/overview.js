@@ -33,6 +33,7 @@ import {
   euro,
   cents,
   select,
+  alphabetical,
   categoryOptions,
   cash,
   submit,
@@ -52,6 +53,7 @@ const getMain = () => $('#main')
 const costNames = { housing: 'Wohnen & Nebenkosten', fixed: 'Sonstige Fixkosten' }
 const savingNames = { reserve: 'Rücklagen', plan: 'Sparpläne', goal: 'Sparziele' }
 const costSeries = (key) => d.series.filter((s) => s.budgetKey === key)
+const singleCosts = (key) => monthRows().filter((r) => r.costKey === key && !r.monthlyCost)
 const tiles = (txt, page) => header(txt, ib('go', 'chevron-right', 'Details zu ' + txt, page))
 const reserved = (kind) =>
   sum(
@@ -86,7 +88,7 @@ function planRows() {
   ]
 }
 function ledgerTotals() {
-  const fixed = monthRows().filter((x) => x.monthlyCost)
+  const fixed = monthRows().filter((x) => x.costKey)
   const income = d.stats.at(-1).income
   return { fixed, paid: sum(fixed, (x) => -x.cents), income }
 }
@@ -360,13 +362,16 @@ function budgetLink(action, key, name, detail) {
 function costRow(key, value) {
   const calculated = d.suggested[key]
   const groups = costSeries(key)
+  const singles = singleCosts(key)
   const count = groups.length === 1 ? '1 Zahlung' : groups.length + ' Zahlungen'
   const pending = groups.some((s) => s.status === 'suggested')
   // Fill empty positions in the draft only. The saved plan still applies until submission.
   const fill = !value && calculated > 0 && d.month >= current()
-  const detail = groups.length
+  let detail = groups.length
     ? (pending ? 'Vorschlag' : count) + ' · ' + euro(calculated)
     : 'Keine Serie erkannt'
+  if (singles.length)
+    detail = (groups.length ? detail + ' · ' : '') + 'Einzeln gebucht ' + euro(sum(singles, (r) => -r.cents))
   return h`<div class="row">
     ${budgetLink('costDetails', key, costNames[key], detail + (fill ? ' · bisher 0 €' : ''))}
     ${cash(key, '', fill ? calculated : value)}
@@ -426,8 +431,57 @@ async function changeBudgetItem(action, params) {
   updated.oninput()
 }
 
+actions.categoryBudget = (selected) => {
+  const categories = alphabetical(Object.keys(d.categoryDefaults))
+  const selectedCategory = selected || (categories.includes('Wohnen') ? 'Wohnen' : categories[0])
+  const limits = alphabetical(new Set([...Object.keys(d.suggested.limits), ...Object.keys(d.plan.limits)]))
+  const name = (key) => (Object.hasOwn(costNames, key) ? costNames[key] : key)
+  show(
+    'Kategorien zuordnen',
+    h`<form id="categoryBudget" class="stack">
+      ${select('category', 'Ausgabenkategorie', categories, selectedCategory)}
+      <div id="categoryTargets" class="stack"></div>
+      <small>Gilt für alle Monate und Haushaltskonten. Einzelbuchungen zählen nur im Buchungsmonat. Manuelle Zuordnungen einzelner Serien und gespeicherte Planbeträge bleiben erhalten.</small>
+      ${submit('Zuordnung speichern')}
+    </form>
+    ${
+      Object.keys(d.categoryAssignments).length > 0 &&
+      h`<h3 class="smalltitle">Eigene Zuordnungen</h3>
+      ${alphabetical(Object.keys(d.categoryAssignments)).map((category) => {
+        const { single, recurring } = d.categoryAssignments[category]
+        return btn(
+          'categoryBudget',
+          h`${glyph(category)}<span class="grow"><b>${category}</b>
+          ${single && h`<small>Einzeln · ${name(single)}</small>`}
+          ${recurring && h`<small>Regelmäßig · ${name(recurring)}</small>`}</span>${icon('pencil', 16)}`,
+          'row',
+          category,
+        )
+      })}`
+    }`,
+  )
+  const f = form('categoryBudget', async (values) => {
+    await changeBudgetItem('assign-category', values)
+    close()
+    toast('Zuordnung für „' + values.category + '“ gespeichert')
+  })
+  const category = f.elements.category
+  category.onchange = () => {
+    const defaults = d.categoryDefaults[category.value]
+    const current = d.categoryAssignments[category.value] || {}
+    const single = defaults.single.find((key) => Object.hasOwn(d.plan.limits, key)) || 'Sonstiges'
+    const targets = (key) => [['', 'Auto · ' + name(key)], ...Object.entries(costNames)]
+    $('#categoryTargets').innerHTML = h`
+      ${select('single', 'Einzelbuchungen', [...targets(single), ...limits], current.single)}
+      ${select('recurring', 'Wöchentliche und monatliche Zahlungen', targets(defaults.recurring), current.recurring)}`
+  }
+  category.onchange()
+}
+
 actions.assignCost = (id, button) => {
   const group = d.series.find((s) => s.id === id)
+  const singleTarget = d.categoryAssignments[entry(group.last).category]?.single
+  const singleCost = Object.hasOwn(costNames, singleTarget)
   const item = button.closest('.costItem')
   const expanded = item.querySelector('#assignment')
   $('#assignment')?.remove()
@@ -441,7 +495,7 @@ actions.assignCost = (id, button) => {
       [
         ['auto', 'Automatisch · ' + costNames[group.automaticKey]],
         ...Object.entries(costNames),
-        ['variable', 'Variable Ausgabe'],
+        ['variable', singleCost ? 'Als Einzelbuchungen behandeln' : 'Variable Ausgabe'],
       ],
       group.costGroup || 'auto',
     )}
@@ -452,7 +506,7 @@ actions.assignCost = (id, button) => {
   )
   const f = form('assignment', async ({ assignment }) => {
     await changeBudgetItem('assign-cost', { id, last: group.last, assignment })
-    const target = d.series.find((s) => s.id === id)?.budgetKey
+    const target = entry(group.last).costKey
     const name = entry(group.last).shop
     actions.costDetails(group.budgetKey)
     const message =
@@ -472,7 +526,11 @@ actions.assignCost = (id, button) => {
   selectGroup.onchange = () => {
     f.querySelector('small').textContent =
       selectGroup.value === 'variable'
-        ? 'Beendet die Wiederholung für diese Serie. Die Buchungen zählen zu den variablen Ausgaben und künftige Termine entfallen in der Kontoprognose.'
+        ? singleCost
+          ? 'Beendet die Wiederholung. Die letzte Buchung zählt dann einzeln zu „' +
+            costNames[singleTarget] +
+            '“.'
+          : 'Beendet die Wiederholung für diese Serie. Die Buchungen zählen zu den variablen Ausgaben und künftige Termine entfallen in der Kontoprognose.'
         : 'Gilt für diese Serie und künftige passende Buchungen. Kategorie und Bestätigungsstatus bleiben erhalten.'
   }
   selectGroup.onchange()
@@ -510,7 +568,12 @@ actions.costBookings = (id) => {
 
 actions.costDetails = (key) => {
   const groups = costSeries(key).sort((a, b) => b.monthly - a.monthly)
+  const singles = singleCosts(key)
   const total = d.suggested[key]
+  const paid = sum(
+    monthRows().filter((r) => r.costKey === key),
+    (r) => -r.cents,
+  )
   const field = $('#budget')?.elements[key]
   const amount = field ? inputAmount(field) : d.plan[key]
   const pending = groups.some((s) => s.status === 'suggested')
@@ -519,15 +582,29 @@ actions.costDetails = (key) => {
     h`<div class="costSummary">
       <div class="spread"><b>Berechnet pro Monat</b><strong>${euro(total)}</strong></div>
       ${amount !== null && amount !== total && h`<div class="spread"><span>${field ? 'Im Entwurf' : 'Im Monatsplan'}</span><b>${euro(amount)}</b></div>`}
+      ${singles.length > 0 && h`<div class="spread"><span>Gebucht im ${monthName(d.month)}</span><b>${euro(paid)}</b></div>`}
     </div>
     ${field && amount !== total && btn('useCost', euro(total) + ' einsetzen', 'secondary full', key)}
     ${groups.map(costItem)}
-    ${!groups.length && empty('Keine wöchentlichen oder monatlichen Ausgaben erkannt. Du kannst in einer Buchung die Wiederholung festlegen.')}
+    ${!groups.length && !singles.length && empty('Keine wöchentlichen oder monatlichen Ausgaben erkannt. Du kannst in einer Buchung die Wiederholung festlegen.')}
     ${groups.some((s) => s.period === 'week') && h`<small>Wöchentliche Zahlungen rechnen wir mit 52 Wochen pro Jahr auf einen Monat um.</small>`}
     ${pending && note('Vorschläge sind mitgerechnet. Erst nach Bestätigung unter „Fixkosten“ erscheinen die Termine in der Kontoprognose.')}
+    ${
+      singles.length > 0 &&
+      h`<div class="spread smalltitle"><b>Einzelbuchungen · ${monthName(d.month)}</b><b>${euro(sum(singles, (r) => -r.cents))}</b></div>
+      ${singles.map((r) => btn('editSingleCost', h`${logo(r)}<span class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${r.category}</small></span><b>${euro(-r.cents)}</b>${icon('chevron-right', 16)}`, 'row', r.id))}
+      <small>Einzelbuchungen erhöhen die laufenden Monatskosten nicht.</small>`
+    }
     ${!field && btn('go', 'Monatsbudget öffnen', 'secondary full', 'budget')}`,
     true,
   )
+}
+actions.editSingleCost = (id) => {
+  const key = entry(id).costKey
+  editBooking(id, async (params) => {
+    await changeBudgetItem('edit', params)
+    actions.costDetails(entry(id).costKey || key)
+  })
 }
 
 pages.budget = (limitKeys) => {
@@ -543,7 +620,8 @@ pages.budget = (limitKeys) => {
       <small>${d.income.sources.length ? 'Aus regelmäßigen Einnahmen · ohne Sonderzahlungen und Erstattungen' : 'Noch keine Serie erkannt. Du kannst dein Einkommen selbst eintragen.'}</small></div>
       ${Object.keys(costNames).map((key) => costRow(key, p[key]))}
       <div id="limitRows"></div>
-      ${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
+      <div class="line wrap">${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
+      ${btn('categoryBudget', h`${icon('tags')}Kategorien zuordnen`, 'textbtn')}</div>
       ${Object.entries(savingNames).map(([key, name]) =>
         btn(
           'budgetGoal',
@@ -558,7 +636,7 @@ pages.budget = (limitKeys) => {
     <p>Für Fixkosten zählt der letzte Betrag jeder erkannten wöchentlichen oder monatlichen Zahlung. Tippe auf einen Posten, um die zugehörigen Buchungen zu sehen.</p>
     <p>Für variable Ausgaben werten wir bis zu zwölf abgeschlossene Monate aus und runden den Median auf die nächsten 50 € auf.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Monate in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
-    <p>Eigene Limits haben Vorrang. Weitere variable Ausgaben zählen zu „Freizeit & Alltag“ oder, falls dieses Limit fehlt, zu „Sonstiges“.</p>
+    <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
     ${submit('Budget übernehmen')}<small>Gilt ab dem gewählten Monat bis zum nächsten gespeicherten Plan.</small>
     ${ui.setup ? btn('step', 'Zurück', 'textbtn', '4') : proposed && btn('go', 'Änderungen verwerfen', 'textbtn', 'budget')}</article></div></form>`
   const readLimits = () =>
@@ -595,7 +673,9 @@ pages.budget = (limitKeys) => {
   }
   actions.limitDetails = (key) => {
     const rows = monthRows().filter(
-      (r) => r.bucket && d.bucketChoices[r.category].find((k) => Object.hasOwn(limits, k)) === key,
+      (r) =>
+        r.bucket &&
+        (r.assignedBucket || d.bucketChoices[r.category].find((k) => Object.hasOwn(limits, k))) === key,
     )
     actions.matches(
       rows,
@@ -673,7 +753,7 @@ function eligible(r) {
     r.cents < 0 &&
     !r.goal &&
     r.category !== 'Umbuchung' &&
-    (!topNoFixed || (!r.monthlyCost && r.status !== 'confirmed')) &&
+    (!topNoFixed || (!r.costKey && r.status !== 'confirmed')) &&
     (!topCat || r.category === topCat)
   )
 }

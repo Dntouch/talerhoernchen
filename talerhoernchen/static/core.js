@@ -115,6 +115,10 @@ export const note = (txt, cls = '') => h`<p class="note ${cls}">${icon('info', 1
 export const checked = (val) => (val ? h`checked` : '')
 export const field = (name, txt, value = '', type = 'text', extra = '') =>
   h`<label class="field">${txt}<input type="${type}" name="${name}" value="${value}" ${extra}></label>`
+export const noteField = (value = '') =>
+  h`<label class="field">Notiz (optional)<textarea name="note" rows="2" maxlength="1000" placeholder="z. B. Geschenk für Mia">${value}</textarea></label>`
+export const notePreview = (value) =>
+  value && h`<small class="bookingNote">${icon('file-text', 15)} ${value}</small>`
 export const cash = (name, txt, v, negative = false) =>
   field(
     name,

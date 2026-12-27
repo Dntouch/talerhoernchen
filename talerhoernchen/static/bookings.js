@@ -11,6 +11,9 @@ import {
   header,
   title,
   note,
+  noteField,
+  notePreview,
+  check,
   empty,
   current,
   monthName,
@@ -71,7 +74,7 @@ function booking(r, edit = 'bookingEdit') {
   return btn(
     edit,
     h`${logo(r)}<div class="grow"><b>${r.shop}</b>
-    <small>${long(r.date)} · ${r.purpose || r.name}</small></div>
+    <small>${long(r.date)} · ${r.purpose || r.name}</small>${notePreview(r.note)}</div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon(edit === 'editMatch' ? 'pencil' : 'chevron-right', 16)}`,
@@ -111,7 +114,7 @@ pages.entries = () => {
   $('#main').innerHTML =
     h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
   <article>
-    <div class="filter"><input type="search" id="query" placeholder="Händler oder Buchungstext suchen" value="${term}">
+    <div class="filter"><input type="search" id="query" placeholder="Händler, Buchungstext oder Notiz" value="${term}">
       ${select(
         'range',
         '',
@@ -132,6 +135,8 @@ pages.entries = () => {
           ['fixed', 'Fixkosten'],
           ['salary', 'Gehalt'],
           ['saving', 'Sparraten'],
+          ['noted', 'Mit Notiz'],
+          ['unnoted', 'Ohne Notiz'],
           ['open', 'Zu prüfen'],
         ],
         filter,
@@ -151,8 +156,10 @@ pages.entries = () => {
       )
         return false
       if (filter === 'open' && (r.category || r.goal || !r.household)) return false
-      if (filter === 'fixed' && ((!r.monthlyCost && r.status !== 'confirmed') || r.cents > 0)) return false
+      if (filter === 'fixed' && ((!r.costKey && r.status !== 'confirmed') || r.cents > 0)) return false
       if (filter === 'saving' && !r.goal) return false
+      if (filter === 'noted' && !r.note) return false
+      if (filter === 'unnoted' && r.note) return false
       if (filter === 'salary' && r.incomeType !== 'salary') return false
       if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
       if (
@@ -162,7 +169,7 @@ pages.entries = () => {
         return false
       return (
         !query ||
-        [r.shop, r.name, r.purpose, r.peer, d.income.types[r.incomeType]]
+        [r.shop, r.name, r.purpose, r.peer, d.income.types[r.incomeType], r.note.replace(/\s+/g, ' ')]
           .join(' ')
           .toLowerCase()
           .includes(query)
@@ -204,40 +211,55 @@ actions.resetFilter = () => {
   actions.resetEntries(range)
   render()
 }
-const categoryScope = h`<fieldset class="categoryScope" hidden disabled>
-  <legend>Kategorie anwenden auf</legend>
-  <label class="checkbox"><input type="radio" name="categoryScope" value="single" checked>Nur diese Buchung</label>
-  <label class="checkbox"><input type="radio" name="categoryScope" value="future">Diese und künftige Buchungen</label>
-  <label class="checkbox"><input type="radio" name="categoryScope" value="all">Alle bisherigen und künftigen Buchungen</label>
+const scope = (name, title) => h`<fieldset class="assignmentScope ${name}" hidden disabled>
+  <legend>${title} anwenden auf</legend>
+  <label class="checkbox"><input type="radio" name="${name}" value="single" checked>Nur diese Buchung</label>
+  <label class="checkbox"><input type="radio" name="${name}" value="future">Diese und künftige Buchungen</label>
+  <label class="checkbox"><input type="radio" name="${name}" value="all">Alle bisherigen und künftigen Buchungen</label>
   <small aria-live="polite"></small>
 </fieldset>`
 
-function bindCategoryScope(f, row) {
-  const box = f.querySelector('.categoryScope')
-  const hint = box.querySelector('small')
+function assignments(row) {
+  return h`${scope('categoryScope', 'Kategorie')}
+    ${noteField(row?.note)}
+    ${row?.noteRule && check('autoNote', 'Notiz aus Regel übernehmen', !row.manualNote)}
+    ${scope('noteScope', 'Notiz')}
+    ${row?.noteRule && row.noteRule !== row.rule && btn('merchantRule', h`${icon('file-text', 17)}Notizregel bearbeiten`, 'textbtn', row.noteRule)}`
+}
+
+function bindAssignments(f, row) {
   const fields = f.elements
   const cat = fields.cat || fields.category
-  function update() {
+  function updateScope(key, enabled) {
+    const box = f.querySelector('.' + key)
+    box.hidden = box.disabled = !enabled || row?.cents === 0
+    if (box.disabled) fields[key].value = 'single'
+    const hint = box.querySelector('small')
     const name = row ? row.name : fields.name.value.trim()
     const incoming = row ? row.cents > 0 : fields.direction.value === 'in'
-    const scope = fields.categoryScope.value
-    hint.hidden = scope === 'single' || !name
+    const selection = fields[key].value
+    hint.hidden = selection === 'single' || !name
     hint.textContent = `Gilt auf allen Konten für ${incoming ? 'Eingänge von' : 'Ausgaben an'} „${name}“.`
     if (/\b(paypal|klarna)\b/i.test(name)) hint.textContent += ' Das kann mehrere Händler betreffen.'
-    if (scope === 'all') hint.textContent += ' Andere manuelle Zuordnungen bleiben erhalten.'
+    if (selection === 'all') hint.textContent += ' Andere manuelle Zuordnungen bleiben erhalten.'
   }
-  cat.onchange = () => {
+  function update() {
     if (row) $('#newCat').hidden = cat.value !== '+'
-    box.hidden = box.disabled = !cat.value || cat.value === '*' || row?.cents === 0
-    if (box.disabled) fields.categoryScope.value = 'single'
+    updateScope('categoryScope', cat.value && cat.value !== '*')
+    updateScope('noteScope', fields.note.value.trim() && !fields.autoNote?.checked)
+  }
+  fields.note.oninput = () => {
+    if (fields.autoNote) fields.autoNote.checked = false
     update()
   }
-  box.onchange = update
-  if (!row) {
-    fields.name.oninput = update
-    fields.direction.onchange = update
+  if (fields.autoNote) {
+    fields.autoNote.onchange = () => {
+      if (fields.autoNote.checked) fields.note.value = row.autoNote ?? row.note
+    }
   }
-  cat.onchange()
+  f.onchange = update
+  if (!row) fields.name.oninput = update
+  update()
 }
 
 actions.newBooking = () => {
@@ -255,13 +277,13 @@ actions.newBooking = () => {
     ])}${cash('amount', 'Betrag in €')}</div>
     ${field('date', 'Buchungstag', d.today, 'date', h`required max="${d.today}"`)}
     ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...categoryOptions()])}
-    ${categoryScope}
+    ${assignments()}
     ${submit('Buchung speichern')}</form>`,
   )
   const f = form('new', (v) =>
     save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, 'Buchung erfasst'),
   )
-  bindCategoryScope(f)
+  bindAssignments(f)
 }
 actions.bookingEdit = (id) => editBooking(id, (params) => save('edit', params))
 export function editBooking(id, saveEdit) {
@@ -285,7 +307,7 @@ export function editBooking(id, saveEdit) {
     ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
     ${select('cat', 'Kategorie', choices, chosen)}
     <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
-    ${categoryScope}
+    ${assignments(r)}
     ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...alphabetical(Object.entries(d.income.types))], r.incomeKind || '')}
     ${
       r.incomeType &&
@@ -308,17 +330,20 @@ export function editBooking(id, saveEdit) {
       id,
       category: v.cat === '*' ? null : v.cat === '+' ? v.custom.trim() : v.cat,
       categoryScope: v.categoryScope,
+      note: v.autoNote ? null : v.note.trim() || (r.noteRule ? '' : null),
+      noteScope: v.noteScope,
     }
     if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
-    if (canSave) params.goal = v.goal === '*' ? null : v.goal
-    if (r.incomeType) params.incomeKind = v.incomeKind || null
+    // Saving a note must not turn a matched savings goal into a manual assignment.
+    if (canSave && v.goal !== (r.goal ?? '*')) params.goal = v.goal === '*' ? null : v.goal
+    if (r.incomeType && v.incomeKind !== (r.incomeKind || '')) params.incomeKind = v.incomeKind || null
     if (v.incomeExtra !== undefined) {
       const extra = cents(v.incomeExtra)
       if (extra < 0 || extra >= r.cents)
         throw Error('Der Sonderanteil muss kleiner als der Eingang und mindestens null sein.')
       if (
         extra !== (r.incomeExtra || 0) ||
-        v.incomeKind === 'salary' ||
+        params.incomeKind === 'salary' ||
         (extra && v.incomeExtraKind !== r.incomeExtraKind)
       ) {
         params.incomeKind = 'salary'
@@ -327,7 +352,7 @@ export function editBooking(id, saveEdit) {
       }
     }
     if (v.period && (!recurring || v.period !== r.period)) {
-      if (params.goal || params.category === 'Umbuchung')
+      if ((v.goal && v.goal !== '*') || params.category === 'Umbuchung')
         throw Error('Sparraten und Umbuchungen sind keine Fixkosten.')
       params.period = v.period === 'no' ? r.period || 'month' : v.period
       params.status = v.period === 'no' ? 'ignored' : 'confirmed'
@@ -335,7 +360,7 @@ export function editBooking(id, saveEdit) {
     }
     await saveEdit(params)
   })
-  bindCategoryScope(f, r)
+  bindAssignments(f, r)
   if (r.incomeType) {
     const sync = () => {
       const kind = f.elements.incomeKind.value || (!r.incomeKind && r.incomeType)

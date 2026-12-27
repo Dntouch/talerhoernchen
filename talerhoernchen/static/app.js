@@ -130,6 +130,7 @@ pages.settings = () => {
     ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
     ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary full')}</article>
     <article>${header('Zuordnungen & Zugriff')}
+    ${btn('categoryBudget', h`${dot('tags', 'blue')}<b class="grow">Kategorien zuordnen</b>${icon('chevron-right')}`, 'row')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
     ${btn('walk', h`${dot('list-checks', 'blue')}<b class="grow">Einrichtung ansehen</b>${icon('chevron-right')}`, 'row')}
     ${

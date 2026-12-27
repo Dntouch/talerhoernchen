@@ -319,6 +319,35 @@ class CSVApiTests(unittest.TestCase):
             "token"
         ]
 
+    def test_follow_up_import_preserves_notes_and_budget_assignment_after_unlock(self):
+        self.unlock()
+        state = self.post(
+            "csv-import", token=self.upload().json["token"], mode="file", name="Giro", role="budget"
+        ).json["state"]
+        debit = state["entries"][0]
+        text = "Einzug\nEssen für Helfer"
+        self.assertEqual(
+            self.post("edit", id=debit["id"], note=text, noteScope="future").status_code, 200
+        )
+        saved = self.post("assign-category", category="Lebensmittel", single="housing", recurring="")
+        self.assertEqual(saved.status_code, 200)
+        follow_up = self.upload(ORIGINAL + BUY.replace("22.12.", "23.12.").encode()).json
+        self.assertEqual((follow_up["added"], follow_up["duplicates"]), (1, 2))
+        self.assertEqual(follow_up["sample"][0]["note"], text)
+        self.assertEqual(self.post("csv-import", token=follow_up["token"], mode="keep").status_code, 200)
+        self.post("lock")
+        self.client = app.create_app(self.root).test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test").json["token"]
+        reopened = self.post("state").json
+        new, old, salary = reopened["entries"]
+        self.assertEqual((old["id"], old["purpose"]), (debit["id"], debit["purpose"]))
+        self.assertEqual([r["note"] for r in (old, new, salary)], [text, text, ""])
+        self.assertTrue(old["manualNote"])
+        self.assertFalse(new["manualNote"])
+        self.assertEqual([r["costKey"] for r in (old, new)], ["housing", "housing"])
+        self.assertFalse(reopened["spending"])
+
     def test_second_import_and_reopen_with_zero_amount(self):
         self.unlock()
         self.post("setup")

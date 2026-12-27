@@ -16,6 +16,8 @@ import {
   euro,
   cents,
   field,
+  noteField,
+  notePreview,
   check,
   select,
   alphabetical,
@@ -106,7 +108,7 @@ function merchantRow(x) {
   return btn(
     'pickMerchant',
     h`${logo(x)}
-    <div class="grow"><b>${x.name}</b><small>${x.category || 'Offen'}</small></div>
+    <div class="grow"><b>${x.name}</b><small>${x.category || (x.rule?.note ? 'Notizregel' : 'Offen')}</small>${notePreview(x.rule?.note)}</div>
     <span class="pill ${cls}">${status}</span>${icon('chevron-right', 17)}`,
     'row ' + (chosen === x.key ? 'selected' : ''),
     x.key,
@@ -120,7 +122,7 @@ pages.rules = () => {
     h`${title('Händler & Zuordnungsregeln', btn('pickMerchant', h`${icon('plus', 18)} Händler`, 'primary', 'new'), 'settings')}
     <div class="grid two rules ${chosen ? 'editing' : ''}">
       <article class="directory">
-        <input type="search" value="${search}" placeholder="Händler oder Buchungstext suchen" id="ruleSearch">
+        <input type="search" value="${search}" placeholder="Händler, Buchungstext oder Notiz" id="ruleSearch">
         <div class="tabs">${[
           ['all', 'Alle', items.length],
           ['own', 'Eigene', d.rules.length],
@@ -134,7 +136,7 @@ pages.rules = () => {
     const visible = items.filter(
       (x) =>
         (filter === 'all' || (filter === 'own' ? x.rule : x.unresolved)) &&
-        [x.name, ...x.rows.map((r) => r.name + ' ' + r.purpose)]
+        [x.name, x.rule?.note, ...x.rows.map((r) => r.name + ' ' + r.purpose + ' ' + r.note)]
           .join(' ')
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -170,8 +172,7 @@ function inputFor(field, value = '') {
       ],
       value,
     )
-  if (field === 'account')
-    return select('val', '', namedOptions(d.accounts), value || d.accounts[0]?.id)
+  if (field === 'account') return select('val', '', namedOptions(d.accounts), value || d.accounts[0]?.id)
   if (field === 'min' || field === 'max') return cash('val', '', Number(value))
   return h`<input name="val" value="${value}" required maxlength="${field === 'exact' ? 500 : 200}" placeholder="Suchbegriff" list="counterparties">`
 }
@@ -217,6 +218,7 @@ function payload() {
     name: values.shop,
     logo: values.logo === 'upload' ? uploaded : values.logo,
     category: values.category,
+    note: values.note,
     active: !!values.active,
     retro: !!values.retro,
   }
@@ -235,7 +237,7 @@ function editor(x) {
     ${!ui.setup && btn('pickMerchant', h`${icon('arrow-left')} Zur Händlerliste`, 'textbtn mobile')}
     <div class="editorTop"><div class="line">${x ? logo(x) : dot('store')}<h2>${x?.shop || 'Neuer Händler'}</h2></div>${ib('editLogo', 'image', 'Logo ändern')}</div>
     <form class="stack" id="rule">
-      ${rule?.categoryOnly && h`<small>Diese Regel ändert nur die Kategorie. Wenn du hier den Anzeigenamen oder das Logo änderst, gilt das auch für alle Treffer der Regel.</small>`}
+      ${(rule?.categoryOnly || rule?.assignmentOnly) && h`<small>Diese Regel lässt Händler und Logo unverändert. Wenn du hier den Anzeigenamen oder das Logo änderst, gilt das auch für alle Treffer der Regel.</small>`}
       ${field('shop', 'Anzeigename', x?.shop || '', 'text', h`required maxlength="80"`)}
       <details id="logos"><summary>Logo ändern</summary>
       ${select('logo', 'Logo', [['auto', 'Automatisch'], ['', 'Initialen'], ...logos, ['upload', 'Eigenes Bild']], uploaded ? 'upload' : (rule?.logo ?? 'auto'))}
@@ -244,11 +246,12 @@ function editor(x) {
       <datalist id="counterparties">${counterparties.map((s) => h`<option value="${s}"></option>`)}</datalist>
       <div id="conditions"></div>
       ${btn('addCondition', h`${icon('plus')} Bedingung ergänzen`, 'textbtn')}
-      ${select('category', 'Dann zuordnen zu', [['', 'Nur Händler & Logo'], ...categoryOptions()], rule?.category ?? x?.category)}
+      ${select('category', 'Dann zuordnen zu', [['', 'Keine Kategorie vorgeben'], ...categoryOptions()], rule?.category ?? x?.category)}
+      ${noteField(rule?.note)}
       ${btn('preview', h`${icon('eye')} Passende Buchungen prüfen`, 'callout')}
       <div id="preview" hidden></div>
       ${check('retro', 'Auch auf bestehende Buchungen anwenden', !!rule && !rule.after)}
-      <small>Manuelle Kategorien bleiben erhalten. UND wird vor ODER geprüft. Bei Überschneidungen gilt die zuletzt gespeicherte aktive Regel.</small>
+      <small>Manuelle Kategorien und Notizen bleiben erhalten. UND wird vor ODER geprüft. Für jedes Feld gilt die zuletzt gespeicherte passende Regel.</small>
       ${submit('Regel speichern')}
       ${rule && btn('deleteRule', 'Regel löschen', 'danger', rule.id)}
     </form>`

@@ -10,7 +10,18 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import income
-from merchants import CATEGORIES, LOGOS, decorate, label, normalize, number, rule_matches, validate_rule
+from merchants import (
+    CATEGORIES,
+    LOGOS,
+    assignment_only,
+    booking_note,
+    decorate,
+    label,
+    normalize,
+    number,
+    rule_matches,
+    validate_rule,
+)
 
 BERLIN = ZoneInfo("Europe/Berlin")
 PERIODS = ("week", "month", "quarter", "half", "year")
@@ -376,6 +387,12 @@ def edit(data, key, change):
             row.pop("category", None)
         else:
             row["category"] = category(data, change["category"])
+    if "note" in change:
+        if change["note"] is None:
+            row.pop("note", None)
+        else:
+            # An explicitly empty note suppresses an automatic note for this entry.
+            row["note"] = booking_note(change["note"])
     if "goal" in change:
         goal = change["goal"]
         if goal is None:
@@ -421,21 +438,19 @@ def preview(data, fields):
     return [row["id"] for row in data["entries"].values() if rule_matches(row, rule)]
 
 
-def save_rule(data, fields, *, category_only=False):
+def save_rule(data, fields, *, assignment=False):
     item = validate_rule(fields)
     key = fields.get("id") or uid()
     if fields.get("id") and key not in data["rules"]:
         raise ValueError("Regel nicht gefunden.")
     data["sequence"] += 1
     old = data["rules"].get(key)
-    if category_only or (
-        old
-        and old.get("categoryOnly")
-        and item["name"] == old["name"]
-        and item["logo"] == "auto"
-        and item["category"]
+    if assignment or (
+        old and assignment_only(old) and item["name"] == old["name"] and item["logo"] == "auto"
     ):
-        item["categoryOnly"] = True
+        if not (item["category"] or item["note"]):
+            raise ValueError("Bitte eine Kategorie oder Notiz angeben oder die Regel löschen.")
+        item["assignmentOnly"] = True
     if old and not fields.get("retro"):
         # Preserve historical assignments for edits that should affect only future imports.
         for row in data["entries"].values():
@@ -458,44 +473,53 @@ def save_rule(data, fields, *, category_only=False):
         data["versions"] = {k: v for k, v in data["versions"].items() if k in used}
 
 
-def save_category_choice(data, row, fields):
+def save_choice(data, row, fields, field):
     # Older clients sent a display name and "remember" for a future merchant rule.
-    legacy = "categoryScope" not in fields and fields.get("remember") is True
-    scope = fields.get("categoryScope", "future" if legacy else "single")
+    legacy = field == "category" and "categoryScope" not in fields and fields.get("remember") is True
+    scope = fields.get(field + "Scope", "future" if legacy else "single")
     if scope == "single":
         return
-    if scope not in ("future", "all") or not row["cents"] or not row.get("category"):
-        raise ValueError("Bitte eine Kategorie und einen gültigen Geltungsbereich wählen.")
+    if scope not in ("future", "all") or not row["cents"] or not row.get(field):
+        title = "Kategorie" if field == "category" else "Notiz"
+        raise ValueError(f"Bitte eine {title} und einen gültigen Geltungsbereich wählen.")
     direction = dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and")
     choice = dict(
         name=fields["shop"] if legacy else row["name"][:80],
-        category=row["category"],
         retro=scope == "all",
         conditions=[dict(field="exact", value=row["name"]), direction],
     )
+    choice[field] = row[field]
     if not legacy:
-        # Reuse the same partner and direction even if the bank changed the spelling.
+        # Keep independent histories for the two scopes. Never replace a combined rule.
+        other = "category" if field == "note" else "note"
         for rule in data["rules"].values():
-            if not rule.get("categoryOnly") or not rule["active"]:
+            if not assignment_only(rule) or not rule["active"] or rule.get(other):
                 continue
             first, *rest = rule["conditions"]
             if first["field"] == "exact" and rest == [direction] and rule_matches(row, rule):
                 choice["id"] = rule["id"]
                 break
-    save_rule(data, choice, category_only=not legacy)
+    save_rule(data, choice, assignment=not legacy)
+
+
+def save_choices(data, row, fields):
+    for field in ("category", "note"):
+        save_choice(data, row, fields, field)
 
 
 def change(data, action, fields, current):
-    from planning import assign_cost, save_goal
+    from planning import assign_category, assign_cost, save_goal
 
     key = fields.get("id", "")
     if not isinstance(key, str):
         raise ValueError("Ungültige Auswahl.")
     if action == "edit":
         edit(data, key, fields)
-        save_category_choice(data, data["entries"][key], fields)
+        save_choices(data, data["entries"][key], fields)
     elif action == "assign-cost":
         assign_cost(data, fields, current)
+    elif action == "assign-category":
+        assign_category(data, fields)
     elif action == "income-decision":
         income.decide(data, fields, current)
     elif action == "bonus-decision":
@@ -531,6 +555,7 @@ def change(data, action, fields, current):
                 "Bankkonten werden über CSV-Import oder einen manuellen Abruf aktualisiert."
             )
         amount = number(fields["cents"], -(10**12))
+        note = booking_note(fields.get("note", ""))
         day = checked_date(fields["date"])
         if day > current.isoformat() or not amount:
             raise ValueError("Bitte eine gebuchte Zahlung mit gültigem Betrag wählen.")
@@ -551,9 +576,11 @@ def change(data, action, fields, current):
         new_id = next(reversed(data["entries"]))
         manual_balance(data, account, acc["balance"], current)
         data["entries"][new_id]["local"] = True
+        if note:
+            data["entries"][new_id]["note"] = note
         if fields.get("category"):
             edit(data, new_id, {"category": fields["category"]})
-        save_category_choice(data, data["entries"][new_id], fields)
+        save_choices(data, data["entries"][new_id], fields)
     elif action == "delete-booking":
         row = data["entries"][key]
         if not row.get("local"):
