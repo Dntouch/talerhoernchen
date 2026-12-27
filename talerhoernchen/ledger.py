@@ -1,0 +1,456 @@
+"""Integer cents, original booking texts, explicit edits and local merchant rules."""
+
+import calendar
+import hashlib
+import json
+import secrets
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from merchants import CATEGORIES, LOGOS, decorate, label, normalize, number, rule_matches, validate_rule
+
+BERLIN = ZoneInfo("Europe/Berlin")
+PERIODS = ("week", "month", "quarter", "half", "year")
+ROLES = ("budget", "reserve", "child", "other")
+ART = (
+    "beach",
+    "umbrella",
+    "bike",
+    "car",
+    "kids",
+    "users",
+    "fox",
+    "koala",
+    "house",
+    "gift",
+    "shield",
+    "plane",
+    "dog",
+    "graduation-cap",
+    "heart",
+    "target",
+    "piggy-bank",
+    "droplet",
+)
+
+
+def today():
+    return datetime.now(BERLIN).date()
+
+
+def uid():
+    return secrets.token_hex(10)
+
+
+def empty():
+    return dict(
+        accounts={},
+        entries={},
+        categories=CATEGORIES.copy(),
+        rules={},
+        series={},
+        login="",
+        product="",
+        budgets={},
+        goals={},
+        movements={},
+        updated=None,
+        sequence=0,
+        setup=False,
+    )
+
+
+def checked_date(value):
+    try:
+        d = date.fromisoformat(value)
+        if 1900 <= d.year <= 2200:
+            return d.isoformat()
+    except (TypeError, ValueError):
+        pass
+    raise ValueError("Bitte ein gültiges Datum eingeben.")
+
+
+def add_account(data, name, role, balance, iban=""):
+    if role not in ROLES:
+        raise ValueError("Unbekannte Kontorolle.")
+    key = hashlib.sha256(iban.encode()).hexdigest()[:20] if iban else uid()
+    check_role(data, key, role)
+    data["accounts"][key] = dict(
+        id=key, name=label(name), role=role, balance=number(balance, -(10**12)), iban=iban
+    )
+    return key
+
+
+def check_role(data, key, role):
+    if role == "budget" and any(g["account"] == key for g in data["goals"].values()):
+        raise ValueError("Bitte zuerst unter Sparen ein anderes Zielkonto wählen.")
+
+
+def ingest(data, account, balance, rows):
+    entries = data["entries"]
+    before = len(entries)
+    occurrences = Counter()
+    for row in rows:
+        day, name, purpose, cents, reference, *peer = row
+        # The ordinal keeps genuinely identical payments within a complete statement.
+        signature = hashlib.sha256(
+            json.dumps([account, day, cents, name, purpose, reference]).encode()
+        ).hexdigest()
+        occurrences[signature] += 1
+        key = signature + "-" + str(occurrences[signature])
+        if key in entries:
+            continue
+        data["sequence"] += 1
+        entries[key] = dict(
+            id=key,
+            date=checked_date(day),
+            name=name,
+            purpose=purpose,
+            account=account,
+            cents=number(cents, -(10**12)),
+            peer=peer[0] if peer else "",
+            seq=data["sequence"],
+        )
+    data["accounts"][account]["balance"] = number(balance, -(10**12))
+    data["updated"] = datetime.now(BERLIN).isoformat()
+    return len(entries) - before
+
+
+def shift(day, period, steps=1):
+    if period == "week":
+        return day + timedelta(weeks=steps)
+    months = {"month": 1, "quarter": 3, "half": 6, "year": 12}[period] * steps
+    year, m = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, m + 1, min(day.day, calendar.monthrange(year, m + 1)[1]))
+
+
+def distance(day, anchor, period):
+    if period == "week":
+        return round((day - anchor).days / 7)
+    months = (day.year - anchor.year) * 12 + day.month - anchor.month
+    return round(months / {"month": 1, "quarter": 3, "half": 6, "year": 12}[period])
+
+
+def matches(row, anchor, period):
+    day, base = date.fromisoformat(row["date"]), date.fromisoformat(anchor["date"])
+    expected = shift(base, period, distance(day, base, period))
+    close = abs(row["cents"] - anchor["cents"]) <= max(50, abs(anchor["cents"]) // 20)
+    return close and abs((day - expected).days) <= (1 if period == "week" else 4)
+
+
+def series_for(data, rows, current):
+    groups = defaultdict(list)
+    result = []
+    for row in rows:
+        if row["category"] != "Umbuchung" and not row.get("goal"):
+            group = (row["account"], normalize(row["shop"]), row["cents"] > 0)
+            groups[group].append(row)
+
+    def mark(anchor, period, state, candidates):
+        base = date.fromisoformat(anchor["date"])
+        hits = {}
+        # One payment per period, prefer the actual anchor and the closest date.
+        for item in candidates:
+            if "series" in item or not matches(item, anchor, period):
+                continue
+            day = date.fromisoformat(item["date"])
+            index = distance(day, base, period)
+            delta = abs((day - shift(base, period, index)).days)
+            priority = (item["id"] != anchor["id"], delta)
+            if index not in hits or priority < hits[index][0]:
+                hits[index] = (priority, item)
+        if 0 not in hits or hits[0][1]["id"] != anchor["id"]:
+            return False
+        due = shift(base, period, max(hits) + 1)
+        if state == "suggested":
+            minimum = 2 if period == "year" else 3
+            if any(-i not in hits for i in range(minimum)) or due < current - timedelta(days=7):
+                return False
+            # A merchant charging the same amount between expected dates is
+            # more likely a frequent shop than a quarterly or annual bill.
+            earliest = hits[1 - minimum][1]["date"]
+            if any(
+                earliest < r["date"] < anchor["date"]
+                and abs(r["cents"] - anchor["cents"]) <= max(50, abs(anchor["cents"]) // 20)
+                and not matches(r, anchor, period)
+                for r in candidates
+            ):
+                return False
+        for _, item in hits.values():
+            item.update(series=anchor["id"], period=period, status=state)
+        if state != "ignored":
+            result.append(
+                dict(
+                    id=anchor["id"],
+                    last=hits[max(hits)][1]["id"],
+                    count=len(hits),
+                    due=due.isoformat(),
+                    period=period,
+                    status=state,
+                )
+            )
+        return True
+
+    for candidates in groups.values():
+        for anchor in candidates:
+            setting = data["series"].get(anchor["id"])
+            if setting:
+                mark(anchor, setting["period"], setting["status"], candidates)
+        for i, anchor in enumerate(candidates):
+            if "series" in anchor or i + 1 >= len(candidates):
+                continue
+            # Only try plausible dates, even for frequently used shops.
+            for period in PERIODS:
+                if shift(date.fromisoformat(anchor["date"]), period) < current - timedelta(days=7):
+                    continue
+                if mark(anchor, period, "suggested", candidates[i:]):
+                    break
+    return sorted(result, key=lambda group: group["due"])
+
+
+def classified(data, current):
+    own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
+    rules = sorted(data["rules"].values(), key=lambda r: r["priority"], reverse=True)
+    rows = []
+    for entry in data["entries"].values():
+        eligible = [r for r in rules if entry["seq"] > r["after"]]
+        if entry.get("prior"):
+            eligible.extend(data["versions"][v] for v in entry["prior"].values())
+            eligible.sort(key=lambda r: r["priority"], reverse=True)
+        row = decorate(entry, eligible, own)
+        row.pop("prior", None)
+        row["household"] = data["accounts"][entry["account"]]["role"] == "budget"
+        # Only count the outgoing side of a transfer towards a goal.
+        if row["household"] and row["cents"] < 0 and "goal" not in row:
+            for goal in data["goals"].values():
+                if (
+                    goal["match"]
+                    and normalize(goal["match"]) in normalize(row["name"] + " " + row["purpose"])
+                    and not (
+                        goal.get("bill")
+                        and row["name"] == data["entries"].get(goal["bill"], {}).get("name")
+                    )
+                ):
+                    row["goal"] = goal["id"]
+                    break
+        rows.append(row)
+    rows.sort(key=lambda t: (t["date"], t["seq"]), reverse=True)
+    return rows, series_for(data, rows, current)
+
+
+def overview(data, current=None, month=None):
+    from planning import report
+
+    current = current or today()
+    month = date.fromisoformat(checked_date(month + "-01")) if month else current.replace(day=1)
+    rows, series = classified(data, current)
+    return dict(
+        entries=rows,
+        series=series,
+        categories=data["categories"],
+        logos=LOGOS,
+        art=ART,
+        updated=data["updated"],
+        accounts=list(data["accounts"].values()),
+        rules=list(data["rules"].values()),
+        setup=data["setup"],
+        login=data["login"],
+        product=data["product"],
+        today=current.isoformat(),
+        month=month.isoformat()[:7],
+        **report(data, rows, series, current, month),
+    )
+
+
+def category(data, text):
+    name = label(text, 40, optional=True)
+    if name and name not in data["categories"]:
+        data["categories"].append(name)
+    return name
+
+
+def edit(data, key, change):
+    if key not in data["entries"]:
+        raise ValueError("Buchung nicht gefunden.")
+    row = data["entries"][key]
+    if "category" in change:
+        if change["category"] is None:
+            row.pop("category", None)
+        else:
+            row["category"] = category(data, change["category"])
+    if "goal" in change:
+        goal = change["goal"]
+        if goal is None:
+            row.pop("goal", None)
+        elif not goal or (
+            goal in data["goals"]
+            and row["cents"] < 0
+            and data["accounts"][row["account"]]["role"] == "budget"
+        ):
+            row["goal"] = goal
+        else:
+            raise ValueError("Nur Ausgänge eines Haushaltskontos können Sparraten sein.")
+    if "period" in change:
+        period = change["period"]
+        status = change.get("status", "confirmed")
+        if period not in PERIODS or status not in ("confirmed", "ignored"):
+            raise ValueError("Ungültiges Intervall.")
+        anchor = change.get("anchor") or key
+        if anchor != key:
+            if anchor not in data["entries"] or data["entries"][anchor]["account"] != row["account"]:
+                raise ValueError("Unbekannte Serie.")
+        data["series"][anchor] = dict(period=period, status=status)
+
+
+def preview(data, fields):
+    rule = validate_rule(fields)
+    return [row["id"] for row in data["entries"].values() if rule_matches(row, rule)]
+
+
+def save_rule(data, fields):
+    item = validate_rule(fields)
+    key = fields.get("id") or uid()
+    if fields.get("id") and key not in data["rules"]:
+        raise ValueError("Regel nicht gefunden.")
+    data["sequence"] += 1
+    old = data["rules"].get(key)
+    if old and not fields.get("retro"):
+        # Preserve historical assignments for edits that should affect only future imports.
+        for row in data["entries"].values():
+            if row["seq"] > old["after"] and old["active"] and rule_matches(row, old):
+                row.setdefault("prior", {})[key] = old["version"]
+        data.setdefault("versions", {})[old["version"]] = old
+    elif old:
+        for row in data["entries"].values():
+            row.get("prior", {}).pop(key, None)
+    item.update(
+        id=key,
+        priority=data["sequence"],
+        version=uid(),
+        after=0 if fields.get("retro") else data["sequence"],
+    )
+    category(data, item["category"])
+    data["rules"][key] = item
+    if "versions" in data:
+        used = {v for row in data["entries"].values() for v in row.get("prior", {}).values()}
+        data["versions"] = {k: v for k, v in data["versions"].items() if k in used}
+
+
+def change(data, action, fields, current):
+    from planning import save_goal
+
+    key = fields.get("id", "")
+    if not isinstance(key, str):
+        raise ValueError("Ungültige Auswahl.")
+    if action == "edit":
+        edit(data, key, fields)
+        if fields.get("remember"):
+            row = data["entries"][key]
+            save_rule(
+                data,
+                dict(
+                    name=fields["shop"],
+                    category=row.get("category", ""),
+                    conditions=[
+                        dict(field="exact", value=row["name"]),
+                        dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and"),
+                    ],
+                ),
+            )
+    elif action == "rule":
+        save_rule(data, fields)
+    elif action == "delete-rule":
+        del data["rules"][key]
+        for row in data["entries"].values():
+            row.get("prior", {}).pop(key, None)
+        data["versions"] = {k: v for k, v in data.get("versions", {}).items() if v["id"] != key}
+    elif action == "account":
+        name = label(fields["name"])
+        role = fields["role"]
+        if key:
+            acc = data["accounts"][key]
+            if role not in ROLES:
+                raise ValueError("Unbekannte Kontorolle.")
+            check_role(data, key, role)
+            if not acc["iban"]:
+                acc["balance"] = number(fields["balance"], -(10**12))
+            acc.update(name=name, role=role)
+        else:
+            add_account(data, name, role, fields["balance"])
+    elif action == "booking":
+        account = fields["account"]
+        acc = data["accounts"][account]
+        if acc["iban"]:
+            raise ValueError("Bankkonten werden nur über einen manuellen Abruf aktualisiert.")
+        amount = number(fields["cents"], -(10**12))
+        day = checked_date(fields["date"])
+        if day > current.isoformat() or not amount:
+            raise ValueError("Bitte eine gebuchte Zahlung mit gültigem Betrag wählen.")
+        ingest(
+            data,
+            account,
+            acc["balance"] + amount,
+            [
+                (
+                    day,
+                    label(fields["name"], 200),
+                    label(fields["purpose"], 500, optional=True),
+                    amount,
+                    uid(),
+                )
+            ],
+        )
+        new_id = next(reversed(data["entries"]))
+        data["entries"][new_id]["local"] = True
+        if fields.get("category"):
+            edit(data, new_id, {"category": fields["category"]})
+    elif action == "delete-booking":
+        row = data["entries"][key]
+        if not row.get("local"):
+            raise ValueError("Nur manuell erfasste Buchungen können gelöscht werden.")
+        data["accounts"][row["account"]]["balance"] -= row["cents"]
+        del data["entries"][key]
+        data["series"].pop(key, None)
+        for goal in data["goals"].values():
+            if goal["bill"] == key:
+                goal["bill"] = ""
+    elif action == "budget":
+        month = checked_date(fields["month"] + "-01")[:7]
+        limits = {label(k, 40): number(v) for k, v in fields["limits"].items()}
+        if any(k in ("income", "fixed", "housing", "__proto__", "constructor") for k in limits):
+            raise ValueError("Bitte einen anderen Kategorienamen verwenden.")
+        if len(limits) > 60:
+            raise ValueError("Zu viele Kategorien.")
+        data["budgets"][month] = dict(
+            income=number(fields["income"]),
+            fixed=number(fields["fixed"]),
+            housing=number(fields["housing"]),
+            limits=limits,
+        )
+        data["setup"] = True
+    elif action == "goal":
+        save_goal(data, fields, current)
+    elif action == "movement":
+        goal = data["goals"][fields["goal"]]
+        day = checked_date(fields["date"])
+        if day > current.isoformat():
+            raise ValueError("Bitte eine bereits erfolgte Bewegung erfassen.")
+        mid = uid()
+        data["movements"][mid] = dict(
+            id=mid, goal=goal["id"], date=day, cents=number(fields["cents"], -(10**12))
+        )
+    elif action == "delete-movement":
+        del data["movements"][key]
+    elif action == "delete-goal":
+        del data["goals"][key]
+        data["movements"] = {k: v for k, v in data["movements"].items() if v["goal"] != key}
+        for row in data["entries"].values():
+            if row.get("goal") == key:
+                row.pop("goal")
+    elif action == "forget":
+        data["login"] = ""
+    elif action == "setup":
+        data["setup"] = True
+    else:
+        raise ValueError("Aktion nicht verfügbar.")

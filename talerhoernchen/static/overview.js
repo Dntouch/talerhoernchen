@@ -1,0 +1,488 @@
+import {
+  h,
+  $,
+  actions,
+  pages,
+  d,
+  ui,
+  info,
+  icon,
+  dot,
+  glyph,
+  color,
+  logo,
+  art,
+  btn,
+  ib,
+  bar,
+  header,
+  title,
+  note,
+  empty,
+  percent,
+  monthName,
+  monthMove,
+  current,
+  monthRows,
+  monthPicker,
+  short,
+  long,
+  sum,
+  euro,
+  cents,
+  check,
+  select,
+  cash,
+  submit,
+  form,
+  show,
+  close,
+  toast,
+  go,
+  api,
+  reload,
+  render,
+} from './core.js'
+
+const getMain = () => $('#main')
+const tiles = (txt, page) => header(txt, ib('go', 'chevron-right', 'Details zu ' + txt, page))
+const reserved = (kind) =>
+  sum(
+    d.goals.filter((g) => g.kind === kind),
+    (g) => g.monthly,
+  )
+const extra = () => sum(d.goals, (g) => g.monthly)
+const total = (p) => p.fixed + p.housing + sum(Object.values(p.limits)) + extra()
+const planned = () => d.plan.income - total(d.plan)
+const stamp = () =>
+  info.demo
+    ? 'Beispiel vom 27.12.2026'
+    : d.updated
+      ? 'Stand ' + new Date(d.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+      : 'Manuell geführt'
+
+function planRows() {
+  const values = [
+    ['Wohnen & Nebenkosten', d.plan.housing],
+    ['Sonstige Fixkosten', d.plan.fixed],
+    ...Object.entries(d.plan.limits),
+    ['Rücklagen', reserved('reserve')],
+    ['Sparpläne', reserved('plan')],
+    ['Sparziele', reserved('goal')],
+  ]
+  return values.map(([k, v]) =>
+    btn(
+      'go',
+      h`${glyph(k)}<span class="grow">${k}</span><b>${euro(v)}</b>`,
+      'row',
+      ['Sparziele', 'Sparpläne', 'Rücklagen'].includes(k) ? 'saving' : 'budget',
+    ),
+  )
+}
+function ledgerTotals() {
+  const rows = monthRows().filter((x) => x.household)
+  const fixed = rows.filter(
+    (x) => x.status === 'confirmed' && x.cents < 0 && ['week', 'month'].includes(x.period),
+  )
+  const income = sum(
+    rows.filter((x) => x.category !== 'Umbuchung' && x.cents > 0),
+    (x) => x.cents,
+  )
+  return { fixed, paid: -sum(fixed, (x) => x.cents), income }
+}
+const statusIcon = (done) =>
+  done ? h`<span class="tick">${icon('check', 16)}</span>` : h`<span class="pill orange">offen</span>`
+function timeline(points) {
+  const values = [d.balance, ...points.map((x) => x.balance)]
+  const dates = [d.today, ...points.map((x) => x.date)]
+  const low = Math.min(...values),
+    high = Math.max(...values)
+  const x = (i) => 18 + (664 * i) / (values.length - 1)
+  const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
+  const path = values.map((v, i) => [x(i), y(v)].join(',')).join(' ')
+  const indices =
+    points.length <= 5
+      ? values.map((_, i) => i)
+      : [0, ...[1, 2, 3, 4].map((f) => Math.round((f * points.length) / 4))]
+  return h`<div class="plot">
+    <strong class="first" style="top:${((y(values[0]) - 29) / 140) * 100}%">${euro(d.balance)}</strong>
+    <strong class="last" style="top:${((y(values.at(-1)) - 29) / 140) * 100}%">${euro(values.at(-1))}</strong>
+    <svg viewBox="0 0 700 140" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#88f8bf" stop-opacity=".68"/><stop offset="1" stop-color="#c1fadd" stop-opacity=".16"/></linearGradient></defs>
+      <polygon fill="url(#fade)" points="18,138 ${path} 682,138"/>
+      <polyline stroke="#047653" stroke-dasharray="8 7" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round" fill="none" points="${path}"/>
+    </svg>
+    ${[0, points.length].map((i) => h`<i style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
+  </div><div class="axis">${indices.map((i) => h`<span>${i ? short(dates[i]) : 'Jetzt'}</span>`)}</div>`
+}
+const flowNames = {
+  income: 'Einnahmen',
+  fixed: 'Fixkosten',
+  saving: 'Sparraten',
+  variable: 'Variable Ausgaben',
+}
+const flowIcons = { income: 'banknote', fixed: 'calendar-days', saving: 'coins', variable: 'shopping-basket' }
+function forecastCard(horizon = 'month') {
+  const points = d.forecast.points.filter((p, i) =>
+    horizon === 'month' ? p.date.startsWith(current()) : i <= Number(horizon),
+  )
+  const last = points.at(-1)
+  const lowest = points.reduce((a, x) => (x.balance < a.balance ? x : a))
+  const gap = last.balance - planned()
+  const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
+  const warning = lowest.balance < 0
+  return h`<article class="forecast">
+    ${header(
+      'Kontoprognose',
+      h`<div class="line"><span class="pill ${warning || gap < 0 ? 'orange' : 'green'}">
+      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${warning ? euro(lowest.balance) + ' am ' + short(lowest.date) : euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer'}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
+    )}
+    ${timeline(points)}
+    <div class="legend">${sums.filter(([k, v]) => k !== 'income' || v).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
+  </article>`
+}
+function allDay() {
+  const { limits } = d.plan
+  const left = sum(Object.values(limits)) - sum(Object.values(d.spending))
+  const days = d.forecast.points.filter((p) => p.date.startsWith(current())).length
+  const available = left < 0 ? 'negative' : ''
+  const held = sum(
+    d.goals.filter((g) => !g.account),
+    (g) => Math.max(0, g.saved + g.open),
+  )
+  // Future deposits cannot cover a shortfall before their booking day.
+  let cash = d.balance
+  let ceiling = cash - held
+  for (const p of d.forecast.points.filter((p) => p.date.startsWith(current()))) {
+    cash += (p.income || 0) + (p.fixed || 0) + (p.saving || 0)
+    ceiling = Math.min(cash - p.reserved, ceiling)
+  }
+  const usable = Math.max(0, Math.min(left, ceiling))
+  const first = new Set([...Object.keys(limits), ...Object.keys(d.spending)])
+  return h`<article class="day">
+    ${tiles('Alltagsbudget', 'budget')}
+    <div class="line allowance"><strong class="${available}">${euro(left)} übrig</strong><small>von ${euro(sum(Object.values(limits)))}</small></div>
+    ${Array.from(first).map((k) => {
+      const full = limits[k] || 0,
+        remain = full - (d.spending[k] || 0)
+      return btn(
+        'bucket',
+        h`${glyph(k)}<span class="grow"><span class="spread"><b>${k}</b><b class="${remain < 0 ? 'negative' : ''}">${euro(remain)}</b></span>${bar(remain, full, color(k))}</span>`,
+        'meter row',
+        k,
+      )
+    })}
+    ${d.month === current() && ceiling < left && note('Nach anstehenden Zahlungen und virtuellen Reservierungen sind aktuell ' + euro(usable) + ' gedeckt.', 'amber')}
+    ${d.month === current() && h`<div class="callout spread"><span class="line">${icon('calendar-days')} Noch ${days} ${days === 1 ? 'Tag' : 'Tage'}</span><b>${euro(Math.floor(usable / days))} pro Tag</b></div>`}
+  </article>`
+}
+function savingsCard() {
+  const goals = d.goals.filter((x) => x.kind === 'goal')
+  return h`<article class="miniGoals">
+    ${header('Sparziele', btn('go', euro(sum(goals, (g) => g.paid)) + ' gespart', 'textbtn', 'saving'))}
+    ${goals.slice(0, 3).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name}</b><b>${euro(g.paid)}</b>${statusIcon(!g.open)}`, 'row', g.id))}
+    ${!goals.length && btn('goalAdd', 'Sparziel anlegen', 'secondary full', 'goal')}
+    ${d.goals.filter((g) => g.kind === 'plan' && g.open > 0).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name} · ${euro(g.open)} offen</b>${icon('chevron-right', 17)}`, 'row alert', g.id))}
+  </article>`
+}
+function fixedCard() {
+  const open = d.forecast.events.filter((e) => e.kind === 'fixed' && e.date.startsWith(current()))
+  return h`<article class="fixed">
+    ${header('Fixkosten', btn('go', euro(ledgerTotals().paid) + ' von ' + euro(d.plan.housing + d.plan.fixed), 'textbtn', 'fixed'))}
+    ${open.length ? open.slice(0, 3).map((e) => btn('go', h`${logo(d.entries.find((x) => x.shop === e.name) || { shop: e.name })}<b class="grow">${e.name} · ${short(e.date)}</b><b>${euro(-e.cents)} offen</b>`, 'row alert', 'fixed')) : btn('go', 'Keine offene Zahlung im Monat', 'callout full', 'fixed')}
+  </article>`
+}
+pages.home = () => {
+  const past = current() !== d.month
+  const pending = monthRows().filter((r) => r.household && r.cents < 0 && !r.category && !r.goal)
+  const ranked = ranking().slice(0, 5)
+  getMain().innerHTML = h`
+    ${title('Übersicht', h`<small class="stamp">${stamp()}</small>${monthPicker()}`)}
+    ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Beginne mit einem Startsaldo und erfasse danach die einzelnen Buchungen.</p>${btn('account', 'Konto anlegen', 'primary')}</article>`}
+    ${past && h`<div class="line switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}<small>Die Kontoprognose gilt für den aktuellen Stand.</small></div>`}
+    <div class="homegrid">
+      <article class="hero"><h2>${past ? 'Geplantes Einkommen' : 'Nettoeinkommen'}</h2><div class="spread amount"><strong>${euro(d.plan.income)}</strong>${icon('wallet', 66)}</div>
+        <div class="pair"><span>Verplant<b>${euro(total(d.plan))}</b></span><span>Freier Puffer<b>${euro(planned())}</b></span></div>
+      </article>
+      ${
+        past
+          ? h`<article class="forecast">${header('Monatsvergleich', btn('go', 'Umsätze', 'secondary', 'entries'))}
+          ${[
+            ['Einnahmen', ledgerTotals().income],
+            ['Fixkosten', ledgerTotals().paid],
+            ['Alltagsausgaben', sum(Object.values(d.spending))],
+            ['Gespart', d.stats.at(-1).total],
+          ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
+          : forecastCard()
+      }
+      <article class="plan">${tiles('Monatsplan', 'budget')}${planRows()}</article>
+      ${allDay()}
+      <div class="side">${past ? h`<article>${header('Fixkosten')}${ledgerTotals().fixed.map((x) => btn('bookingEdit', h`${logo(x)}<b class="grow">${x.shop}</b>${euro(-x.cents)}`, 'row', x.id))}</article>` : h`${fixedCard()}${savingsCard()}`}</div>
+    </div>
+    <div class="grid two bottom">
+      <article>${tiles('Top-Zahlungsempfänger', 'top')}${ranked.map((item, n) => rankRow(item, n))}${!ranked.length && empty('Noch keine Ausgaben.')}</article>
+      <article>${header('Zu prüfen')}
+        ${btn('openEntries', h`${dot('inbox')}<span class="grow">Buchungen ohne Kategorie</span><b>${pending.length}</b>${icon('chevron-right', 16)}`, 'row')}
+        ${btn('go', h`${dot('repeat-2', 'blue')}<span class="grow">Mögliche Wiederholungen</span><b>${d.series.filter((x) => x.status === 'suggested').length}</b>${icon('chevron-right', 16)}`, 'row', 'fixed')}
+        ${btn('go', h`${dot('store', 'purple')}Händler & Zuordnungsregeln`, 'row', 'rules')}
+        ${btn('newBooking', h`${icon('plus')} Buchung erfassen`, 'secondary full')}
+      </article>
+    </div>`
+}
+actions.today = async () => {
+  ui.month = current()
+  await reload()
+  render()
+}
+pages.forecast = () => {
+  const horizon = ui.sub || 'month'
+  const points = d.forecast.points.filter((p, i) =>
+    horizon === 'month' ? p.date.startsWith(current()) : i <= Number(horizon),
+  )
+  const last = points.at(-1)
+  const events = d.forecast.events.filter((e) => e.date <= last.date)
+  const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
+  const virtual = last.reserved
+  const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date)
+  getMain().innerHTML = h`${title(
+    'Kontoprognose',
+    h`<div class="seg">${[
+      ['month', 'Monatsende'],
+      ['30', '30 Tage'],
+      ['90', '90 Tage'],
+      ['365', '1 Jahr'],
+    ].map(([key, name]) => btn('horizon', name, key === horizon ? 'chosen' : '', key))}</div>`,
+    'home',
+  )}
+    <div class="grid forecastGrid">${forecastCard(horizon)}
+    <article>${header('Kontostand am ' + long(last.date))}
+      <strong class="big">${euro(last.balance)}</strong>
+      <div class="row spread">Tiefstand am ${short(low.date)}<b>${euro(low.balance)}</b></div>
+      <div class="row spread">Aus diesem Monat reserviert <b>${euro(virtual)}</b></div>
+      <div class="row spread">Nach Reservierungen <b>${euro(last.balance - virtual)}</b></div>
+    </article></div>
+    ${separate.map((g) => note(g.name + ' am ' + short(g.next) + ' · ' + euro(g.target) + ' vom separaten Konto rechtzeitig bereitstellen. Rücküberweisungen sind nicht eingerechnet.', 'amber'))}
+    ${note('Schätzung ab dem zuletzt erfassten Kontostand. Bestätigte Serien und offene externe Sparraten zählen zum Zahlungsdatum. Bis Monatsende rechnen wir mit ' + euro(d.forecast.pace) + ' pro Tag aus den letzten sieben Tagen (ersatzweise Monatsplan), danach mit dem Alltagsbudget. Nur bestätigte Einnahmen werden fortgeschrieben.')}
+    <article>${header('Geplante Kontobewegungen', stamp())}
+    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${e.overdue ? 'Überfällig' : long(e.date)} · ${flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
+    ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
+}
+actions.horizon = (k) => {
+  ui.sub = k
+  render()
+}
+
+const split = [
+  ['Wohnen & Nebenkosten', 'housing', 'Feste Zahlungen'],
+  ['Sonstige Fixkosten', 'fixed', 'Verträge & Abos'],
+]
+pages.budget = () => {
+  const proposed = ui.sub === 'suggest' || ui.setup === 5
+  const p = proposed ? d.suggested : d.plan
+  const limits = { ...p.limits }
+  getMain().innerHTML = h`${title(proposed ? 'Dein Budgetvorschlag' : 'Monatsbudget', monthPicker(), ui.setup ? '' : 'home')}
+    <form id="budget" class="grid planGrid"><article>${header('Monatsplan', !ui.setup && btn('suggest', 'Vorschlag ansehen', 'secondary'))}
+    <div class="budgetRows">
+      <div class="row">${glyph('Einkommen')}<b class="grow">Nettoeinkommen</b>${cash('income', '', p.income)}</div>
+      ${split.map(([name, key, how]) => h`<div class="row">${glyph(name)}<div class="grow"><b>${name}</b><small>${how}</small></div>${cash(key, '', p[key])}</div>`)}
+      <div id="limitRows"></div>
+      ${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
+      ${[
+        ['reserve', 'Rücklagen'],
+        ['plan', 'Sparpläne'],
+        ['goal', 'Sparziele'],
+      ].map(([key, name]) =>
+        btn(
+          'budgetGoal',
+          h`${glyph(name)}<div class="grow"><b>${name}</b><small>Aus deiner Sparplanung</small></div><b>${euro(reserved(key))}</b>${icon('chevron-right')}`,
+          'row',
+          key,
+        ),
+      )}
+    </div></article>
+    <div class="stack"><article class="hero" id="budgetSummary"></article>
+    <article>${header('Wie entsteht dein Vorschlag?')}
+    <p>Wir werten bis zu zwölf abgeschlossene Monate aus. Den Median der variablen Ausgaben runden wir auf die nächsten 50 € auf. Bestätigte Monatszahlungen zählen zu den Fixkosten.</p>
+    ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Monate in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
+    <p>Individuelle Limits haben Vorrang. Alle weiteren variablen Ausgaben fließen in „Freizeit & Alltag“.</p>
+    ${submit('Budget übernehmen')}<small>Gilt ab dem gewählten Monat bis zum nächsten gespeicherten Plan.</small>
+    ${ui.setup ? btn('step', 'Zurück', 'textbtn', '4') : proposed && btn('go', 'Änderungen verwerfen', 'textbtn', 'budget')}</article></div></form>`
+  const readLimits = () =>
+    Object.fromEntries(
+      Array.from(document.querySelectorAll('#limitRows input'), (input) => [input.name, cents(input.value)]),
+    )
+  function update() {
+    try {
+      const income = cents(f.elements.income.value)
+      const amount =
+        cents(f.elements.housing.value) +
+        cents(f.elements.fixed.value) +
+        sum(Object.values(readLimits())) +
+        extra()
+      $('#budgetSummary').innerHTML =
+        h`<h2>Dein Monat im Überblick</h2><div class="row spread">Einnahmen<b>${euro(income)}</b></div><div class="row spread">Verplant<b>${euro(amount)}</b></div><div class="spread"><b>${amount > income ? 'Überplant' : 'Freier Puffer'}</b><strong class="big">${euro(income - amount)}</strong></div>`
+    } catch {
+      $('#budgetSummary').textContent = 'Bitte Beträge prüfen.'
+    }
+  }
+  function draw() {
+    $('#limitRows').innerHTML =
+      h`${Object.entries(limits).map(([key, v]) => h`<div class="row">${glyph(key)}<div class="grow"><b>${key}</b><small>${key in d.suggested.medians ? 'Median ' + euro(d.suggested.medians[key]) : 'Eigenes Limit'}</small></div>${cash(key, '', v)}${ib('delLimit', 'x', 'Limit entfernen', key)}</div>`)}`
+    update()
+  }
+  actions.delLimit = (k) => {
+    Object.assign(limits, readLimits())
+    delete limits[k]
+    draw()
+  }
+  actions.addLimit = () => {
+    Object.assign(limits, readLimits())
+    show(
+      'Eigenes Limit',
+      h`<form class="stack" id="limit">${select(
+        'category',
+        'Kategorie',
+        d.categories.filter((k) => !(k in limits) && !['Einkommen', 'Umbuchung'].includes(k)),
+      )}${cash('amount', 'Monatsbetrag in €', 0)}${submit('Hinzufügen')}</form>`,
+    )
+    form('limit', (v) => {
+      if (!v.category) throw Error('Bitte eine Kategorie auswählen.')
+      limits[v.category] = cents(v.amount)
+      close()
+      draw()
+    })
+  }
+  const f = form('budget', async (v) => {
+    const params = {
+      month: d.month,
+      income: cents(v.income),
+      fixed: cents(v.fixed),
+      housing: cents(v.housing),
+      limits: readLimits(),
+    }
+    await api('budget', params)
+    ui.setup = 0
+    await reload()
+    go('home')
+    toast('Budget übernommen')
+  })
+  f.oninput = update
+  draw()
+}
+actions.suggest = () => {
+  ui.sub = 'suggest'
+  render()
+}
+actions.budgetGoal = (key) => {
+  ui.setup = 0
+  go('saving', key)
+}
+
+let topNoFixed = false,
+  topCat = '',
+  topPeriod = 1
+function eligible(r) {
+  return (
+    r.household &&
+    r.cents < 0 &&
+    !r.goal &&
+    r.category !== 'Umbuchung' &&
+    (!topNoFixed || r.status !== 'confirmed') &&
+    (!topCat || r.category === topCat)
+  )
+}
+function ranking() {
+  const groups = new Map()
+  const n = ui.page === 'top' ? topPeriod : 1
+  const start = monthMove(d.month, 1 - n),
+    before = monthMove(start, -n)
+  for (const r of d.entries) {
+    const m = r.date.slice(0, 7)
+    if (
+      m < before ||
+      m > d.month ||
+      !r.household ||
+      r.cents >= 0 ||
+      r.goal ||
+      r.category === 'Umbuchung' ||
+      (ui.page === 'top' && !eligible(r))
+    )
+      continue
+    if (!groups.has(r.shop)) groups.set(r.shop, { ...r, total: 0, previous: 0, rows: [] })
+    const g = groups.get(r.shop)
+    if (m < start) g.previous -= r.cents
+    else {
+      g.rows.push(r)
+      g.total -= r.cents
+    }
+  }
+  return [...groups.values()].filter((g) => g.rows.length).sort((a, b) => b.total - a.total)
+}
+function rankRow(item, n, high = 0) {
+  return btn(
+    'topSelect',
+    h`<small>${n + 1}</small>${logo(item)}<div class="grow"><b>${item.shop}</b>${high > 0 && bar(item.total, high)}</div>
+    <small>${item.rows.length}×</small><b>${euro(item.total)}</b>${icon('chevron-right', 16)}`,
+    'row rank ' + (ui.sub === item.shop ? 'selected' : ''),
+    item.shop,
+  )
+}
+actions.topSelect = (key) => go('top', key)
+pages.top = () => {
+  const ranked = ranking()
+  const item = ranked.find((x) => x.shop === ui.sub) || ranked[0]
+  const names = [...new Set(item?.rows.map((r) => r.name))]
+  const all = sum(ranked, (x) => x.total)
+  getMain().innerHTML = h`${title('Top-Zahlungsempfänger', monthPicker(), 'home')}<div class="grid planGrid">
+    <article>
+    <div class="filter">${select(
+      'fixed',
+      '',
+      [
+        ['on', 'Mit Fixkosten'],
+        ['off', 'Ohne Fixkosten'],
+      ],
+      topNoFixed ? 'off' : 'on',
+    )}
+      ${select(
+        'period',
+        '',
+        [
+          ['1', 'Monat'],
+          ['3', '3 Monate'],
+          ['12', '12 Monate'],
+        ],
+        String(topPeriod),
+      )}
+      ${select('cat', '', [['', 'Alle Kategorien'], ...d.categories], topCat)}</div>
+    <small>Bis einschließlich ${monthName(d.month)} · Ohne Umbuchungen und Sparraten</small>
+    ${ranked.map((x, n) => rankRow(x, n, ranked[0].total))}${!item && empty('Keine Ausgaben für diese Auswahl.')}</article>
+    ${
+      item &&
+      h`<div class="stack" id="rankDetail">
+      <article class="hero"><div class="line">${logo(item)}<h2>${item.shop}</h2></div>
+      <strong class="big">${euro(item.total)}</strong>${item.rows.length} Buchungen · ${Math.round(percent(item.total, all))} % der Auswahl
+      <div class="row spread">Vorheriger Zeitraum <b>${euro(item.previous)}</b></div></article>
+      <article>${header('Zusammengefasste Händler', ib('merchant', 'pencil', 'Zuordnung bearbeiten', item.shop))}
+        ${names.map(
+          (n) =>
+            h`<div class="row spread"><span>${n}</span><b>${euro(
+              -sum(
+                item.rows.filter((x) => x.name === n),
+                (x) => x.cents,
+              ),
+            )}</b></div>`,
+        )}
+        ${btn('topMatches', item.rows.length + ' Buchungen anzeigen', 'primary full')}</article>
+    </div>`
+    }</div>`
+  actions.topMatches = () => actions.matches(item.rows)
+  $('.filter').onchange = () => {
+    topNoFixed = $('[name=fixed]').value === 'off'
+    topCat = $('[name=cat]').value
+    topPeriod = +$('[name=period]').value
+    ui.sub = ''
+    render()
+  }
+  if (ui.sub && window.innerWidth < 780) $('#rankDetail')?.scrollIntoView()
+}

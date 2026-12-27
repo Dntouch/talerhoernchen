@@ -1,0 +1,286 @@
+import {
+  h,
+  $,
+  actions,
+  pages,
+  d,
+  icon,
+  color,
+  logo,
+  btn,
+  header,
+  title,
+  note,
+  empty,
+  current,
+  monthRows,
+  monthPicker,
+  entry,
+  short,
+  long,
+  sum,
+  euro,
+  cents,
+  field,
+  check,
+  select,
+  cash,
+  submit,
+  form,
+  show,
+  confirmAction,
+  go,
+  save,
+  render,
+  periodName,
+  periods,
+} from './core.js'
+
+let account = '',
+  filter = '',
+  category = '',
+  term = '',
+  range = 'month',
+  bucket = '',
+  limit = 60
+actions.resetEntries = () => {
+  account = filter = category = term = bucket = ''
+  range = 'month'
+  limit = 60
+}
+actions.bucket = (key) => {
+  actions.resetEntries()
+  bucket = key
+  go('entries')
+}
+actions.openEntries = () => {
+  actions.resetEntries()
+  filter = 'open'
+  go('entries')
+}
+function booking(r) {
+  return btn(
+    'bookingEdit',
+    h`${logo(r)}<div class="grow"><b>${r.shop}</b>
+    <small>${short(r.date)} · ${r.purpose || r.name}</small></div>
+    ${r.status === 'confirmed' && icon('repeat-2', 17)}
+    <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.category || 'Zuordnen'}</span>
+    <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon('chevron-right', 16)}`,
+    'row booking',
+    r.id,
+  )
+}
+actions.matches = (rows) =>
+  show(
+    'Passende Buchungen',
+    h`${rows.map(booking)}${!rows.length && empty('Keine passenden Buchungen.')}`,
+    true,
+  )
+pages.entries = () => {
+  $('#main').innerHTML =
+    h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
+  <article>
+    <div class="filter"><input type="search" id="query" placeholder="Händler oder Buchungstext suchen" value="${term}">
+      ${select(
+        'range',
+        '',
+        [
+          ['month', 'Monat'],
+          ['all', 'Alle Monate'],
+        ],
+        range,
+      )}
+      ${select('account', '', [['', 'Alle Konten'], ...d.accounts.map((a) => [a.id, a.name])], account)}
+      ${select(
+        'type',
+        '',
+        [
+          ['', 'Alle Umsätze'],
+          ['open', 'Zu prüfen'],
+          ['expense', 'Ausgaben'],
+          ['income', 'Einnahmen'],
+          ['fixed', 'Fixkosten'],
+          ['saving', 'Sparraten'],
+        ],
+        filter,
+      )}
+      ${select('category', '', [['', 'Alle Kategorien'], ...d.categories], category)}
+    </div>
+    ${bucket && btn('resetFilter', h`${bucket} ${icon('x', 15)}`, 'secondary')}
+    <div id="bookings"></div>
+  </article>`
+  function list() {
+    const rows = (range === 'month' ? monthRows() : d.entries).filter((r) => {
+      if (
+        (account && r.account !== account) ||
+        (category && r.category !== category) ||
+        (bucket && r.bucket !== bucket)
+      )
+        return false
+      if (filter === 'open' && (r.category || r.goal || !r.household)) return false
+      if (filter === 'fixed' && (r.status !== 'confirmed' || r.cents > 0)) return false
+      if (filter === 'saving' && !r.goal) return false
+      if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
+      if (filter === 'income' && (r.cents <= 0 || r.category === 'Umbuchung')) return false
+      return [r.shop, r.name, r.purpose, r.peer].join(' ').toLowerCase().includes(term.toLowerCase())
+    })
+    $('#bookings').innerHTML =
+      h`<div class="spread smalltitle"><span>${rows.length} Buchungen</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
+      ${rows.slice(0, limit).map(booking)}
+      ${rows.length > limit && btn('more', 'Weitere anzeigen', 'secondary full')}
+      ${!rows.length && empty('Keine Buchungen in dieser Auswahl.')}`
+  }
+  actions.more = () => {
+    limit += 60
+    list()
+  }
+  $('#query').oninput = (e) => {
+    term = e.target.value
+    list()
+  }
+  $('.filter').onchange = (e) => {
+    if (e.target.nodeName !== 'SELECT') return
+    range = $('[name=range]').value
+    account = $('[name=account]').value
+    filter = $('[name=type]').value
+    category = $('[name=category]').value
+    limit = 60
+    render()
+  }
+  list()
+}
+actions.resetFilter = () => {
+  actions.resetEntries()
+  render()
+}
+actions.newBooking = () => {
+  const manual = d.accounts.filter((a) => !a.iban)
+  if (!manual.length) return actions.account('')
+  show(
+    'Buchung erfassen',
+    h`<form id="new" class="stack">
+    ${select(
+      'account',
+      'Konto',
+      manual.map((a) => [a.id, a.name]),
+    )}
+    ${field('name', 'Zahlungspartner', '', 'text', h`required maxlength="200"`)}
+    ${field('purpose', 'Verwendungszweck')}
+    <div class="pair">${select('direction', 'Art', [
+      ['out', 'Ausgabe'],
+      ['in', 'Einnahme'],
+    ])}${cash('amount', 'Betrag in €')}</div>
+    ${field('date', 'Buchungstag', d.today, 'date', h`required max="${d.today}"`)}
+    ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...d.categories])}
+    ${submit('Buchung speichern')}</form>`,
+  )
+  form('new', (v) =>
+    save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, 'Buchung erfasst'),
+  )
+}
+actions.bookingEdit = (id) => {
+  const r = entry(id)
+  const series = d.series.find((g) => g.id === r.series)
+  const account = d.accounts.find((a) => a.id === r.account)
+  const canSave = r.cents < 0 && r.household
+  const recurring = r.status === 'confirmed'
+  const chosen = r.manual ? r.category : '*'
+  const choices = [
+    ['*', 'Automatisch' + (!r.manual && r.category ? ' · ' + r.category : '')],
+    ['', 'Ohne Kategorie'],
+    ...d.categories,
+    ['+', 'Neue Kategorie …'],
+  ]
+  show(
+    'Buchung bearbeiten',
+    h`<form id="edit" class="stack">
+    <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
+    <div>${r.name !== r.shop && h`<b>${r.name}</b>`}<small class="wrap">${r.purpose} ${r.peer}</small></div>
+    ${select('cat', 'Kategorie', choices, chosen)}
+    <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
+    ${check('remember', 'Für diesen Zahlungspartner künftig merken')}
+    ${btn('merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.shop)}
+    ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...d.goals.map((g) => [g.id, g.name])], r.goal ?? '*')}
+    ${select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
+    ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. Nächster Termin ' + long(series.due))}
+    ${submit('Speichern')}
+    ${r.local && btn('deleteBooking', 'Buchung löschen', 'danger', id)}
+    </form>`,
+  )
+  const f = form('edit', async (v) => {
+    const params = {
+      id,
+      shop: r.shop,
+      category: v.cat === '*' ? null : v.cat === '+' ? v.custom.trim() : v.cat,
+      remember: !!v.remember,
+    }
+    if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
+    if (params.remember && !params.category) throw Error('Zum Merken bitte eine konkrete Kategorie wählen.')
+    if (canSave) params.goal = v.goal === '*' ? null : v.goal
+    if (v.period && (!recurring || v.period !== r.period)) {
+      if (params.goal || params.category === 'Umbuchung')
+        throw Error('Sparraten und Umbuchungen sind keine Fixkosten.')
+      params.period = v.period === 'no' ? r.period || 'month' : v.period
+      params.status = v.period === 'no' ? 'ignored' : 'confirmed'
+      params.anchor = r.series || id
+    }
+    await save('edit', params)
+  })
+  f.elements.cat.onchange = () => {
+    $('#newCat').hidden = f.elements.cat.value !== '+'
+  }
+}
+actions.deleteBooking = (id) =>
+  confirmAction('Diese manuelle Buchung löschen und den Kontostand korrigieren?', () =>
+    save('delete-booking', { id }, 'Buchung gelöscht'),
+  )
+actions.approveSeries = (id) =>
+  save(
+    'edit',
+    { id, period: d.series.find((s) => s.id === id).period, status: 'confirmed' },
+    'Serie bestätigt',
+  )
+actions.ignoreSeries = (id) =>
+  save(
+    'edit',
+    { id, period: d.series.find((s) => s.id === id).period, status: 'ignored' },
+    'Vorschlag verworfen',
+  )
+actions.seriesMatches = (id) => actions.matches(d.entries.filter((x) => x.series === id))
+pages.fixed = () => {
+  const group = d.series.filter((s) => entry(s.last).household)
+  const suggestions = group.filter((s) => s.status === 'suggested')
+  const confirmed = group.filter((s) => s.status === 'confirmed')
+  function card(s) {
+    const row = entry(s.last),
+      suggestion = s.status === 'suggested'
+    const past = row.date.startsWith(current())
+    const reserve =
+      row.cents < 0 && !['month', 'week'].includes(s.period) && !d.goals.some((g) => g.bill === s.id)
+    return h`<section class="recurring">
+      ${btn(
+        'bookingEdit',
+        h`${logo(row)}<div class="grow"><b>${row.shop}</b><small>${periodName(s.period)} · ${long(s.due)}</small></div>
+        <b class="${row.cents > 0 ? 'plus' : ''}">${euro(row.cents)}</b>${icon('chevron-right', 16)}`,
+        'row',
+        row.id,
+      )}
+      <div class="line wrap">${btn('seriesMatches', s.count + ' Buchungen', 'textbtn', s.id)}
+        ${
+          suggestion
+            ? h`${btn('approveSeries', 'Bestätigen', 'secondary', s.id)}${btn('ignoreSeries', 'Ablehnen', 'textbtn', s.id)}`
+            : h`<span class="pill ${past ? 'green' : 'orange'}">${past ? 'Gebucht' : 'Zuletzt ' + short(row.date)}</span>${reserve && btn('reserveFrom', 'Rücklage bilden', 'secondary', s.id)}`
+        }
+      </div></section>`
+  }
+  $('#main').innerHTML = h`${title('Fixkosten', btn('go', 'Zur Kontoprognose', 'secondary', 'forecast'))}
+    <div class="grid planGrid"><article>${header('Bestätigte Ausgaben')}
+      ${confirmed.filter((s) => entry(s.last).cents < 0).map(card)}
+      ${!confirmed.some((s) => entry(s.last).cents < 0) && empty('Öffne eine Buchung und lege die Wiederholung fest.')}
+      ${btn('go', 'Umsätze öffnen', 'secondary full', 'entries')}</article>
+    <div class="stack"><article>${header('Vorschläge', suggestions.length)}
+      ${suggestions.map(card)}${!suggestions.length && empty('Keine offenen Vorschläge.')}
+      ${note('Ähnlicher Betrag, gleicher Zahlungspartner und mindestens drei passende Termine. Bei jährlichen Zahlungen genügen zwei. Nur bestätigte Serien fließen in die Prognose ein.')}</article>
+      <article>${header('Regelmäßige Einnahmen')}${confirmed.filter((s) => entry(s.last).cents > 0).map(card)}</article>
+    </div></div>`
+}

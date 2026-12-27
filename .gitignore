@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+*.sqlite*
+*.db*
+options.json
+.env*
+.local/
+.pytest_cache/
+*.vault*
+.ruff_cache/
+*.zip
+*.csv
+*.ofx
+*.mt940
+*.pem
+.DS_Store

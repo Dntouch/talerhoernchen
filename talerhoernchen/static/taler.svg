@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128">
+  <title>Talerhörnchen</title>
+  <rect x="1" y="1" width="126" height="126" rx="33" fill="#005748"/>
+  <!-- Curled tail -->
+  <path fill="#d85320" d="M66 112C32 120 4 99 10 69C12 56 24 48 34 47C17 35 6 55 6 55C7 20 48 11 60 39C65 50 61 66 48 76Z"/>
+  <path fill="#ff9636" d="M53 109C19 108 2 72 26 56C19 57 13 61 10 68C11 56 24 44 38 41C30 29 10 42 7 51C9 19 47 15 58 38C69 64 30 66 53 109Z"/>
+  <path fill="#ffe2a5" d="M7 51C8 33 18 24 31 23C48 21 58 36 53 47C50 55 42 56 37 53C49 49 45 34 31 35C21 35 14 41 7 51Z"/>
+  <path fill="#ba441d" d="M45 75Q30 97 55 114H103Q115 110 107 102C104 99 100 100 97 101L100 67Z"/>
+  <path fill="#f37426" d="M56 66Q28 85 48 109Q56 116 75 110L103 74Z"/>
+  <path fill="#ffefd0" d="M65 70Q51 82 66 105L97 106V67Z"/>
+  <!-- Ears and face -->
+  <path fill="#f68429" d="M57 47Q47 27 58 9Q73 18 76 34L88 33Q94 15 108 9Q117 26 108 49Z"/>
+  <path fill="#b74321" d="M61 42Q56 28 60 20Q69 28 69 37ZM95 35Q99 24 106 20Q110 29 103 41Z"/>
+  <path fill="#ff9338" d="M48 54Q48 32 75 29L71 24L86 29Q111 31 114 54L120 58Q117 76 86 79Q53 81 44 59Z"/>
+  <path fill="#fff1d2" d="M47 58C56 60 57 43 70 48Q78 50 82 57Q87 46 97 47C108 48 108 60 118 58Q114 78 83 79Q54 79 47 58Z"/>
+  <g fill="#331f1b">
+    <ellipse cx="67" cy="52.5" rx="4.8" ry="6.3"/><ellipse cx="99" cy="52.5" rx="4.8" ry="6.3"/>
+    <path d="M78 59Q83 56 88 59Q89 62 83 65Q77 62 78 59Z"/>
+  </g>
+  <circle cx="68" cy="50" r="1.7" fill="white"/><circle cx="100" cy="50" r="1.7" fill="white"/>
+  <path d="M76 65Q79 70 83 65Q87 70 90 65" fill="none" stroke="#54291f" stroke-linecap="round" stroke-width="2"/>
+  <g fill="#ffb28a"><ellipse cx="62" cy="62" rx="5" ry="2.9"/><ellipse cx="104" cy="62" rx="5" ry="2.9"/></g>
+  <!-- Golden coin and paws -->
+  <circle cx="83" cy="96" r="23" fill="#b44b12"/>
+  <circle cx="83" cy="94" r="22.5" fill="#ffbd16" stroke="#fff094" stroke-width="3"/>
+  <circle cx="83" cy="94" r="17.5" fill="#ffdb49" stroke="#ed8a12" stroke-width="2"/>
+  <path d="M73 84H93V90H86V105H80V90H73Z" fill="#b86005"/>
+  <path fill="#d3561b" d="M52 80Q68 77 69 90Q62 102 49 93M109 80Q98 82 98 92Q104 99 112 92"/>
+  <path fill="#ff9234" d="M49 85Q52 76 65 83Q70 89 65 92Q49 93 49 85M111 79Q101 78 98 88Q99 94 108 91Q116 87 111 79"/>
+</svg>

@@ -1,0 +1,319 @@
+import {
+  h,
+  $,
+  actions,
+  pages,
+  d,
+  ui,
+  icon,
+  dot,
+  logo,
+  btn,
+  ib,
+  title,
+  empty,
+  long,
+  euro,
+  cents,
+  field,
+  check,
+  select,
+  cash,
+  submit,
+  form,
+  show,
+  confirmAction,
+  close,
+  toast,
+  failure,
+  go,
+  api,
+  reload,
+  save,
+  render,
+} from './core.js'
+
+let filter = 'all',
+  search = '',
+  chosen = '',
+  uploaded = '',
+  origin = ''
+const fields = [
+  ['name', 'Empfänger enthält'],
+  ['exact', 'Empfänger ist'],
+  ['purpose', 'Verwendungszweck enthält'],
+  ['iban', 'IBAN ist'],
+  ['direction', 'Buchungsart'],
+  ['account', 'Konto'],
+  ['min', 'Mindestens (€)'],
+  ['max', 'Höchstens (€)'],
+]
+actions.resetRules = () => {
+  filter = 'all'
+  search = chosen = uploaded = origin = ''
+}
+function merchants() {
+  const groups = new Map()
+  for (const row of d.entries) {
+    if (!row.household || row.category === 'Umbuchung' || row.goal) continue
+    if (!groups.has(row.shop))
+      groups.set(row.shop, { ...row, rows: [], name: row.shop, key: 's:' + row.shop, rule: null })
+    const item = groups.get(row.shop)
+    item.rows.push(row)
+    if (!row.category) item.unresolved = true
+  }
+  for (const rule of [...d.rules].sort((a, b) => a.priority - b.priority)) {
+    const group = groups.get(rule.name)
+    const key = group?.rule ? rule.id : rule.name
+    groups.set(key, {
+      ...group,
+      key: 'r:' + rule.id,
+      rule,
+      rows: group?.rows || [],
+      name: rule.name,
+      shop: rule.name,
+      category: rule.category,
+      logo: rule.logo === 'auto' ? group?.logo : rule.logo,
+    })
+  }
+  return [...groups.values()].sort(
+    (a, b) => Number(!!b.rule) - Number(!!a.rule) || a.shop.localeCompare(b.shop, 'de'),
+  )
+}
+actions.merchant = (name) => {
+  const item = merchants().find((x) => x.shop === name)
+  chosen = item?.key || 'new'
+  search = ''
+  filter = 'all'
+  if (ui.setup) {
+    show('Händler & Zuordnungsregeln', h`<div id="editor"></div>`, true)
+    editor(item)
+  } else go('rules')
+}
+function merchantRow(x) {
+  const status = x.rule
+    ? x.rule.active
+      ? 'Eigene Regel'
+      : 'Inaktiv'
+    : x.unresolved
+      ? 'Zu prüfen'
+      : 'Automatisch'
+  const cls = x.rule ? 'green' : x.unresolved ? 'orange' : 'muted'
+  return btn(
+    'pickMerchant',
+    h`${logo(x)}
+    <div class="grow"><b>${x.name}</b><small>${x.category || 'Offen'}</small></div>
+    <span class="pill ${cls}">${status}</span>${icon('chevron-right', 17)}`,
+    'row ' + (chosen === x.key ? 'selected' : ''),
+    x.key,
+  )
+}
+pages.rules = () => {
+  const items = merchants()
+  const item = items.find((x) => x.key === chosen)
+  const isNew = chosen === 'new'
+  $('#main').innerHTML =
+    h`${title('Händler & Zuordnungsregeln', btn('pickMerchant', h`${icon('plus', 18)} Händler`, 'primary', 'new'), 'settings')}
+    <div class="grid two rules ${chosen ? 'editing' : ''}">
+      <article class="directory">
+        <input type="search" value="${search}" placeholder="Händler oder Buchungstext suchen" id="ruleSearch">
+        <div class="tabs">${[
+          ['all', 'Alle', items.length],
+          ['own', 'Eigene', d.rules.length],
+          ['open', 'Zu prüfen', items.filter((i) => i.unresolved).length],
+        ].map(([k, t, n]) => btn('ruleTab', t + ' ' + n, filter === k ? 'active' : '', k))}</div>
+        <div id="merchantRows"></div>
+      </article>
+      <article id="editor"></article>
+    </div>`
+  function list() {
+    const visible = items.filter(
+      (x) =>
+        (filter === 'all' || (filter === 'own' ? x.rule : x.unresolved)) &&
+        [x.name, ...x.rows.map((r) => r.name + ' ' + r.purpose)]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    )
+    $('#merchantRows').innerHTML =
+      h`${visible.map(merchantRow)}${!visible.length && empty('Keine passenden Händler.')}`
+  }
+  $('#ruleSearch').oninput = (e) => {
+    search = e.target.value
+    list()
+  }
+  list()
+  editor(isNew ? null : item || items[0])
+}
+actions.pickMerchant = (key) => {
+  chosen = key
+  render()
+  if (innerWidth < 800) window.scrollTo(0, 0)
+}
+actions.ruleTab = (k) => {
+  filter = k
+  chosen = ''
+  render()
+}
+function inputFor(field, value = '') {
+  if (field === 'direction')
+    return select(
+      'val',
+      '',
+      [
+        ['out', 'Ausgabe'],
+        ['in', 'Einnahme'],
+      ],
+      value,
+    )
+  if (field === 'account')
+    return select(
+      'val',
+      '',
+      d.accounts.map((a) => [a.id, a.name]),
+      value,
+    )
+  if (field === 'min' || field === 'max') return cash('val', '', Number(value))
+  return h`<input name="val" value="${value}" required maxlength="200" placeholder="Suchbegriff" list="counterparties">`
+}
+function condition(c, n) {
+  return h`<div class="condition">
+    ${
+      n > 0 &&
+      select(
+        'join',
+        '',
+        [
+          ['or', 'ODER'],
+          ['and', 'UND'],
+        ],
+        c.join,
+      )
+    }
+    <div class="line">${select('kind', '', fields, c.field)}<div class="conditionVal">${inputFor(c.field, c.value)}</div>
+      ${ib('removeCondition', 'x', 'Bedingung entfernen')}</div></div>`
+}
+function addCondition(c = { field: 'name', value: '' }) {
+  const slot = $('#conditions')
+  slot.insertAdjacentHTML('beforeend', String(condition(c, slot.children.length)))
+  const box = slot.lastElementChild
+  box.querySelector('[name=kind]').onchange = (e) =>
+    (box.querySelector('.conditionVal').innerHTML = inputFor(e.target.value))
+}
+function payload() {
+  const f = $('#rule')
+  const conditions = Array.from(f.querySelectorAll('.condition'), (box) => {
+    const field = box.querySelector('[name=kind]').value
+    const val = box.querySelector('[name=val]')?.value
+    return {
+      field,
+      join: box.querySelector('[name=join]')?.value || 'or',
+      value: ['min', 'max'].includes(field) ? cents(val) : val,
+    }
+  })
+  const values = Object.fromEntries(new FormData(f))
+  return {
+    id: origin,
+    conditions,
+    name: values.shop,
+    logo: values.logo === 'upload' ? uploaded : values.logo,
+    category: values.category,
+    active: !!values.active,
+    retro: !!values.retro,
+  }
+}
+function editor(x) {
+  const rule = x?.rule
+  origin = rule?.id || ''
+  uploaded = rule?.logo.startsWith('data:') ? rule.logo : ''
+  const box = $('#editor')
+  const conditions =
+    rule?.conditions ||
+    [...new Set(x?.rows.map((r) => r.name) || [])].slice(0, 10).map((value) => ({ field: 'exact', value }))
+  box.innerHTML = h`
+    ${!ui.setup && btn('pickMerchant', h`${icon('arrow-left')} Zur Händlerliste`, 'textbtn mobile')}
+    <div class="editorTop"><div class="line">${x ? logo(x) : dot('store')}<h2>${x?.shop || 'Neuer Händler'}</h2></div>${ib('editLogo', 'image', 'Logo ändern')}</div>
+    <form class="stack" id="rule">
+      ${field('shop', 'Anzeigename', x?.shop || '', 'text', h`required maxlength="80"`)}
+      <details id="logos"><summary>Logo ändern</summary>
+      ${select('logo', 'Logo', [['auto', 'Automatisch'], ['', 'Initialen'], ...Object.entries(d.logos).map(([id, [name]]) => [id, name]), ['upload', 'Eigenes Bild']], uploaded ? 'upload' : rule?.logo || 'auto')}
+      <label class="field">Eigenes Bild<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="logoPreview"></div></details>
+      ${check('active', 'Eigene Regel aktiv', rule?.active ?? true)}
+      <datalist id="counterparties">${[...new Set(d.entries.map((r) => r.name))].map((s) => h`<option value="${s}"></option>`)}</datalist>
+      <div id="conditions"></div>
+      ${btn('addCondition', h`${icon('plus')} Bedingung ergänzen`, 'textbtn')}
+      ${select('category', 'Dann zuordnen zu', [['', 'Nur Händler & Logo'], ...d.categories], rule?.category ?? x?.category)}
+      ${btn('preview', h`${icon('eye')} Passende Buchungen prüfen`, 'callout')}
+      <div id="preview" hidden></div>
+      ${check('retro', 'Auch auf bestehende Buchungen anwenden', !!rule && !rule.after)}
+      <small>Manuelle Kategorien bleiben erhalten. UND wird vor ODER geprüft. Bei Überschneidungen gilt die zuletzt gespeicherte aktive Regel.</small>
+      ${submit('Regel speichern')}
+      ${rule && btn('deleteRule', 'Regel löschen', 'danger', rule.id)}
+    </form>`
+  if (conditions.length) conditions.forEach((c) => addCondition(c))
+  else addCondition()
+  const f = form('rule', async () => {
+    const v = payload()
+    if (f.elements.logo.value === 'upload' && !uploaded) throw Error('Bitte ein Bild wählen.')
+    await api('rule', v)
+    await reload()
+    chosen = merchants().find((x) => x.name === v.name)?.key || ''
+    close()
+    render()
+    toast('Regel gespeichert')
+  })
+  f.oninput = () => ($('#preview').hidden = true)
+  const display = () => {
+    const value = f.elements.logo.value
+    $('#logoPreview').innerHTML = logo({
+      shop: f.elements.shop.value,
+      logo: value === 'upload' ? uploaded : value === 'auto' ? x?.logo : value,
+    })
+  }
+  f.elements.logo.onchange = display
+  display()
+  $('#file').onchange = async (e) => {
+    try {
+      const file = e.target.files[0]
+      if (!file) return
+      if (file.size > 5e6 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
+        throw Error('Bitte JPG, WebP oder PNG bis 5 MB wählen.')
+      const img = await createImageBitmap(file)
+      const canvas = document.createElement('canvas')
+      const scale = 112 / Math.max(img.width, img.height)
+      canvas.width = canvas.height = 112
+      const w = img.width * scale,
+        ht = img.height * scale
+      canvas.getContext('2d').drawImage(img, (112 - w) / 2, (112 - ht) / 2, w, ht)
+      img.close()
+      uploaded = canvas.toDataURL()
+      f.elements.logo.value = 'upload'
+      display()
+    } catch (e) {
+      failure(e)
+    }
+  }
+}
+actions.editLogo = () => {
+  $('#logos').open = true
+  $('#logos').scrollIntoView({ block: 'nearest' })
+}
+actions.preview = async () => {
+  const matches = new Set((await api('preview', payload())).matches)
+  const rows = d.entries.filter((x) => matches.has(x.id))
+  $('#preview').hidden = false
+  $('#preview').innerHTML =
+    h`<b>${rows.length} Treffer</b>${rows.map((r) => h`<div class="row"><small class="grow">${long(r.date)} · ${r.name} ${r.manual ? ' · Manuell' : ''}</small>${euro(r.cents)}</div>`)}`
+}
+actions.addCondition = () => addCondition()
+actions.removeCondition = (_, e) => {
+  if ($('#conditions').children.length < 2) throw Error('Eine Bedingung ist erforderlich.')
+  e.closest('.condition').remove()
+  $('#conditions').firstElementChild.querySelector('[name=join]')?.closest('label').remove()
+  $('#preview').hidden = true
+}
+actions.deleteRule = (id) =>
+  confirmAction('Eigene Regel entfernen und automatische Zuordnung verwenden?', () => {
+    chosen = ''
+    return save('delete-rule', { id }, 'Regel gelöscht')
+  })
