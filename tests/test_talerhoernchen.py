@@ -85,6 +85,73 @@ class MerchantIconTests(unittest.TestCase):
                     (merchants.LOGOS[slug]["name"], slug),
                 )
 
+    def test_catalog_names_and_payment_variants(self):
+        for slug, name, *_ in [*merchants.BRANDS, *merchants.COMPANY_LOGOS]:
+            if slug in merchants.PROCESSORS:
+                continue
+            with self.subTest(name=name):
+                self.assertEqual(merchants.automatic(name, "", -100)[1], slug)
+                self.assertEqual(merchants.automatic("PayPal", "PP*" + name, -100)[1], slug)
+        for name, slug in {
+            "ING-DiBa AG": "ing",
+            "R+V Allgemeine Versicherung AG": "rv",
+            "ARD ZDF Deutschlandradio Beitragsservice": "rundfunk",
+            "Hauptzollamt Duisburg": "zoll",
+            "NETTO ApS & Co. KG": "nettohund",
+            "Volks- und Raiffeisenbank": "volksbank",
+            "Baeckerei Buesch": "buesch",
+            "Sostrene Grene": "sostrene",
+            "1&1 IONOS SE": "ionos",
+            "NISPA": "nispa",
+            "AMZNPrime DE": "amazonprime",
+            "ALDITALK": "alditalk",
+            "LIDL CONNECT": "lidlconnect",
+            "AdobeStock": "adobestock",
+            "TK": "tk",
+            "DAK": "dak",
+            "Electronic Arts": "ea",
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(merchants.automatic(name, "", -100)[1], slug)
+        for name in (
+            "Blau und Grün", "TK Maxx", "Miles & More", "Visa Debitkartenumsatz",
+            "Mastercard Abrechnung", "Netto", "Roller Reparatur", "Klaus Kamps",
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(merchants.automatic(name, "VISA Debitkartenumsatz", -100)[1], "card")
+
+    def test_product_artwork_in_the_description_keeps_the_direct_payee(self):
+        for name, purpose, logo in (
+            ("Amazon", "D01-123 AMZNPrime DE", "amazonprime"),
+            ("Apple", "Apple TV+", "appletv"),
+            ("Adobe", "Adobe Stock", "adobestock"),
+            ("Microsoft", "Xbox", "xbox"),
+        ):
+            with self.subTest(name=name):
+                category = merchants.identify(name, "", -100)[1]
+                self.assertEqual(merchants.automatic(name, purpose, -100), (name, logo, category))
+        self.assertEqual(merchants.automatic("PayPal", "PP*Microsoft Xbox", -100)[:2], ("Xbox", "xbox"))
+        self.assertEqual(merchants.automatic("PayPal", "PP*Amazon Prime", -100)[1], "amazonprime")
+        self.assertEqual(merchants.automatic("Amazon", "AMZN Mktp DE", -100)[1], "amazon")
+
+    def test_logo_coverage_uses_the_effective_icon(self):
+        row = dict(name="Laden am Markt", purpose="Girokartenumsatz", cents=-100)
+        self.assertEqual(merchants.decorate(row, [], set())["missingLogo"], "laden am markt")
+        for choice, missing in [
+            ("auto", True), ("", True), ("bakery", True), ("adac", False),
+            ("data:image/png;base64,abc", False),
+        ]:
+            rule = dict(
+                id="1", active=True, name="Laden", logo=choice, category="",
+                conditions=[dict(field="exact", value=row["name"])],
+            )
+            with self.subTest(choice=choice):
+                self.assertEqual("missingLogo" in merchants.decorate(row, [rule], set()), missing)
+        paypal = dict(row, name="PayPal Europe")
+        self.assertNotIn("missingLogo", merchants.decorate(paypal, [], set()))
+        item = merchants.decorate(dict(paypal, purpose="PP*LADEN.AM MARKT"), [], set())
+        self.assertEqual(item["missingLogo"], "laden am markt")
+
     def test_paypal_descriptions(self):
         for text, expected in (
             ("123/PP.7385.PP/. Microsoft Payments", ("Microsoft", "microsoft", "Digitales")),
@@ -195,6 +262,17 @@ class MerchantIconTests(unittest.TestCase):
             "Thalia": "thalia",
             "Woolworth": "woolworth",
             "Kreis Wesel": "kreiswesel",
+            "Bäckerei Schollin": "schollin",
+            "GETRAENKESUPERMARKT ARICI": "trinkgutarici",
+            "Imbiss.Minter/Dinslaken": "minter",
+            "Imbiss Minter/Alexanderstr. 58 A": "minter",
+            "Rochus-Apotheke": "rochus",
+            "Wasserversorgung Voerde GmbH": "wasservoerde",
+            "TIERARZTPRAXIS BOTZENHARDT/Rotbachstr. 7": "botzenhardt",
+            "POWERPRINT": "powerprint",
+            "HALLENBAD VOERDE/Am Hallenbad 11": "hallenbad",
+            "Tabakstube in der Altstadt/Friedrichstr. 39 null": "tabakstube",
+            "SALZVITAL VOERDE/Friedrich-Wilhelm-Str. 1-3": "salzvital",
         }
         for name, icon in examples.items():
             with self.subTest(name=name):
@@ -214,17 +292,16 @@ class MerchantIconTests(unittest.TestCase):
             "Toros Döner Oelde": "doener",
             "Baumarkt Nord": "hardware",
             "Beispielversicherung": "insurance",
-            "Imbiss.Minter/Dinslaken": "imbiss",
-            "Imbiss Minter/Alexanderstr. 58 A": "imbiss",
+            "Imbiss am Markt": "imbiss",
             "SB-Voerde//Voerde/DE": "atm",
             "RATHAUS//Niederrheinisch": "cityhall",
-            "Rochus-Apotheke": "pharmacy",
-            "Wasserversorgung Voerde GmbH": "water",
-            "TIERARZTPRAXIS BOTZENHARDT/Rotbachstr. 7": "vet",
-            "POWERPRINT": "print",
-            "HALLENBAD VOERDE/Am Hallenbad 11": "pool",
-            "Tabakstube in der Altstadt/Friedrichstr. 39 null": "tobacconist",
-            "SALZVITAL VOERDE/Friedrich-Wilhelm-Str. 1-3": "spa",
+            "Markt-Apotheke": "pharmacy",
+            "Wasserversorgung Neustadt GmbH": "water",
+            "Tierarztpraxis am Markt": "vet",
+            "Druckerei Neustadt": "print",
+            "Hallenbad Neustadt": "pool",
+            "Tabakstube am Bahnhof": "tobacconist",
+            "Salzgrotte am See": "spa",
         }
         for name, icon in examples.items():
             with self.subTest(name=name):
@@ -388,6 +465,25 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(v[-1]["category"], "Persönlich")
         self.assertEqual(v[-2]["category"], "Mobilität")
         self.assertEqual(v[-3]["shop"], "Kinohaus")
+
+    def test_shop_logo_preserves_previous_categories_and_paypal_sellers(self):
+        first = self.book("2026-10-12", name="PayPal", text="PP*Kleiner Laden")
+        self.book("2026-11-12", name="PayPal", text="PP*Netflix")
+        ledger.save_rule(self.data, dict(
+            name="PayPal", category="Freizeit", note="Online", retro=True,
+            conditions=[dict(field="exact", value="PayPal")],
+        ))
+        logo_rule = dict(
+            name="Kleiner Laden", logo="tchibo", retro=True,
+            conditions=[dict(field="shop", value="KLEINER.LADEN")],
+        )
+        self.assertEqual(ledger.preview(self.data, logo_rule), [first])
+        ledger.save_rule(self.data, logo_rule)
+        netflix, shop = self.view()["entries"]
+        self.assertEqual((shop["shop"], shop["logo"]), ("Kleiner Laden", "tchibo"))
+        self.assertEqual((shop["category"], shop["note"]), ("Freizeit", "Online"))
+        self.assertNotIn("missingLogo", shop)
+        self.assertEqual((netflix["shop"], netflix["logo"]), ("Netflix", "netflix"))
 
     def test_no_retroactive_changes(self):
         self.book("2026-12-01")

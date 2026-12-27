@@ -36,6 +36,8 @@ import {
   alphabetical,
   categoryOptions,
   cash,
+  cashValue,
+  inputAmount,
   submit,
   form,
   show,
@@ -397,14 +399,6 @@ function costItem(s) {
   </div></section>`
 }
 
-function inputAmount(field) {
-  try {
-    return cents(field.value)
-  } catch {
-    return null
-  }
-}
-
 async function changeBudgetItem(action, params) {
   const budget = $('#budget')
   const draft = budget && new FormData(budget)
@@ -426,9 +420,7 @@ async function changeBudgetItem(action, params) {
     )
       continue
     updated.elements[key].value =
-      Object.hasOwn(costNames, key) && oldAmount === previous[key]
-        ? (d.suggested[key] / 100).toFixed(2).replace('.', ',')
-        : value
+      Object.hasOwn(costNames, key) && oldAmount === previous[key] ? cashValue(d.suggested[key]) : value
   }
   updated.oninput()
 }
@@ -690,11 +682,11 @@ pages.budget = (limitKeys) => {
     )
   }
   actions.incomeSuggestion = () => {
-    f.elements.income.value = (d.income.monthly / 100).toFixed(2).replace('.', ',')
+    f.elements.income.value = cashValue(d.income.monthly)
     update()
   }
   actions.useCost = (key) => {
-    f.elements[key].value = (d.suggested[key] / 100).toFixed(2).replace('.', ',')
+    f.elements[key].value = cashValue(d.suggested[key])
     close()
     update()
   }

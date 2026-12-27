@@ -30,6 +30,9 @@ import {
   alphabetical,
   namedOptions,
   cash,
+  cashValue,
+  inputAmount,
+  check,
   submit,
   form,
   show,
@@ -47,6 +50,7 @@ const tabs = [
   ['stats', 'Statistik'],
 ]
 const name = { reserve: 'Rücklage', goal: 'Sparziel', plan: 'Sparplan' }
+const periodMonths = { month: 1, quarter: 3, half: 6, year: 12 }
 const titles = {
   beach: 'Urlaub',
   umbrella: 'Notgroschen',
@@ -203,7 +207,7 @@ actions.goalDetail = (id) => {
     <article class="hero"><strong class="big">${euro(g.saved)}</strong>${g.target > 0 && h` von ${euro(g.target)}${bar(g.saved, g.target)}`}
     <div class="row spread">Diesen Monat<b>${euro(g.paid)} von ${euro(g.monthly)}</b></div></article>
     ${g.kind === 'goal' && eta && note('Voraussichtlich erreicht im ' + eta)}
-    ${g.kind === 'reserve' && note('Reguläre Rücklage ' + euro(Math.round(g.target / { month: 1, quarter: 3, half: 6, year: 12 }[g.period])) + ' pro Monat. Der aktuelle Bedarf berücksichtigt die verbleibende Zeit und den angesparten Betrag.')}
+    ${g.kind === 'reserve' && note('Reguläre Rücklage ' + euro(Math.round(g.target / periodMonths[g.period])) + ' pro Monat. Der aktuelle Bedarf berücksichtigt die verbleibende Zeit und den angesparten Betrag.')}
     ${g.kind === 'reserve' && g.account && note('Rechtzeitig vor dem ' + long(g.next) + ' Geld vom Zielkonto bereitstellen. Talerhörnchen führt keine Überweisung aus.', 'amber')}
     <div class="line wrap">${btn('move', 'Einzahlung', 'primary', id)}${btn('withdraw', 'Entnahme', 'secondary', id)}${ib('goalEdit', 'pencil', 'Bearbeiten', id)}${ib('deleteGoal', 'trash-2', 'Löschen', id)}</div>
     ${header('Bewegungen')}
@@ -236,6 +240,26 @@ actions.reserveFrom = (id) => {
 }
 actions.goalAdd = (kind) => editor({ kind })
 actions.goalEdit = (id) => editor(byId(id))
+
+function reserveSuggestion(g, fields) {
+  const due = fields.due.value
+  if (!due || !fields.due.validity.valid) return
+  const target = inputAmount(fields.target)
+  const opening = inputAmount(fields.opening)
+  if (target === null || target <= 0 || opening === null || opening < 0) return
+
+  // Match planning.goals_at: use the next occurrence and save before the due month.
+  const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7))
+  let months = monthIndex(due) - monthIndex(d.today)
+  while (months < 0 || (months === 0 && due.slice(8) < d.today.slice(8)))
+    months += periodMonths[fields.period.value]
+  months = Math.max(1, months)
+  // This month's deposits count towards the suggested instalment.
+  const prior = g.id ? g.saved - g.opening - g.paid : 0
+  const remaining = Math.max(0, target - opening - prior)
+  return { months, remaining, rate: Math.ceil(remaining / months) }
+}
+
 function editor(g) {
   const accountOptions = [
     ['', 'Virtuell im Haushaltsbudget'],
@@ -250,18 +274,22 @@ function editor(g) {
     h`<form id="goal" class="stack">
     ${select('kind', 'Art', alphabetical(Object.entries(name)), g.kind)}
     ${field('name', 'Name', g.name, 'text', h`required maxlength="80"`)}
-    <div class="line" id="art">${art(g.art || 'target')}${select('art', 'Illustration', alphabetical(Object.entries(titles)), g.art || 'target')}</div>
-    ${select('account', 'Aufbewahrung', accountOptions, g.account)}
     <div class="pair"><div id="target">${cash('target', 'Zielbetrag in €', g.target || 0)}</div>${cash('opening', 'Anfangsbestand in €', g.opening || 0)}</div>
-    <div class="pair" id="due">${field('due', 'Zieldatum', g.due, 'date')}<div id="period">${select('period', 'Fälligkeit', periods.slice(1), g.period || 'year')}</div></div>
-    <div id="bill">${select('bill', 'Bereits als Fixkosten erfasst?', [['', 'Separate Rechnung'], ...alphabetical(bills)], g.bill)}</div>
+    <div class="pair" id="due">${field('due', 'Zieldatum', g.due, 'date', h`min="1900-01-01" max="2200-12-31"`)}<div id="period">${select('period', 'Fälligkeit', periods.slice(1), g.period || 'year')}</div></div>
+    <div id="reserveSuggestion" class="callout" hidden>
+      <div id="rateEstimate" role="status"></div>
+      ${check('autoRate', 'Rate automatisch anpassen', !g.rate)}
+    </div>
     <div class="pair">${cash('rate', 'Monatsrate in €', g.rate || 0)}${field('day', 'Tag der Rate', g.day || 1, 'number', h`min="1" max="31" required`)}</div>
-    <small>Bei Zieldatum berechnet eine Rate von 0 € den monatlichen Bedarf automatisch.</small>
+    <small id="rateHint"></small>
+    ${select('account', 'Aufbewahrung', accountOptions, g.account)}
+    <div id="bill">${select('bill', 'Bereits als Fixkosten erfasst?', [['', 'Separate Rechnung'], ...alphabetical(bills)], g.bill)}</div>
+    <div class="line" id="art">${art(g.art || 'target')}${select('art', 'Illustration', alphabetical(Object.entries(titles)), g.art || 'target')}</div>
     ${field('match', 'Buchung automatisch erkennen (optional)', g.match, 'text', h`maxlength="120" placeholder="z. B. Kinderkonto Leo"`)}
     <small>Alle passenden Ausgänge in Name oder Verwendungszweck zählen als Einzahlung, auch rückwirkend. Anfangsbestand ohne diese Einzahlungen angeben.</small>
     ${submit('Speichern')}</form>`,
   )
-  const f = form('goal', (v) => {
+  const f = form('goal', ({ autoRate, ...v }) => {
     if (v.kind === 'goal' && !v.due && !cents(v.rate))
       throw Error('Bitte eine Rate oder ein Zieldatum wählen.')
     ui.sub = v.kind
@@ -270,16 +298,45 @@ function editor(g) {
       id: g.id,
       day: Number(v.day),
       opening: cents(v.opening),
-      rate: cents(v.rate),
+      // Zero keeps the rate adaptive as the balance and deadline change.
+      rate: v.kind === 'reserve' && autoRate ? 0 : cents(v.rate),
       due: v.kind === 'plan' ? '' : v.due,
       bill: v.kind === 'reserve' ? v.bill : '',
       target: v.kind === 'plan' ? 0 : cents(v.target),
     })
   })
+  const fields = f.elements
+  function updateRate() {
+    const suggestion = fields.kind.value === 'reserve' && reserveSuggestion(g, fields)
+    $('#reserveSuggestion').hidden = !suggestion
+    $('#rateHint').hidden = !!suggestion || fields.kind.value === 'plan'
+    if (fields.autoRate.checked) fields.rate.value = cashValue(suggestion?.rate || 0)
+    if (!suggestion) return
+    const { months, remaining, rate } = suggestion
+    const detail = !remaining
+      ? 'Der Zielbetrag ist bereits gedeckt.'
+      : months === 1
+        ? 'Für die Rücklage bleibt nur dieser Monat.'
+        : `${euro(remaining)} verteilt auf ${months} Monate bis Ende ${monthName(monthMove(current(), months - 1))}.`
+    $('#rateEstimate').innerHTML = h`<div class="spread wrap"><b>Vorschlag</b><strong>${euro(rate)} pro Monat</strong></div>
+      <small>${detail} ${g.paid > 0 && h`Diesen Monat hast du schon ${euro(g.paid)} eingezahlt.`}</small>`
+  }
+  fields.rate.oninput = () => {
+    fields.autoRate.checked = inputAmount(fields.rate) === 0
+  }
+  fields.rate.onchange = updateRate
+  for (const field of [fields.target, fields.opening, fields.due, fields.period, fields.autoRate])
+    field.oninput = updateRate
   const toggle = () => {
-    const k = f.elements.kind.value
+    const k = fields.kind.value
     $('#target').hidden = $('#due').hidden = k === 'plan'
     $('#period').hidden = $('#bill').hidden = k !== 'reserve'
+    fields.due.required = k === 'reserve'
+    fields.due.disabled = k === 'plan'
+    $('#rateHint').textContent = k === 'reserve'
+      ? 'Gib Zielbetrag und Zieldatum ein, um die vorgeschlagene Monatsrate zu sehen.'
+      : 'Bei Zieldatum berechnet eine Rate von 0 € den monatlichen Bedarf automatisch.'
+    updateRate()
   }
   toggle()
   f.elements.kind.onchange = toggle

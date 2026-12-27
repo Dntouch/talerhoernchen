@@ -119,11 +119,12 @@ export const noteField = (value = '') =>
   h`<label class="field">Notiz (optional)<textarea name="note" rows="2" maxlength="1000" placeholder="z. B. Geschenk für Mia">${value}</textarea></label>`
 export const notePreview = (value) =>
   value && h`<small class="bookingNote">${icon('file-text', 15)} ${value}</small>`
+export const cashValue = (v) => (v == null ? '' : (v / 100).toFixed(2).replace('.', ','))
 export const cash = (name, txt, v, negative = false) =>
   field(
     name,
     txt,
-    v == null ? '' : (v / 100).toFixed(2).replace('.', ','),
+    cashValue(v),
     'text',
     h`inputmode="decimal" required maxlength="15" ${negative ? '' : h`data-positive="1"`}`,
   )
@@ -133,6 +134,13 @@ export function cents(value) {
   if (!/^-?\d+([,.]\d{1,2})?$/.test(s))
     throw Error('Bitte Beträge in Euro mit höchstens zwei Nachkommastellen eingeben.')
   return Math.round(Number(s.replace(',', '.')) * 100)
+}
+export function inputAmount(field) {
+  try {
+    return cents(field.value)
+  } catch {
+    return null
+  }
 }
 const collator = new Intl.Collator('de-DE', { sensitivity: 'base', numeric: true })
 const optionLabel = (v) => (Array.isArray(v) ? v[1] : v)

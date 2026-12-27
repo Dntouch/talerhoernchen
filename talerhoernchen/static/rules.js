@@ -47,6 +47,7 @@ const fields = [
   ['direction', 'Buchungsart'],
   ['name', 'Empfänger enthält'],
   ['exact', 'Empfänger ist'],
+  ['shop', 'Erkannter Händler ist'],
   ['max', 'Höchstens (€)'],
   ['iban', 'IBAN ist'],
   ['account', 'Konto'],
@@ -85,6 +86,27 @@ function merchants() {
     (a, b) => Number(!!b.rule) - Number(!!a.rule) || a.shop.localeCompare(b.shop, 'de'),
   )
 }
+function missingLogos() {
+  // Count each booking once, even if several rules share the same name.
+  const groups = new Map()
+  for (const row of d.entries) {
+    if (!row.missingLogo || row.category === 'Umbuchung' || row.goal) continue
+    const key = 'm:' + row.missingLogo
+    if (!groups.has(key))
+      groups.set(key, { key, shop: row.shop, name: row.shop, logo: row.logo, rows: [], missing: true })
+    groups.get(key).rows.push(row)
+  }
+  const rules = new Map(d.rules.map((r) => [r.id, r]))
+  for (const item of groups.values()) {
+    const rule = rules.get(item.rows[0].rule)
+    if (rule?.active && !rule.assignmentOnly && !rule.categoryOnly &&
+        rule.name === item.shop && item.rows.every((r) => r.rule === rule.id))
+      item.rule = rule
+  }
+  return [...groups.values()].sort(
+    (a, b) => b.rows.length - a.rows.length || a.shop.localeCompare(b.shop, 'de'),
+  )
+}
 actions.merchant = (name) => openMerchant(merchants().find((x) => x.shop === name))
 actions.merchantRule = (id) => openMerchant(merchants().find((x) => x.rule?.id === id))
 function openMerchant(item) {
@@ -97,6 +119,17 @@ function openMerchant(item) {
   } else go('rules')
 }
 function merchantRow(x) {
+  if (x.missing) {
+    const count = x.rows.length
+    return btn(
+      'pickMerchant',
+      h`${logo(x)}
+      <div class="grow"><b>${x.name}</b><small>Zuletzt ${long(x.rows[0].date)}</small></div>
+      <span class="pill blue">${count} ${count === 1 ? 'Buchung' : 'Buchungen'}</span>${icon('chevron-right', 17)}`,
+      'row ' + (chosen === x.key ? 'selected' : ''),
+      x.key,
+    )
+  }
   const status = x.rule
     ? x.rule.active
       ? 'Eigene Regel'
@@ -116,7 +149,10 @@ function merchantRow(x) {
 }
 pages.rules = () => {
   const items = merchants()
-  const item = items.find((x) => x.key === chosen)
+  const missing = missingLogos()
+  const byLogo = filter === 'missing'
+  const candidates = byLogo ? missing : items
+  const item = candidates.find((x) => x.key === chosen)
   const isNew = chosen === 'new'
   $('#main').innerHTML =
     h`${title('Händler & Zuordnungsregeln', btn('pickMerchant', h`${icon('plus', 18)} Händler`, 'primary', 'new'), 'settings')}
@@ -127,29 +163,34 @@ pages.rules = () => {
           ['all', 'Alle', items.length],
           ['own', 'Eigene', d.rules.length],
           ['open', 'Zu prüfen', items.filter((i) => i.unresolved).length],
+          ['missing', 'Ohne Logo', missing.length],
         ].map(([k, t, n]) => btn('ruleTab', t + ' ' + n, filter === k ? 'active' : '', k))}</div>
+        ${byLogo && h`<small>Häufigste zuerst · Alle Konten und Monate<br>
+          Gezählt werden Buchungen mit Initialen, allgemeinen Symbolen oder PayPal als Ersatzlogo.</small>`}
         <div id="merchantRows"></div>
       </article>
       <article id="editor"></article>
     </div>`
   function list() {
-    const visible = items.filter(
+    const visible = candidates.filter(
       (x) =>
-        (filter === 'all' || (filter === 'own' ? x.rule : x.unresolved)) &&
+        (byLogo || filter === 'all' || (filter === 'own' ? x.rule : x.unresolved)) &&
         [x.name, x.rule?.note, ...x.rows.map((r) => r.name + ' ' + r.purpose + ' ' + r.note)]
           .join(' ')
           .toLowerCase()
           .includes(search.toLowerCase()),
     )
     $('#merchantRows').innerHTML =
-      h`${visible.map(merchantRow)}${!visible.length && empty('Keine passenden Händler.')}`
+      h`${visible.map(merchantRow)}${!visible.length && empty(byLogo && !missing.length ? 'Keine fehlenden Händlerlogos.' : 'Keine passenden Händler.')}`
+    return visible[0]
   }
   $('#ruleSearch').oninput = (e) => {
     search = e.target.value
     list()
   }
-  list()
-  editor(isNew ? null : item || items[0])
+  const first = list()
+  if (byLogo && !isNew && !item && !first) $('#editor').innerHTML = empty('Kein Händler ausgewählt.')
+  else editor(isNew ? null : item || first)
 }
 actions.pickMerchant = (key) => {
   chosen = key
@@ -174,7 +215,7 @@ function inputFor(field, value = '') {
     )
   if (field === 'account') return select('val', '', namedOptions(d.accounts), value || d.accounts[0]?.id)
   if (field === 'min' || field === 'max') return cash('val', '', Number(value))
-  return h`<input name="val" value="${value}" required maxlength="${field === 'exact' ? 500 : 200}" placeholder="Suchbegriff" list="counterparties">`
+  return h`<input name="val" value="${value}" required maxlength="${['exact', 'shop'].includes(field) ? 500 : 200}" placeholder="Suchbegriff" list="counterparties">`
 }
 function condition(c, n) {
   return h`<div class="condition">
@@ -228,18 +269,19 @@ function editor(x) {
   origin = rule?.id || ''
   uploaded = rule?.logo.startsWith('data:') ? rule.logo : ''
   const box = $('#editor')
-  const conditions =
-    rule?.conditions ||
-    [...new Set(x?.rows.map((r) => r.name) || [])].slice(0, 10).map((value) => ({ field: 'exact', value }))
+  const matchShop = x?.missing
+  const values = x?.rows.map((r) => (matchShop ? r.detectedShop || x.shop : r.name))
+  const conditions = rule?.conditions ||
+    [...new Set(values)].slice(0, 16).map((value) => ({ field: matchShop ? 'shop' : 'exact', value }))
   const logos = alphabetical(Object.entries(d.logos).map(([id, { name }]) => [id, name]))
-  const counterparties = alphabetical(new Set(d.entries.map((r) => r.name)))
+  const counterparties = alphabetical(new Set(d.entries.flatMap((r) => [r.name, r.detectedShop || r.shop])))
   box.innerHTML = h`
     ${!ui.setup && btn('pickMerchant', h`${icon('arrow-left')} Zur Händlerliste`, 'textbtn mobile')}
     <div class="editorTop"><div class="line">${x ? logo(x) : dot('store')}<h2>${x?.shop || 'Neuer Händler'}</h2></div>${ib('editLogo', 'image', 'Logo ändern')}</div>
     <form class="stack" id="rule">
       ${(rule?.categoryOnly || rule?.assignmentOnly) && h`<small>Diese Regel lässt Händler und Logo unverändert. Wenn du hier den Anzeigenamen oder das Logo änderst, gilt das auch für alle Treffer der Regel.</small>`}
       ${field('shop', 'Anzeigename', x?.shop || '', 'text', h`required maxlength="80"`)}
-      <details id="logos"><summary>Logo ändern</summary>
+      <details id="logos" ${x?.missing && h`open`}><summary>Logo ändern</summary>
       ${select('logo', 'Logo', [['auto', 'Automatisch'], ['', 'Initialen'], ...logos, ['upload', 'Eigenes Bild']], uploaded ? 'upload' : (rule?.logo ?? 'auto'))}
       <label class="field">Eigenes Bild<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="logoPreview"></div></details>
       ${check('active', 'Eigene Regel aktiv', rule?.active ?? true)}
@@ -250,7 +292,7 @@ function editor(x) {
       ${noteField(rule?.note)}
       ${btn('preview', h`${icon('eye')} Passende Buchungen prüfen`, 'callout')}
       <div id="preview" hidden></div>
-      ${check('retro', 'Auch auf bestehende Buchungen anwenden', !!rule && !rule.after)}
+      ${check('retro', 'Auch auf bestehende Buchungen anwenden', rule ? !rule.after : !!x?.missing)}
       <small>Manuelle Kategorien und Notizen bleiben erhalten. UND wird vor ODER geprüft. Für jedes Feld gilt die zuletzt gespeicherte passende Regel.</small>
       ${submit('Regel speichern')}
       ${rule && btn('deleteRule', 'Regel löschen', 'danger', rule.id)}
@@ -262,7 +304,8 @@ function editor(x) {
     if (f.elements.logo.value === 'upload' && !uploaded) throw Error('Bitte ein Bild wählen.')
     await api('rule', v)
     await reload()
-    chosen = v.id ? 'r:' + v.id : merchants().find((x) => x.name === v.name)?.key || ''
+    if (filter === 'missing') chosen = ''
+    else chosen = v.id ? 'r:' + v.id : merchants().find((x) => x.name === v.name)?.key || ''
     close()
     render()
     toast('Regel gespeichert')

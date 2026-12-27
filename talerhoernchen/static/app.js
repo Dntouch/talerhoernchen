@@ -89,7 +89,7 @@ actions.clear = () => {
   clearTimeout(polling)
   actions.resetRules?.()
   actions.resetEntries?.()
-  actions.confirm = actions.topMatches = actions.more = actions.addLimit = actions.delLimit = null
+  actions.confirm = actions.topMatches = actions.addLimit = actions.delLimit = null
 }
 pages.frame = () => {
   app.innerHTML = h`<header><div class="shell">

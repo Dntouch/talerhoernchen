@@ -296,6 +296,17 @@ nav .active,
 .savingGroup:nth-last-child(-n + 2) {
   grid-column: span 3;
 }
+#rateEstimate strong {
+  font-size: 1.15rem;
+}
+#rateEstimate small {
+  margin: 4px 0 8px;
+  color: inherit;
+  text-wrap: balance;
+}
+#reserveSuggestion input {
+  margin: 0;
+}
 article,
 .box,
 dialog {
@@ -923,10 +934,17 @@ body:has(dialog[open]) {
 .tabs button.active {
   border-color: var(--teal);
 }
-.filter {
+.filter,
+#bookingDates {
   flex-wrap: wrap;
   margin-bottom: 13px;
   gap: 10px;
+}
+#bookingDates {
+  max-width: 400px;
+}
+#bookingDates .field {
+  flex: 1 1 144px;
 }
 .filter > * {
   flex: 1;
@@ -1127,6 +1145,18 @@ body:has(dialog[open]) {
   font-weight: 570;
   cursor: pointer;
   color: var(--teal);
+}
+.directory .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+}
+.directory .tabs button {
+  padding-inline: 5px;
+}
+@media (max-width: 1050px) {
+  .directory .tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 #preview,
 #merchantRows {
@@ -1466,7 +1496,8 @@ body:has(dialog[open]) {
   .forecast .section .line {
     gap: 0;
   }
-  .filter {
+  .filter,
+  #bookingDates {
     gap: 6px;
   }
   .row {
@@ -1648,13 +1679,41 @@ input:invalid:focus {
   }
 }
 
-.securityOptions summary {
+.securityOptions > summary,
+.vaultHelp summary {
   cursor: pointer;
   color: var(--teal);
   font-weight: 620;
 }
-.securityOptions[open] summary {
+.securityOptions[open] > summary {
   margin-bottom: 14px;
+}
+.vaultHelp {
+  font-size: 0.9rem;
+}
+.vaultHelp summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+.vaultHelp summary::-webkit-details-marker {
+  display: none;
+}
+.vaultHelp[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+.vaultHelp > div {
+  display: grid;
+  gap: 10px;
+  background: #eef7f7;
+  padding: 12px 14px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.vaultHelp p {
+  margin: 0;
+  color: var(--ink);
 }
 .vaultStatus {
   background: linear-gradient(120deg, #003f35, #00634f);

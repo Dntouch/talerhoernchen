@@ -43,6 +43,12 @@ Bei älteren Versionen konnte eine Buchung über 0,00 € beim Öffnen die Meldu
 
 Die App prüft jetzt vor dem Speichern, ob sich die neuen Buchungen auswerten lassen. Schlägt diese Prüfung fehl, bleibt der alte Stand erhalten. Falls nach dem Entsperren die Übersicht nicht lädt, kannst du über **Verschlüsselte Sicherung herunterladen** den aktuellen Tresor sichern. **Übersicht erneut laden** wiederholt nur den Lesevorgang.
 
+### Umsätze nach Zeitraum filtern
+
+Öffne unter **Umsätze** die Monatsauswahl und wähle **Zeitraum**. Trage unter **Von** und **Bis** den ersten und letzten Buchungstag ein. Beide Tage zählen mit. Lass ein Feld leer, um alle Umsätze ab oder bis zu einem bestimmten Tag zu sehen.
+
+Die Liste zeigt sofort alle gespeicherten Buchungen, die zum gewählten Zeitraum, deiner Suche und den übrigen Filtern passen. Die Anzahl und die Summe beziehen sich auf die gesamte Liste.
+
 ### Wenn der aktuelle Monat leer bleibt
 
 Nach einem Import zeigt **Umsätze** zunächst **Alle Monate**. Über den Buchungen stehen der erste und der letzte Buchungstag der Auswahl. Die Daten stammen aus den gebuchten Umsätzen. Das Enddatum deiner Suche im Onlinebanking und der Stichtag des Kontostands können davon abweichen. Endet die Datei vor dem Vormonat, weist die Vorschau darauf hin.
@@ -102,6 +108,9 @@ Wenn du eine automatisch zugewiesene Notiz änderst oder leerst, gilt das zunäc
 
 ### Händlerregeln und Wiederholungen
 
+- **Einstellungen → Händler & Zuordnungsregeln → Ohne Logo** zeigt Buchungspartner nach der Anzahl ihrer Buchungen ohne eigenes Logo. Die Liste enthält alle Konten und Monate und lässt Umbuchungen und Sparziele aus. Sie fasst Schreibweisen mit abweichender Großschreibung, Satzzeichen oder Leerzeichen zusammen. Das Datum zeigt die letzte betroffene Buchung.
+- Initialen, allgemeine Symbole und ein ersatzweise angezeigtes PayPal-Logo zählen als fehlendes Logo. Wähle einen Eintrag, um ein Logo zuzuweisen oder ein eigenes Bild hochzuladen. Die Liste aktualisiert sich beim Speichern. Wenn du die Regel nur auf künftige Buchungen anwendest, bleiben frühere Treffer sichtbar.
+- Die Bedingung **Erkannter Händler ist** bezieht sich auf die automatische Erkennung vor eigenen Regeln. Bei „PayPal *Kleiner Laden“ kannst du so gezielt den Laden auswählen. **Empfänger ist** prüft dagegen den Namen aus der Bankbuchung.
 - Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du Schreibweisen zusammenführen, eigene Logos auswählen und Bedingungen für Empfänger, Verwendungszweck, Betrag, IBAN, Richtung oder Konto kombinieren. UND bindet stärker als ODER. Die App wertet Notiz und Kategorie getrennt aus. Manuell vergebene Kategorien und Notizen haben Vorrang.
 - Prüfe mit **Passende Buchungen prüfen** die Treffer, bevor du die Regel rückwirkend anwendest. Bei Zahlungsdiensten wie PayPal hilft ein zusätzlicher Begriff aus dem Verwendungszweck.
 - Bei PayPal zeigt die App den im Buchungstext erkennbaren Händler an, etwa Microsoft, fraenk oder Buhl Data Service. Auch bei einer Regel namens „PayPal“ mit automatischem Logo bleibt der Händler sichtbar. Eigene Händlernamen und ausdrücklich gewählte Logos haben Vorrang. Den ursprünglichen Zahlungspartner findest du weiterhin in den Buchungsdetails.
@@ -217,13 +226,17 @@ Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt brau
 
 | Art | Beispiel | So funktioniert es |
 | --- | --- | --- |
-| Rücklage | 720 € Kfz-Versicherung im Jahr | Wähle Betrag, Fälligkeit und Intervall. Bei 0 € Rate berechnet die App den Bedarf bis zum Fälligkeitsmonat. |
+| Rücklage | 720 € Kfz-Versicherung im Jahr | Wähle Betrag, Fälligkeit und Intervall. Die App schlägt eine Monatsrate vor. |
 | Sparziel | 3.000 € für den Familienurlaub | Gib die Monatsrate oder einen Zieltermin an. Die App zeigt den Fortschritt. |
 | Sparplan | 100 € monatlich fürs Kind | Der Plan läuft ohne Zielbetrag. Über den Buchungstext lassen sich Einzahlungen zuordnen. |
 
 Wähle für jedes Ziel die Aufbewahrung. **Virtuell** bindet Geld im Haushaltsbudget. **Externes Konto ohne Abruf** berücksichtigt die ausgehende Rate. Alternativ kannst du ein erfasstes separates Konto wählen. Talerhörnchen führt keine Überweisungen aus. Für Rechnungen vom Girokonto musst du Geld vom separaten Konto selbst bereitstellen. Rücküberweisungen werden nicht vorausgesetzt.
 
 Lege die Rücklage für eine bereits bestätigte Rechnung über **Fixkosten → Rücklage bilden** an, damit die Prognose die Fälligkeit nur einmal erfasst. Eine verknüpfte Rechnung vermindert die Rücklage bei einer späteren passenden Buchung. Bei getrennt geführten Rechnungen erfasst du die Entnahme selbst.
+
+Den **Vorschlag** siehst du direkt im Feld **Monatsrate**. Für eine Rechnung über 720 € im Juli bleiben ab Dezember sieben Raten bis einschließlich Juni. Hast du schon 160 € zurückgelegt, trage sie als **Anfangsbestand** ein. Dann schlägt Talerhörnchen 80 € pro Monat vor. Die App rundet auf volle Cent auf. Ist die Rechnung noch diesen Monat fällig, schlägt sie den ganzen Restbetrag vor.
+
+Mit **Rate automatisch anpassen** berücksichtigt Talerhörnchen auch nach dem Speichern den Sparstand und die verbleibende Zeit. Gib für eine feste Rate deinen eigenen Betrag ein. Damit schaltest du die Automatik aus. Setze das Häkchen wieder, um den aktuellen Vorschlag zu übernehmen.
 
 Ein Suchbegriff für Sparraten wirkt auf alle passenden Ausgänge, auch rückwirkend. Wähle ihn möglichst eindeutig. Prüfe ältere Einzahlungen, bevor du einen Anfangsbestand angibst. Manuelle Einzahlungen und Entnahmen verändern nur die Zuordnung zum Ziel. Erfasse bereits zugeordnete Buchungen nicht noch einmal als Sparbewegung.
 

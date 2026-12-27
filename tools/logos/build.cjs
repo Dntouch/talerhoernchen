@@ -9,6 +9,7 @@ const sources = path.join(__dirname, 'sources')
 const output = path.join(root, 'logos')
 const ink = {
   jet: '#003a82',
+  tui: '#d40e22',
   ups: '#ffb500',
   spotify: '#17231f',
   klarna: '#17231f',
@@ -37,8 +38,18 @@ async function build() {
         #aboutyou, #arag, #axa, #disneyplus, #fraenk, #hornbach, #norma, #simonmobile, #tegut {
           border-radius: 24px;
         }
+        #adac, #adobestock, #alditalk, #bolt, #comdirect, #dak, #devk, #europcar, #ing,
+        #lidlconnect, #octopus, #otelo, #pizzahut, #postbank, #roller, #rtlplus, #rwe,
+        #sixt, #tk, #wolt, #xxxlutz { border-radius: 24px; }
         /* Use the compact mark from horizontal logos. */
         #deutschegiganetz img, #kreiswesel img, #dominos img { object-fit: cover; object-position: left; }
+        #drv img { object-fit: cover; object-position: left; }
+        #bbbank img { height: 78px; object-fit: cover; object-position: left; }
+        #decathlon img { height: 154px; object-fit: cover; object-position: 6% 50%; }
+        #schollin img { height: 31px; object-fit: cover; object-position: left; }
+        #powerprint img { height: 86px; object-fit: cover; object-position: right; }
+        #nordsee img { object-fit: cover; object-position: right; }
+        #moviepark img { object-fit: cover; }
         #vattenfall img { object-fit: cover; object-position: right; }
         #weselmed img { height: 100px; object-fit: cover; object-position: right; }
         #weselmed { background: #b6d057; }

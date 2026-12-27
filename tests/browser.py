@@ -45,6 +45,40 @@ def click(page, action, key=None):
     page.locator(target).first.click()
 
 
+def check_reserve_suggestion(page):
+    click(page, "reserveFrom")
+    rate = page.locator("#goal [name=rate]")
+    auto = page.locator("#goal [name=autoRate]")
+    estimate = page.locator("#rateEstimate")
+    assert auto.is_checked() and rate.input_value() == "22,50"
+    assert "2 Monate" in estimate.inner_text()
+    capture(page, "reserve-suggestion")
+
+    page.select_option("#goal [name=period]", "year")
+    page.fill("#goal [name=due]", "2027-09-01")
+    page.fill("#goal [name=target]", "660,69")
+    assert "9 Monate" in estimate.inner_text() and rate.input_value() == "73,41"
+    page.fill("#goal [name=opening]", "60,68")
+    assert rate.input_value() == "66,67"
+    rate.fill("70")
+    page.fill("#goal [name=due]", "2027-06-01")
+    assert not auto.is_checked() and rate.input_value() == "70"
+    assert "100,01" in estimate.inner_text()
+    auto.check()
+    assert rate.input_value() == "100,01"
+    page.fill("#goal [name=due]", "2026-12-01")
+    assert rate.input_value() == "50,01"  # Next annual payment is in December 2027.
+    page.select_option("#goal [name=period]", "quarter")
+    assert rate.input_value() == "200,01"
+    page.fill("#goal [name=due]", "2026-12-28")
+    assert rate.input_value() == "600,01"
+    page.fill("#goal [name=opening]", "660,69")
+    assert rate.input_value() == "0,00" and "gedeckt" in estimate.inner_text()
+    page.select_option("#goal [name=kind]", "plan")
+    assert not estimate.is_visible()
+    click(page, "close")
+
+
 def check_logo_format(page):
     files = sorted({logo["file"] for logo in LOGOS.values()})
     page.evaluate(
@@ -230,9 +264,17 @@ def test_views(page, url):
     page.select_option("#historyLength", value="36")
     assert page.locator(".column").count() == 36
     capture(page, "stats")
+    click(page, "goSavings", "reserve")
+    page.locator('[data-act=goalDetail]:has-text("Kfz-Versicherung")').click()
+    click(page, "goalEdit")
+    # Five previous deposits reduce the target. December's deposit covers this month's rate.
+    assert page.locator("#goal [name=rate]").input_value() == "60,00"
+    assert "eingezahlt" in page.locator("#rateEstimate").inner_text()
+    click(page, "close")
     click(page, "go", "fixed")
     page.locator("[data-act=approveSeries]").first.click()
     page.wait_for_selector("text=Keine offenen Vorschläge.")
+    check_reserve_suggestion(page)
     click(page, "go", "home")
     click(page, "go", "top")
     assert page.locator(".filter [name=cat] option").all_text_contents()[1:] == categories
@@ -245,7 +287,10 @@ def test_views(page, url):
         if n == 4:
             click(page, "reserveFrom")
             assert page.locator("#goal [name=target]").input_value() == "45,00"
-            page.click("#goal button[type=submit]")
+            assert page.locator("#goal [name=rate]").input_value() == "22,50"
+            with page.expect_request("**/api/goal") as request:
+                page.click("#goal button[type=submit]")
+            assert request.value.post_data_json["rate"] == 0
             page.wait_for_selector("#goal", state="hidden")
         if n < 5:
             click(page, "step", str(n + 1))
@@ -311,6 +356,61 @@ def test_views(page, url):
     page.wait_for_selector("#dialog:has-text('persönlichen Tresor')")
     assert not page.locator("input[type=file]").count()
     click(page, "close")
+
+
+def logo_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 40000)
+    other = ledger.add_account(data, "Reserve", "reserve", 10000)
+    ledger.ingest(data, account, 40000, [
+        ("2026-10-11", "PayPal", "PP*Kleiner Laden", -100, ""),
+        ("2026-12-11", "PayPal", "PP*KLEINER.LADEN", -100, ""),
+        ("2026-12-12", "PayPal", "PP*Shop Apotheke", -100, ""),
+        ("2026-12-13", "Bäckerei Sonnenschein", "Girokartenumsatz", -100, ""),
+        ("2026-12-14", "Bäckerei Sonnenschein", "Brötchen", -100, ""),
+        ("2026-12-15", "Fahrradladen", "", -100, ""),
+        ("2026-12-16", "Umbuchung", "", -100, ""),
+    ])
+    ledger.edit(data, next(reversed(data["entries"])), dict(category="Umbuchung"))
+    ledger.ingest(data, other, 10000, [("2026-12-17", "Kleiner Laden", "Gutschrift", 100, "")])
+    data["setup"] = True
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_missing_logos(page, url):
+    page.goto(url + "logos/")
+    click(page, "go", "settings")
+    click(page, "go", "rules")
+    click(page, "ruleTab", "missing")
+    rows = page.locator("#merchantRows button")
+    assert rows.locator("b").all_text_contents() == [
+        "Kleiner Laden", "Bäckerei Sonnenschein", "Fahrradladen",
+    ]
+    assert rows.locator(".pill").all_text_contents() == ["3 Buchungen", "2 Buchungen", "1 Buchung"]
+    assert "17.12.2026" in rows.first.inner_text()
+    for width in (1380, 900, 390, 320):
+        page.set_viewport_size({"width": width, "height": 940})
+        capture(page, f"missing-logos-{width}")
+    page.fill("#ruleSearch", "kleiner")
+    assert rows.count() == 1
+    rows.first.click()
+    assert page.locator("#rule [name=kind]").input_value() == "shop"
+    assert page.locator("#rule [name=retro]").is_checked()
+    page.select_option("#rule [name=logo]", "tchibo")
+    click(page, "preview")
+    page.wait_for_selector("#preview b:text('3 Treffer')")
+    page.click("#rule button[type=submit]")
+    page.wait_for_selector("#merchantRows .empty")
+    page.fill("#ruleSearch", "")
+    assert rows.count() == 2
+    assert "Ohne Logo 2" in page.locator(".directory .tabs").inner_text()
+    page.reload()
+    click(page, "go", "entries")
+    page.locator("#query").fill("PayPal")
+    page.wait_for_selector('.booking [data-logo="tchibo"]')
+    assert page.locator('.booking [data-logo="shopapotheke"]').count() == 1
 
 
 def payday_demo(folder):
@@ -566,8 +666,30 @@ def test_notes_and_categories(page, url):
     click(page, "close")
 
 
+def check_vault_help(page):
+    settings = page.locator("#unlock select, #security select").all()
+    selected = [field.input_value() for field in settings]
+    for topic, explanation in (
+        ("AES", "Advanced Encryption Standard"),
+        ("Argon2id", "Mebibyte"),
+        ("Schlüsseldatei", "Sicherungen"),
+    ):
+        question = page.locator(".vaultHelp summary", has_text=topic)
+        answer = page.locator(".vaultHelp p", has_text=explanation)
+        assert not answer.is_visible()
+        question.press("Enter")
+        assert answer.is_visible()
+        if topic == "AES":
+            assert page.locator(".vaultHelp p", has_text="ChaCha20-Poly1305").is_visible()
+        question.click()
+        assert not answer.is_visible()
+    assert [field.input_value() for field in settings] == selected
+
+
 def test_offline(page, url):
     page.goto(url + "offline/")
+    page.click("#unlock .securityOptions > summary")
+    check_vault_help(page)
     password = "Beispiel mit Umlauten ö 27!"
     page.fill("[name=password]", password)
     page.fill("[name=again]", password)
@@ -631,8 +753,15 @@ def test_offline(page, url):
     page.fill("#goal [name=name]", "Kfz-Versicherung")
     page.fill("#goal [name=target]", "720")
     page.fill("#goal [name=due]", "2027-07-01")
+    assert page.locator("#goal [name=rate]").input_value() == "102,86"
+    page.fill("#goal [name=rate]", "110")
     page.click("#goal button[type=submit]")
     page.wait_for_selector('.savingGroup.picked:has-text("Kfz-Versicherung")')
+    page.locator(".savingGroup.picked [data-act=goalDetail]").first.click()
+    click(page, "goalEdit")
+    assert page.locator("#goal [name=rate]").input_value() == "110,00"
+    assert not page.locator("#goal [name=autoRate]").is_checked()
+    click(page, "close")
     click(page, "goSavings", "plan")
     click(page, "goalAdd", "plan")
     page.fill("#goal [name=name]", "Sparen Lea")
@@ -676,6 +805,54 @@ def test_offline(page, url):
     assert page.locator("#budgetSummary").inner_text() == original
     page.click("#budget button[type=submit]")
     page.wait_for_selector('.plan [data-key=housing]:has-text("79,95")')
+
+
+def test_booking_dates(page, url):
+    page.goto(url + "demo/")
+    click(page, "go", "entries")
+    page.select_option("[name=range]", label="Zeitraum")
+    start = page.get_by_label("Von", exact=True)
+    end = page.get_by_label("Bis", exact=True)
+    summary = page.locator("#bookings .smalltitle")
+    rows = page.locator("#bookings .booking")
+    assert not page.locator(".picker").count()
+    assert rows.count() > 120
+    assert summary.inner_text().startswith(f"{rows.count()} Buchungen")
+    assert not page.locator("#bookings [data-act=more]").count()
+    start.fill("2026-10-01")
+    end.fill("2026-11-30")
+    assert rows.count() > 60
+    assert summary.inner_text().startswith(f"{rows.count()} Buchungen")
+    assert "1.10.2026" in rows.last.inner_text()
+    end.fill("")
+    start.fill("2026-12-25")
+    assert rows.count() == 3 and "Summe -140 €" in summary.inner_text()
+    end.fill("2026-12-27")
+    page.fill("#query", "REWE")
+    page.select_option("[name=category]", "Lebensmittel")
+    assert "2 Buchungen · 25.12.2026 – 27.12.2026" in summary.inner_text()
+    assert "Summe -110 €" in summary.inner_text()
+    for width in (1380, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"booking-dates-{width}")
+
+    end.fill("2026-12-25")
+    assert rows.count() == 1 and "Summe -50 €" in summary.inner_text()
+    end.fill("2026-12-24")
+    assert page.get_by_role("alert").is_visible()
+    assert not rows.count() and not summary.count()
+    start.fill("")
+    assert not page.get_by_role("alert").count()
+    assert "16.12.2026" in rows.first.inner_text()
+    start.fill("2026-12-23")
+    assert "Keine Treffer im gewählten Zeitraum" in page.locator("#bookings").inner_text()
+    click(page, "allMonths")
+    assert not start.count() and not end.count()
+    assert page.locator("#query").input_value() == "REWE"
+    assert rows.count() == 65  # Five REWE bookings in each of the 13 demo months.
+    assert "27.12.2026" in rows.first.inner_text()
+    page.select_option("[name=range]", "month")
+    assert page.locator(".picker").is_visible() and rows.count() == 5
 
 
 def test_csv_history(page, url):
@@ -741,6 +918,11 @@ def test_csv_history(page, url):
     page.click("#csvReview button[type=submit]")
     page.wait_for_selector("#bookings:has-text('6 Buchungen')")
     assert page.locator("[name=account] option").count() == 2  # one account plus "Alle Konten"
+    page.select_option("[name=range]", label="Zeitraum")
+    page.get_by_label("Von", exact=True).fill("2025-12-22")
+    page.get_by_label("Bis", exact=True).fill("2026-10-18")
+    summary = page.locator("#bookings .smalltitle").inner_text()
+    assert "2 Buchungen · 22.12.2025 – 18.10.2026" in summary and "Summe 1.763,30 €" in summary
     page.select_option("[name=range]", "month")
     assert page.locator(".booking").count() == 2
     click(page, "go", "home")
@@ -958,6 +1140,8 @@ def test_security(page, url):
     assert downloaded.value.path().read_bytes().startswith(b"Talerhoernchen\x01")
     page.set_viewport_size({"width": 390, "height": 840})
     capture(page, "security-mobile")
+    page.select_option("#security [name=cipher]", label="ChaCha20-Poly1305")
+    check_vault_help(page)
     page.select_option("#security [name=fileAction]", value="replace")
     with page.expect_download() as downloaded:
         page.click("#makeKey")
@@ -1066,6 +1250,7 @@ if __name__ == "__main__":
                 "/notes": create_app(folder, True, True),
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
+                "/logos": logo_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
                 "/history": create_app(history_root, False, True),
@@ -1089,8 +1274,10 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_booking_dates(page, url)
             test_watches(page, url)
             test_cost_assignment(page, url)
+            test_missing_logos(page, url)
             test_views(page, url)
             test_payday(page, url)
             test_category_scope(page, url)

@@ -57,47 +57,108 @@ BRANDS = [
 # For direct payments these matches only supply artwork. Keep the original payee and category.
 # Match specific companies before generic names such as "Stadtwerke" or "Parkhaus".
 COMPANY_LOGOS = [
+    ("ionos", "IONOS", r"ionos"),  # Also billed as 1&1 IONOS.
     ("1und1", "1&1", r"1und1|1 und 1|eins und eins"),
     ("aboutyou", "ABOUT YOU", r"about ?you"),
     ("action", "Action", r"^action(?: deutschland)?$"),
+    ("adac", "ADAC", r"adac"),
+    ("adobestock", "Adobe Stock", r"adobe ?stock|stock adobe com"),
     ("afra", "AFRA Fahrzeugtechnik", r"afra fahrzeugtechnik"),
+    ("airbnb", "Airbnb", r"air ?bnb"),
+    ("alditalk", "ALDI TALK", r"aldi ?talk"),
     ("aliexpress", "AliExpress", r"ali ?express"),
     ("allianz", "Allianz", r"^allianz(?! f(?:ü|ue)r\b)"),
+    ("alnatura", "Alnatura", r"alnatura"),
+    ("amazonprime", "Amazon Prime", r"(?:amazon|amzn) ?prime|prime video"),
+    ("americanexpress", "American Express", r"american ?express|^amex"),
+    ("aok", "AOK", r"^aok|allgemeine ortskrankenkasse"),
+    ("apollo", "Apollo", r"^apollo(?:$| optik\w*| group| brillen| \d+)"),
+    ("appletv", "Apple TV+", r"apple ?tv"),
     ("arag", "ARAG", r"arag"),
     ("avia", "AVIA", r"avia"),
     ("axa", "AXA", r"axa"),
+    ("barmer", "BARMER", r"^barmer(?:$| gek| ersatzkasse| krankenkasse| pflegekasse)"),
     ("bauhaus", "BAUHAUS", r"bauhaus"),
+    ("bbbank", "BBBank", r"bb ?bank|badische beamtenbank"),
+    ("blau", "Blau", r"^blau(?:$| de| mobilfunk| mobile| service)"),
+    ("bolt", "Bolt", r"^bolt(?:$| eu| technology| services| operations| ride| food| scooter\w*)"),
+    ("booking", "Booking.com", r"booking ?com|booking bv"),
+    ("botzenhardt", "Tierarztpraxis Botzenhardt", r"tierarzt(?:praxis)? (?:dr )?botzenhardt"),
+    (
+        "buesch",
+        "Bäckerei Büsch",
+        r"b(?:ä|ae)ckerei b(?:ü|ue)sch|^b(?:ü|ue)sch (?:gmbh|back\w*|b(?:ä|ae)ckerei)",
+    ),
     ("burgerking", "Burger King", r"burger ?king"),
     ("ca", "C&A", r"c und a|^c a"),
+    ("centro", "Westfield Centro Oberhausen", r"centro oberhausen|westfield centro"),
     ("cinemaxx", "CinemaxX", r"cinemaxx"),
+    ("cloudflare", "Cloudflare", r"cloud ?flare"),
+    ("comdirect", "comdirect", r"comdirect"),
     ("commerzbank", "Commerzbank", r"commerzbank"),
+    ("consors", "Consorsbank", r"consors ?bank"),
+    ("cosmosdirekt", "CosmosDirekt", r"cosmos ?direkt|cosmos \w*versicherung"),
+    ("dak", "DAK-Gesundheit", r"^dak|deutsche angestellten krankenkasse"),
+    ("decathlon", "Decathlon", r"decathlon"),
+    ("deezer", "Deezer", r"deezer"),
     ("deichmann", "Deichmann", r"^deichmann"),
+    ("denns", "Denns BioMarkt", r"denn ?s(?:$| bio\w*)"),
+    ("deutschebank", "Deutsche Bank", r"deutsche bank"),
     ("deutschegiganetz", "Deutsche GigaNetz", r"deutsche giga ?netz"),
+    ("devk", "DEVK", r"devk"),
     ("dfv", "Deutsche Familienversicherung", r"deutsche familienversicherung"),
     ("disneyplus", "Disney+", r"disney ?plus|disneypluscom"),
     ("dkb", "DKB", r"dkb|deutsche kreditbank"),
+    ("docmorris", "DocMorris", r"doc ?morris"),
     ("dominos", "Domino’s", r"domino ?s"),
     ("douglas", "Douglas", r"^douglas|parf(?:ü|ue)merie douglas"),
     ("dpd", "DPD", r"dpd"),
     ("dps", "Dinslakener Parkhaus", r"dinslakener parkhaus"),
+    ("dropbox", "Dropbox", r"drop ?box"),
+    ("drv", "Deutsche Rentenversicherung", r"deutsche rentenversicherung|^drv bund"),
+    (
+        "dvg",
+        "Duisburger Verkehrsgesellschaft",
+        r"duisburger verkehrsgesellschaft|^dvg(?:$| duisburg)|mydvg",
+    ),
+    ("ea", "EA", r"electronic arts|^ea(?:$| games| sports| swiss| play)"),
     ("easypark", "EasyPark", r"easy ?park"),
     ("enbw", "EnBW", r"enbw"),
     ("eon", "E.ON", r"e ?on"),
+    ("epicgames", "Epic Games", r"epic ?games"),
     ("erenja", "Erenja", r"erenja"),
+    ("ergo", "ERGO", r"^ergo(?:$| (?:direkt|group|\w*versicherung\w*))"),
     ("ernsting", "Bäckerei Ernsting", r"b(?:ä|ae)ckerei (?:konditorei )?ernsting"),
     ("ernstingsfamily", "Ernsting’s family", r"ernsting ?s fam(?:ily)?"),
     ("esso", "Esso", r"esso"),
+    ("europcar", "Europcar", r"europcar"),
+    ("eurowings", "Eurowings", r"eurowings"),
+    ("ewe", "EWE", r"^ewe"),
+    ("expedia", "Expedia", r"expedia"),
     ("familienkasse", "Familienkasse", r"familien ?kasse"),
     (
         "arbeitsagentur",
         "Bundesagentur für Arbeit",
         r"bundesagentur f(?:ü|ue)r arbeit",
     ),
+    ("fielmann", "Fielmann", r"^fielmann"),
+    ("finanzamt", "Finanzamt", r"finanzamt|finanzkasse"),
+    ("flaschenpost", "flaschenpost", r"flaschenpost"),
+    ("flink", "Flink", r"^flink(?:$| grocery| groceries| supermarkt| gmbh| se)|goflink"),
+    ("flixbus", "FlixBus", r"flix ?bus|flixmobility"),
+    ("freenet", "freenet", r"freenet"),
     ("fressnapf", "Fressnapf", r"fressnapf"),
     ("globus", "Globus", r"globus"),
     ("gls", "GLS", r"^gls(?! (?:bank|gemeinschaftsbank)\b)|general logistics systems"),
+    (
+        "gothaer",
+        "Gothaer",
+        r"(?:barmenia ?)?gothaer(?:$| allgemein\w*| \w*versicherung\w*| finanz\w*)",
+    ),
     ("hagebau", "hagebau", r"hagebau(?:markt)?"),
+    ("hallenbad", "Hallenbad Voerde", r"hallenbad voerde"),
     ("hermes", "Hermes", r"^hermes(?:$| germany| paket\w*| logistik\w*| versand\w*| de)"),
+    ("hetzner", "Hetzner", r"^hetzner(?:$| online| cloud)"),
     ("hit", "HIT", r"^hit(?:$| markt| supermarkt| handelsgruppe| verbrauchermarkt| \d+)"),
     ("hm", "H&M", r"h und m|^h m|hennes (?:und )?mauritz"),
     ("hornbach", "HORNBACH", r"hornbach"),
@@ -105,11 +166,20 @@ COMPANY_LOGOS = [
     ("hotwash", "HotWash", r"hot ?wash"),
     ("huk24", "HUK24", r"huk ?24"),
     ("hukcoburg", "HUK-COBURG", r"huk ?coburg"),
+    ("hvb", "HypoVereinsbank", r"hypo ?vereinsbank|unicredit bank|^hvb$"),
     ("hyland", "Hyland Software", r"hyland software"),
+    ("ikk", "IKK", r"^ikk|innungskrankenkasse"),
+    ("ing", "ING", r"^ing(?:$| diba| bank| deutschland)|^ingdiba"),
+    ("intersport", "INTERSPORT", r"intersport"),
     ("jet", "JET", r"^jet(?:$| tank\w*| station| deutschland| energy| \d+)"),
+    ("jysk", "JYSK", r"jysk"),
+    ("kamps", "Bäckerei Kamps", r"b(?:ä|ae)ckerei kamps|^kamps(?:$| back\w*| gmbh| b(?:ä|ae)ckerei)"),
     ("kartarena", "Kartarena Dinslaken", r"kart ?arena dinslaken"),
     ("kfc", "KFC", r"kfc|kentucky fried chicken"),
     ("kik", "KiK", r"^kik"),
+    ("kkh", "KKH", r"^kkh|kaufm(?:ä|ae)nnische krankenkasse"),
+    ("klarmobil", "klarmobil", r"klar ?mobil"),
+    ("kodi", "KODi", r"^kodi(?:$| diskont\w*| fil\w*| \d+)"),
     ("kraemer", "Krämer Pferdesport", r"kr(?:ä|ae)mer pferdesport|mega ?store schermbeck"),
     ("kreiswesel", "Kreis Wesel", r"kreis wesel"),
     (
@@ -119,58 +189,154 @@ COMPANY_LOGOS = [
     ),
     ("lesezeit", "Lesezeit Voerde", r"lesezeit voerde"),
     ("lichtblick", "LichtBlick", r"^lichtblick(?:$| se| energie\w*| strom)"),
+    ("lidlconnect", "Lidl Connect", r"lidl ?connect"),
     ("lieferando", "Lieferando", r"lieferando"),
+    ("losteria", "L’Osteria", r"l ?osteria"),
+    ("lufthansa", "Lufthansa", r"lufthansa"),
+    ("lvm", "LVM", r"^lvm"),
+    ("mainova", "Mainova", r"mainova"),
+    ("malzers", "Malzers", r"malzer ?s"),
     ("marktkauf", "Marktkauf", r"marktkauf"),
-    ("michelbrink", "Michelbrink", r"michelbrink gmbh"),
+    ("mastercard", "Mastercard", r"^master ?card(?:$| europe| international| inc)"),
+    ("metro", "METRO", r"^metro(?:$| deutschland| cash| gast\w*| ag| gro(?:ß|ss)markt| \d+)"),
+    ("michelbrink", "Michelbrink", r"^michelbrink$|michelbrink gmbh"),
+    ("miles", "MILES", r"^miles(?:$| mobility| carsharing)"),
+    ("minter", "Imbiss Minter", r"imbiss minter"),
+    ("misterspex", "Mister Spex", r"mister ?spex"),
     ("momox", "momox", r"momox"),
+    ("moviepark", "Movie Park Germany", r"movie ?park (?:germany|bottrop)"),
     (
         "mueller",
         "Müller",
         r"^m(?:ü|ue)ller(?:$| drogerie\w*| handels\w*| holding| ltd| filiale| \d+)"
         r"|drogerie(?:markt)? m(?:ü|ue)ller",
     ),
+    ("n26", "N26", r"n26"),
     ("nanunana", "Nanu-Nana", r"nanu ?nana"),
     ("netto", "Netto Marken-Discount", r"netto marken ?discount"),
+    ("nettohund", "Netto mit Hund", r"netto (?:mit (?:dem )?hund|aps|supermarkt|stavenhagen|scottie)"),
+    ("niag", "NIAG", r"niag|niederrheinische verkehrsbetriebe"),
+    ("nintendo", "Nintendo", r"nintendo"),
+    (
+        "nispa",
+        "Niederrheinische Sparkasse RheinLippe",
+        r"^niederrheinische sparkasse rhein ?lippe|nispa",
+    ),
+    ("nordsee", "NORDSEE", r"^nordsee(?:$| gmbh| restaurant\w*| fisch\w*| \d+)"),
     ("norma", "NORMA", r"^norma(?:$| lebensmittel\w*| filial\w*| markt| \d+)"),
     ("obi", "OBI", r"obi"),
+    ("octopus", "Octopus Energy", r"octopus ?energy"),
+    ("otelo", "otelo", r"otelo"),
     ("otto", "OTTO", r"^otto(?:$| de| gmbh| payments| versand| group| marketplace)|^ottoversand"),
+    ("paramountplus", "Paramount+", r"paramount ?plus|paramount streaming"),
     ("pferdefreunde", "Pferdefreunde Emmelsum", r"pferdefreunde emmelsum"),
     ("picnic", "Picnic", r"picnic"),
+    ("pizzahut", "Pizza Hut", r"pizza ?hut"),
+    ("playstation", "PlayStation", r"play ?station|sony interactive entertainment|^psn$"),
+    ("poco", "POCO", r"^poco(?:$| einrichtung\w*| dom(?:ä|ae)ne| markt| \d+)"),
+    ("postbank", "Postbank", r"postbank"),
+    ("powerprint", "PowerPrint", r"^power ?print(?:$| wesel| e k)"),
     ("primark", "Primark", r"primark"),
+    ("revolut", "Revolut", r"revolut"),
+    ("rheinbahn", "Rheinbahn", r"rheinbahn"),
     ("rituals", "Rituals", r"rituals"),
+    ("rochus", "Rochus-Apotheke", r"rochus ?apotheke"),
+    ("roller", "ROLLER", r"^roller(?:$| gmbh| m(?:ö|oe)bel\w*| markt| \d+)"),
+    ("rtlplus", "RTL+", r"rtl ?plus|plus rtl de"),
     ("ruehl", "Fleischerei Rühl", r"r(?:ü|ue)hl fleisch|fleischerei (?:arnd )?r(?:ü|ue)hl"),
+    ("rundfunk", "Rundfunkbeitrag", r"^rundfunkbeitrag\w*|ard zdf deutschlandradio|^beitragsservice"),
+    ("rv", "R+V", r"^r (?:und )?v(?:$| allgemein\w*| \w*versicherung\w*)|^ruv versicherung"),
+    ("rwe", "RWE", r"rwe"),
+    ("ryanair", "Ryanair", r"ryan ?air"),
+    ("salzvital", "SalzVital Voerde", r"salz ?vital voerde"),
+    ("santander", "Santander", r"^santander(?:$| consumer| bank)"),
+    ("scalable", "Scalable Capital", r"scalable ?capital"),
+    (
+        "schollin",
+        "Bäckerei Schollin",
+        r"(?:holzofen)?b(?:ä|ae)ckerei schollin|^schollin(?:$| gmbh| filiale| voerde| dinslaken)",
+    ),
     ("schuelerhilfe", "Schülerhilfe", r"sch(?:ü|ue)lerhilfe"),
     (
         "sdk",
         "Süddeutsche Krankenversicherung",
         r"s(?:ü|ue|u)ddeutsche krankenversicherung|^sdk(?:$| krankenversicherung)",
     ),
+    ("selgros", "Selgros", r"selgros"),
+    ("shopapotheke", "Shop Apotheke", r"shop ?apotheke|redcare pharmacy"),
     ("siemes", "Siemes Schuhcenter", r"schuhhaus siemes|siemes schuhcenter"),
+    ("signaliduna", "SIGNAL IDUNA", r"signal ?iduna"),
+    ("simde", "sim.de", r"^sim de|^simde"),
+    ("sixt", "SIXT", r"sixt"),
+    ("sky", "Sky", r"^sky(?:$| deutschland| ticket| tv| abo| satellite| entertainment| streaming)"),
     ("smythstoys", "Smyths Toys", r"smyths toys"),
+    ("sostrene", "Søstrene Grene", r"s(?:ø|ö|oe|o)strene ?grene"),
     ("sparkasse", "Sparkasse", r"(?:kreis|stadt)?sparkasse"),
+    ("stadtdinslaken", "Stadt Dinslaken", r"stadt(?:kasse)? dinslaken"),
+    ("stadtduisburg", "Stadt Duisburg", r"stadt(?:kasse)? duisburg"),
     ("stadtoberhausen", "Stadt Oberhausen", r"stadt oberhausen"),
     ("stadtvoerde", "Stadt Voerde", r"stadt voerde"),
+    ("stadtwerkedinslaken", "Stadtwerke Dinslaken", r"stadtwerke dinslaken"),
     ("stadtwerkevoerde", "Stadtwerke Voerde", r"stadtwerke voerde"),
+    ("stadtwerkewesel", "Stadtwerke Wesel", r"stadtwerke wesel"),
+    ("stadtwesel", "Stadt Wesel", r"stadt(?:kasse)? wesel"),
+    ("starbucks", "Starbucks", r"starbucks"),
     ("stevenshuelsdonk", "Stevens & Hülsdonk", r"stevens (?:und )?h(?:ü|ue)lsdonk"),
+    ("strato", "STRATO", r"^strato(?:$| ag| gmbh| hosting| de)"),
+    ("stripe", "Stripe", r"^stripe(?:$| payments| technology| inc)"),
     ("subway", "Subway", r"subway"),
+    ("sumup", "SumUp", r"^sum ?up(?:$| eu| payments| limited| ltd)"),
+    ("tabakstube", "Tabakstube in der Altstadt", r"tabakstube in der altstadt"),
     ("takko", "Takko", r"takko"),
+    ("targobank", "TARGOBANK", r"targo ?bank"),
+    ("tchibo", "Tchibo", r"tchibo"),
+    ("tedi", "TEDi", r"^tedi"),
     ("tegut", "tegut", r"tegut"),
     ("temu", "Temu", r"temu"),
     ("tesla", "Tesla", r"tesla"),
     ("thalia", "Thalia", r"thalia"),
+    (
+        "tk",
+        "TK – Techniker Krankenkasse",
+        r"techniker ?krankenkasse|^tk(?:$| gesundheit| krankenkasse)",
+    ),
     ("toom", "toom Baumarkt", r"toom"),
     ("toros", "Toros Döner Voerde", r"toros d(?:ö|oe)ner voerd?e"),
     ("totalenergies", "TotalEnergies", r"total ?energies|total tankstelle"),
+    ("traderepublic", "Trade Republic", r"trade ?republic"),
+    (
+        "trinkgutarici",
+        "Getränkesupermarkt Arici",
+        r"(?:getr(?:ä|ae)nke ?(?:super ?)?markt|trink ?gut) arici",
+    ),
     ("trinkgut", "trinkgut", r"trink ?gut|^getr(?:ä|ae)nke ?super ?markt voerde$"),
+    ("tui", "TUI", r"^tui|tuifly"),
+    ("twitch", "Twitch", r"twitch"),
+    ("ubisoft", "Ubisoft", r"ubisoft"),
     ("ups", "UPS", r"ups|united parcel service"),
     ("vattenfall", "Vattenfall", r"vattenfall"),
-    ("volksbank", "Volksbank", r"volksbank(?:en)?"),
+    ("visa", "Visa", r"^visa(?:$| europe| payments| international| inc)"),
+    ("vbrheinlippe", "Volksbank Rhein-Lippe", r"volksbank rhein ?lippe"),
+    ("volksbank", "Volksbank", r"volksbank(?:en)?|volks und raiffeisenbank|raiffeisenbank"),
     ("volkswohlbund", "VOLKSWOHL BUND", r"volkswohl ?bund"),
+    ("vrr", "VRR", r"vrr|verkehrsverbund rhein ruhr"),
+    ("wasservoerde", "Wasserversorgung Voerde", r"wasserversorgung voerde"),
     ("wdr", "WDR", r"westdeutscher rundfunk|wdr"),
     ("weselmed", "WeselMED", r"wesel ?med"),
     ("westfalen", "Westfalen", r"^westfalen(?:$| ag| tank\w*| station| gas)"),
+    ("wolt", "Wolt", r"^wolt"),
     ("woolworth", "Woolworth", r"woolworth"),
     ("wow", "WOW", r"^wow(?:$| tv| sky| streaming)|wowtv"),
+    ("xbox", "Xbox", r"xbox"),
+    ("xxxlutz", "XXXLutz", r"xxx ?lutz"),
+    ("yello", "Yello", r"^yello(?:$| strom| energie\w*| gas)"),
+    ("zoll", "Zoll", r"(?:haupt)?zollamt|bundeszollverwaltung|^zoll$"),
+    ("zooduisburg", "Zoo Duisburg", r"zoo duisburg|duisburger zoo"),
+    (
+        "zurich",
+        "Zurich",
+        r"^zurich(?:$| gruppe| insurance| versicherung\w*| financial| deutsches| leben)",
+    ),
 ]
 GENERIC_ICONS = [
     ("atm", "Geldautomat", r"geldautomat|^sb voerde voerde de$"),
@@ -201,7 +367,19 @@ LOGOS = {
     slug: dict(name=name, file=slug + ".png")
     for slug, name, *_ in [*BRANDS, *COMPANY_LOGOS, *GENERIC_ICONS, *PURPOSE_ICONS]
 }
-LOGOS["familienkasse"]["file"] = LOGOS["arbeitsagentur"]["file"]
+for slug, _, _ in [*GENERIC_ICONS, *PURPOSE_ICONS]:
+    LOGOS[slug]["generic"] = True
+# Separate selectable names can share an organization's artwork.
+for slug, owner in {
+    "familienkasse": "arbeitsagentur",
+    "nispa": "sparkasse",
+    "trinkgutarici": "trinkgut",
+    "vbrheinlippe": "volksbank",
+    "wasservoerde": "stadtwerkevoerde",
+}.items():
+    LOGOS[slug]["file"] = LOGOS[owner]["file"]
+
+
 # Reuse existing logos for local stores without applying the brand's category or name.
 STORE_ALIASES = [
     ("aldisud", r"^aldi$|^aldi se (?:u |und )?co kg kurierweg 28 voerde"),
@@ -210,6 +388,16 @@ STORE_ALIASES = [
 COMPANY_PATTERNS = [
     (re.compile(rf"\b(?:{pattern})\b"), slug) for slug, *_, pattern in [*STORE_ALIASES, *COMPANY_LOGOS]
 ]
+# Product artwork is more specific than the payee, even when only the purpose
+# mentions it. Keep the existing merchant and budget category for direct debits.
+PRODUCTS = {
+    "adobe": "adobestock",
+    "amazon": "amazonprime",
+    "apple": "appletv",
+    "lidl": "lidlconnect",
+    "microsoft": "xbox",
+}
+COMPANY_REGEX = {slug: pattern for pattern, slug in COMPANY_PATTERNS}
 ICON_PATTERNS = COMPANY_PATTERNS + [
     (re.compile(rf"\b(?:{pattern})\b"), slug) for slug, _, pattern in GENERIC_ICONS
 ]
@@ -251,9 +439,18 @@ PROCESSORS = {"paypal", "klarna"}
 def extra_icon(name, patterns=ICON_PATTERNS):
     # Keep meaningful punctuation distinct from initials, dates and reference numbers.
     if "+" in name:
-        name = re.sub(r"\bdisney\s*\+", "disneyplus ", name, flags=re.I)
+        name = re.sub(r"\b(disney|rtl|paramount)\s*\+", r"\1plus ", name, flags=re.I)
     party = normalize(name.replace("&", " und "))
     return next((slug for pattern, slug in patterns if pattern.search(party)), "")
+
+
+def product_icon(slug, name, purpose):
+    product = PRODUCTS.get(slug)
+    if product:
+        pattern = COMPANY_REGEX[product]
+        if pattern.search(normalize(name)) or pattern.search(normalize(purpose)):
+            return product
+    return slug
 
 
 def purpose_icon(purpose):
@@ -319,7 +516,7 @@ def paypal_merchant(name, purpose, cents):
         ):
             continue
         slug, category = identify(seller, "", cents, skip_processors=True)
-        company = slug or extra_icon(seller, COMPANY_PATTERNS)
+        company = product_icon(slug, seller, "") or extra_icon(seller, COMPANY_PATTERNS)
         if company:
             return LOGOS[company]["name"], company, category
         return seller, extra_icon(seller) or "paypal", category
@@ -331,6 +528,7 @@ def paypal_merchant(name, purpose, cents):
         description = re.sub(r"^(?:\d+/)?(?:PP\.\d+\.PP/)?\.\s*", "", purpose, flags=re.I)
         slug = extra_icon(description, COMPANY_PATTERNS)
     if slug:
+        slug = product_icon(slug, name, purpose)
         return LOGOS[slug]["name"], slug, category
     return None
 
@@ -347,7 +545,7 @@ def automatic(name, purpose, cents):
         if shop:
             slug, category = shop, suggested
     if slug:
-        return LOGOS[slug]["name"], slug, category
+        return LOGOS[slug]["name"], product_icon(slug, name, purpose), category
     return name, extra_icon(name) or purpose_icon(purpose), category
 
 
@@ -396,6 +594,7 @@ def validate_rule(fields):
         if not isinstance(c, dict) or c.get("field") not in (
             "name",
             "exact",
+            "shop",
             "purpose",
             "iban",
             "direction",
@@ -409,7 +608,7 @@ def validate_rule(fields):
         if field in ("min", "max"):
             value = number(value)
         else:
-            value = label(value, 500 if field == "exact" else 200)
+            value = label(value, 500 if field in ("exact", "shop") else 200)
             if not normalize(value):
                 raise ValueError("Bitte einen Suchbegriff eingeben.")
         clean.append(dict(field=field, value=value, join="and" if c.get("join") == "and" else "or"))
@@ -423,7 +622,7 @@ def validate_rule(fields):
     )
 
 
-def test_condition(row, condition):
+def test_condition(row, condition, detected_shop=None):
     field, val = condition["field"], condition["value"]
     if field == "direction":
         return row["cents"] != 0 and val == ("in" if row["cents"] > 0 else "out")
@@ -437,19 +636,23 @@ def test_condition(row, condition):
         return row.get("peer", "") == val.replace(" ", "").upper()
     if field == "exact":
         return normalize(row["name"]) == normalize(val)
+    if field == "shop":
+        if detected_shop is None:  # Previewing a rule on the original bank record.
+            detected_shop = automatic(row["name"], row["purpose"], row["cents"])[0]
+        return normalize(detected_shop) == normalize(val)
     return normalize(val) in normalize(row[field])
 
 
-def rule_matches(row, rule):
+def rule_matches(row, rule, detected_shop=None):
     # AND binds more tightly than OR, as in a sum of independent groups.
     result = True
     for i, condition in enumerate(rule["conditions"]):
         if not i or condition["join"] == "and":
-            result = result and test_condition(row, condition)
+            result = result and test_condition(row, condition, detected_shop)
         elif result:
             return True
         else:
-            result = test_condition(row, condition)
+            result = test_condition(row, condition, detected_shop)
     return result
 
 
@@ -461,22 +664,28 @@ def assignment_only(rule):
 def decorate(row, rules, own_ibans):
     item = row.copy()
     shop, logo, category = automatic(item["name"], item["purpose"], item["cents"])
+    detected_shop = shop
+    processor_fallback = logo == "paypal" and shop != LOGOS["paypal"]["name"]
     if item.get("peer") in own_ibans:
         category = "Umbuchung"
-    merchant_found = False
+    merchant_found = category_found = False
     for rule in rules:
-        if merchant_found and not rule.get("note"):
+        if merchant_found and category_found and not rule.get("note"):
             continue
-        if not rule["active"] or not rule_matches(row, rule):
+        if not rule["active"] or not rule_matches(row, rule, detected_shop):
             continue
         # Notes have their own priority, independent of the category and merchant.
         if rule.get("note") and "noteRule" not in item:
             item["noteRule"] = rule["id"]
             item["autoNote" if "note" in row else "note"] = rule["note"]
         assignment = assignment_only(rule)
-        if "rule" not in item and (rule["category"] or not assignment):
-            item["rule"] = rule["id"]
+        if not category_found and (rule["category"] or not assignment):
+            item.setdefault("rule", rule["id"])
             category = rule["category"] or category
+            # A logo for a detected shop must not mask an existing category rule.
+            category_found = bool(rule["category"]) or not any(
+                c["field"] == "shop" for c in rule["conditions"]
+            )
         if not merchant_found and not assignment:
             # A blanket PayPal rule with an automatic logo may still carry a
             # category or note. Keep the resolved seller for the booking row.
@@ -488,11 +697,17 @@ def decorate(row, rules, own_ibans):
                 shop = rule["name"]
             if rule["logo"] != "auto":
                 logo = rule["logo"]
+                processor_fallback = False
             elif not logo or logo in PURPOSE_PATTERNS:
                 logo = extra_icon(shop) or logo
             merchant_found = True
-        if merchant_found and "noteRule" in item:
+        if merchant_found and category_found and "noteRule" in item:
             break
+    # Count the actual result after user rules, including historical rule versions.
+    if not logo or LOGOS.get(logo, {}).get("generic") or processor_fallback:
+        item["missingLogo"] = normalize(shop) or shop
+        if detected_shop != shop:
+            item["detectedShop"] = detected_shop
     item.update(shop=shop, logo=logo, manual="category" in row, category=row.get("category", category))
     item["manualNote"] = "note" in row
     item.setdefault("note", "")

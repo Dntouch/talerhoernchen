@@ -19,14 +19,36 @@ import {
   toast,
 } from './core.js'
 
+const withHelp = (control, question, answer) => h`<div>
+  ${control}
+  <details class="vaultHelp">
+    <summary>${icon('circle-help', 16)}${question}${icon('chevron-down', 16)}</summary>
+    <div>${answer}</div>
+  </details>
+</div>`
+
 function settings(profile = 'standard', cipher = 1) {
   const options = Object.entries(info.profiles).map(([id, opt]) => [
     id,
     opt.memory + ' MiB · ' + opt.passes + ' Durchläufe' + (id === 'standard' ? ' (Standard)' : ''),
   ])
-  return h`${select('cipher', 'Verschlüsselung', Object.entries(info.ciphers), String(cipher))}
-    ${select('profile', 'Argon2id beim Öffnen', options, profile)}
-    <small>Wähle nur so viel Arbeitsspeicher, wie auf dem Gerät mit Talerhörnchen frei ist. Ein höherer Wert braucht mehr Speicher bei jedem Öffnen.</small>`
+  return h`${withHelp(
+    select('cipher', 'Verschlüsselung', Object.entries(info.ciphers), String(cipher)),
+    'Was bedeuten AES und ChaCha20?',
+    h`<p>Beide Verfahren verschlüsseln deine Daten mit einem 256-Bit-Schlüssel. Wenn du unsicher bist, behalte die aktuelle Auswahl.</p>
+      <p><b>AES-256-GCM (Standard)</b><br>
+      AES steht für „Advanced Encryption Standard“. Mit GCM erkennt Talerhörnchen beim Öffnen, ob die verschlüsselten Daten verändert wurden.</p>
+      <p><b>ChaCha20-Poly1305</b><br>
+      ChaCha20 arbeitet mit 20 Rechenrunden. Poly1305 prüft die Daten auf Veränderungen. Auf Geräten ohne spezielle Unterstützung für AES kann ChaCha20 schneller sein.</p>`,
+  )}
+    ${withHelp(
+      select('profile', 'Argon2id beim Öffnen', options, profile),
+      'Was macht Argon2id?',
+      h`<p>Argon2id berechnet aus deinem Passwort den Schlüssel für den Tresor. Wenn du eine Schlüsseldatei nutzt, fließt auch ihr Inhalt ein.</p>
+        <p>Die Angabe in <b>MiB</b> (Mebibyte) zeigt, wie viel Arbeitsspeicher Argon2id dafür braucht. Bei drei <b>Durchläufen</b> nutzt es denselben Speicher dreimal.</p>
+        <p>Höhere Werte erschweren es, viele Passwörter auszuprobieren. Auch das Öffnen deines Tresors kann dann länger dauern.</p>`,
+    )}
+    <small>Wähle nur so viel Arbeitsspeicher, wie auf dem Gerät mit Talerhörnchen frei ist.</small>`
 }
 const password = (name, label, create = false) =>
   field(
@@ -86,11 +108,16 @@ function download(blob, name) {
 }
 
 function fileFields(hasFile) {
-  return h`${select('fileAction', 'Schlüsseldatei', [
-    ['keep', hasFile ? 'Bisherige Datei behalten' : 'Nur Passwort'],
-    ['replace', hasFile ? 'Neue Datei erzeugen' : 'Passwort und Schlüsseldatei'],
-    ...(hasFile ? [['remove', 'Schlüsseldatei entfernen']] : []),
-  ])}
+  return h`${withHelp(
+    select('fileAction', 'Schlüsseldatei', [
+      ['keep', hasFile ? 'Bisherige Datei behalten' : 'Nur Passwort'],
+      ['replace', hasFile ? 'Neue Datei erzeugen' : 'Passwort und Schlüsseldatei'],
+      ...(hasFile ? [['remove', 'Schlüsseldatei entfernen']] : []),
+    ]),
+    'Wozu dient die Schlüsseldatei?',
+    h`<p>Die Schlüsseldatei enthält einen zufällig erzeugten Code. Wenn du diese Option wählst, brauchst du bei jedem Öffnen dein Passwort und die Datei.</p>
+      <p>Bewahre eine Kopie getrennt vom Tresor auf. Ohne die Datei bleiben der Tresor und alle damit geschützten Sicherungen gesperrt.</p>`,
+  )}
   <div class="stack" id="newKey" hidden>
     ${note('Bei jedem Öffnen brauchst du Passwort und Datei. Sicherst du die Datei nicht separat, kannst du bei Verlust den Tresor nicht mehr öffnen.', 'amber')}
     <button class="secondary" type="button" id="makeKey">${icon('file-down')} Datei erzeugen und speichern</button>

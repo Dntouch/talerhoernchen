@@ -49,12 +49,12 @@ let account = '',
   category = '',
   term = '',
   range = '',
-  bucket = '',
-  limit = 60
+  dateFrom = '',
+  dateTo = '',
+  bucket = ''
 actions.resetEntries = (period = '') => {
-  account = filter = category = term = bucket = ''
+  account = filter = category = term = dateFrom = dateTo = bucket = ''
   range = period
-  limit = 60
 }
 actions.showEntries = (key) => {
   actions.resetEntries(key === 'month' ? 'month' : 'all')
@@ -90,14 +90,20 @@ function bookingSummary(rows, withDates = false) {
   const last = rows[0].date
   return count + ' · ' + (first === last ? long(first) : long(first) + ' – ' + long(last))
 }
+function periodRows() {
+  if (range === 'month') return monthRows()
+  if (range === 'custom')
+    return d.entries.filter((r) => (!dateFrom || r.date >= dateFrom) && (!dateTo || r.date <= dateTo))
+  return d.entries
+}
 function emptyList(matches) {
   if (!d.entries.length)
     return empty('Noch keine Buchungen gespeichert. Importiere eine CSV-Datei oder erfasse eine Buchung.')
-  const otherMonths = range === 'month' ? d.entries.filter(matches) : []
-  if (otherMonths.length)
+  const allMatches = range === 'all' ? [] : d.entries.filter(matches)
+  if (allMatches.length)
     return empty(h`<div class="stack">
-      <b>Keine Treffer im ${monthName(d.month)}</b>
-      <span>${bookingSummary(otherMonths, true)}</span>
+      <b>Keine Treffer im ${range === 'month' ? monthName(d.month) : 'gewählten Zeitraum'}</b>
+      <span>${bookingSummary(allMatches, true)}</span>
       <div>${btn('allMonths', 'Alle Monate anzeigen', 'secondary')}</div>
     </div>`)
   return empty(
@@ -112,6 +118,7 @@ actions.matches = (rows, heading = 'Passende Buchungen', summary = '', saveMatch
 pages.entries = () => {
   // Only choose a default on first opening. Respect deliberate month changes.
   if (!range) range = d.entries.length && !monthRows().length ? 'all' : 'month'
+  const dateBounds = h`min="1900-01-01" max="2200-12-31"`
   $('#main').innerHTML =
     h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
   ${watchBanner()}
@@ -123,6 +130,7 @@ pages.entries = () => {
         [
           ['month', 'Monat'],
           ['all', 'Alle Monate'],
+          ['custom', 'Zeitraum'],
         ],
         range,
       )}
@@ -147,10 +155,25 @@ pages.entries = () => {
       )}
       ${select('category', '', [['', 'Alle Kategorien'], ...categoryOptions()], category)}
     </div>
+    ${range === 'custom' && h`<div id="bookingDates" class="line" role="group" aria-label="Buchungszeitraum">
+      ${field('from', 'Von', dateFrom, 'date', dateBounds)}
+      ${field('to', 'Bis', dateTo, 'date', dateBounds)}
+    </div>`}
     ${bucket && btn('resetFilter', h`${bucket} ${icon('x', 15)}`, 'secondary')}
     <div id="bookings"></div>
   </article>`
+  const dates = $('#bookingDates')
   function list() {
+    if (dates) {
+      const invalid = dates.querySelector(':invalid')
+      if (invalid || (dateFrom && dateTo && dateFrom > dateTo)) {
+        const message = invalid
+          ? 'Bitte ein gültiges Datum zwischen 1900 und 2200 eingeben.'
+          : 'Das Startdatum darf nicht nach dem Enddatum liegen.'
+        $('#bookings').innerHTML = h`<p class="error" role="alert">${message}</p>`
+        return
+      }
+    }
     const query = term.trim().toLowerCase()
     const matches = (r) => {
       if (
@@ -181,21 +204,22 @@ pages.entries = () => {
           .includes(query)
       )
     }
-    const rows = (range === 'month' ? monthRows() : d.entries).filter(matches)
+    const rows = periodRows().filter(matches)
     $('#bookings').innerHTML =
-      h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range === 'all')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
-      ${rows.slice(0, limit).map((r) => booking(r))}
-      ${rows.length > limit && btn('more', 'Weitere anzeigen', 'secondary full')}
+      h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range !== 'month')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
+      ${rows.map((r) => booking(r))}
       ${!rows.length && emptyList(matches)}`
-  }
-  actions.more = () => {
-    limit += 60
-    list()
   }
   $('#query').oninput = (e) => {
     term = e.target.value
-    limit = 60
     list()
+  }
+  if (dates) {
+    dates.oninput = () => {
+      dateFrom = dates.querySelector('[name=from]').value
+      dateTo = dates.querySelector('[name=to]').value
+      list()
+    }
   }
   $('.filter').onchange = (e) => {
     if (e.target.nodeName !== 'SELECT') return
@@ -203,14 +227,12 @@ pages.entries = () => {
     account = $('[name=account]').value
     filter = $('[name=type]').value
     category = $('[name=category]').value
-    limit = 60
     render()
   }
   list()
 }
 actions.allMonths = () => {
   range = 'all'
-  limit = 60
   render()
 }
 actions.resetFilter = () => {

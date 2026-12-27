@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.7
+
+- Unter **Umsätze → Zeitraum** kannst du den ersten und letzten Buchungstag frei wählen oder eine Grenze offenlassen. Die Liste zeigt sofort alle passenden Buchungen mit Anzahl und Summe.
+- Bei Rücklagen siehst du die vorgeschlagene **Monatsrate** schon beim Eingeben. Mit **Rate automatisch anpassen** berücksichtigt Talerhörnchen auch später den Sparstand und die Zeit bis zur Fälligkeit. Du kannst auch eine feste Rate eintragen.
+- Unter **Händler & Zuordnungsregeln → Ohne Logo** findest du zuerst die Händler mit den meisten Buchungen ohne eigenes Logo. Mit **Erkannter Händler ist** kannst du zum Beispiel einem einzelnen Shop hinter PayPal ein Logo zuweisen. Zur Auswahl stehen 130 neue Motive.
+- Aufklappbare Hilfetexte im Tresor erklären die Auswahl der Verschlüsselung, die Einstellungen für Argon2id und den Umgang mit der Schlüsseldatei.
+
 ## 0.5.6
 
 - Mit **Bei neuen Umsätzen warnen** kannst du Zahlungspartner, Händlergruppen, Gegenkonten oder Textstellen im Verwendungszweck beobachten. Bei neuen Treffern zeigt die App nach dem CSV-Import, dem FinTS-Abruf oder der manuellen Eingabe eine Warnung pro Buchung an.
