@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.5
+
+- Liegt dein üblicher Zahltag am 25. oder später, reserviert Talerhörnchen das reguläre Gehalt automatisch für den Folgemonat. Unter **Einnahmen** kannst du den Budgetmonat je Arbeitgeber selbst festlegen.
+- Im **Monatsplan** kannst du die einzelnen Fixkosten prüfen und wiederkehrende Zahlungen einem anderen Posten zuordnen. Unter **Budget → Kategorien zuordnen** legst du für Einzelbuchungen und regelmäßige Zahlungen getrennt fest, wo sie ins Budget einfließen.
+- Unter **Umsätze** kannst du Notizen erfassen, durchsuchen und nach Buchungen mit oder ohne Notiz filtern. Für Kategorie und Notiz wählst du unabhängig voneinander, ob sie auch für andere Buchungen gelten. Manuelle Angaben bleiben beim erneuten CSV-Import derselben Buchungen erhalten.
+- Talerhörnchen erkennt weitere Händler und zeigt die neuen, lokal gespeicherten Logos auch bei früheren Buchungen an.
+
 ## 0.5.4
 
 - Findet Talerhörnchen in Home Assistant einen vorhandenen Tresor, erscheint beim Start direkt **Tresor öffnen**. Das gilt auch nach einem Update, wenn der Demomodus in der Konfiguration wieder eingeschaltet ist.
