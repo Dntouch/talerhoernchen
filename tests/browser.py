@@ -418,13 +418,13 @@ def test_missing_logos(page, url):
     assert page.locator('.booking [data-logo="shopapotheke"]').count() == 1
 
 
-def payday_demo(folder):
+def payday_demo(folder, *, pending=False):
     app = create_app(folder, True, True)
     data = ledger.empty()
     account = ledger.add_account(data, "Giro", "budget", 303000)
     rows = [
-        (f"2026-{m}-{day}", "Studio", "Gehalt", 300000, "")
-        for m, day in ((10, 27), (11, 27), (12, 22))
+        (f"2026-{m:02}-{day}", "Studio", "Gehalt", 300000, "")
+        for m, day in ((10, 27), (11, 27), (9, 27) if pending else (12, 22))
     ]
     for m in (10, 11, 12):
         rows.append((f"2026-{m}-10", "Werkstatt", "Gehalt", 120000, ""))
@@ -445,11 +445,35 @@ def payday_demo(folder):
 
 
 def test_payday(page, url):
+    page.goto(url + "pending/")
+    forecast = page.locator('.metric[data-key="forecast"]')
+    assert "Gehalt ausstehend" in forecast.inner_text()
+    assert "Puffer" not in forecast.inner_text()
+    forecast.click()
+    assert page.locator(".seg .chosen").inner_text() == "Monatsende"
+    assert "31.12.2026" in page.locator(".forecastGrid").inner_text()
+
     page.goto(url + "payday/")
     page.wait_for_selector(".day")
     for width in (1380, 320):
         page.set_viewport_size({"width": width, "height": 940})
-        assert page.locator(".metric strong").all_inner_texts()[:3] == ["3.030 €", "3.000 €", "200 €"]
+        assert page.locator(".metric strong").all_inner_texts() == ["3.030 €", "3.000 €", "200 €", "2.430,03 €"]
+        assert "26.01." in forecast.inner_text()
+        assert "1.530,03 € über dem Puffer" in forecast.inner_text()
+        assert page.locator(".forecast .last").inner_text() == "2.430,03 €"
+        assert page.locator(".forecast .pill").inner_text() == "1.530,03 € über dem Puffer"
+        forecast.click()
+        assert page.locator(".seg .chosen").inner_text() == "Zeitraumende"
+        assert "Prognose für den 26.1.2027" in page.locator(".forecastGrid").inner_text()
+        assert page.locator(".forecastGrid .big").inner_text() == "2.430,03 €"
+        capture(page, f"payday-forecast-{width}")
+        click(page, "horizon", "month")
+        assert "Prognose für den 31.12.2026" in page.locator(".forecastGrid").inner_text()
+        assert page.locator(".forecast .pill").inner_text() == "2.033,25 € über dem Puffer"
+        assert "Gehalt für Januar" not in page.locator(".forecastGrid").inner_text()
+        click(page, "horizon", "period")
+        assert page.locator(".forecast .last").inner_text() == "2.430,03 €"
+        click(page, "go", "home")
         assert "6,45 € pro Tag" in page.locator(".day").inner_text()
         assert "200 € verfügbar" in page.locator(".day").inner_text()
         dates = "22.12.2026 – 26.1.2027"
@@ -533,6 +557,7 @@ def test_payday(page, url):
     page.wait_for_selector(".payday:has-text('10.1.2027')")
     assert card.locator("strong").inner_text() == "680 €"
     assert "10.12.2026 – 9.1.2027" in page.locator(".day").inner_text()
+    assert "09.01." in forecast.inner_text() and "1.859,06 € über dem Puffer" in forecast.inner_text()
     assert "14,28 € pro Tag" in page.locator(".day").inner_text()
     click(page, "go", "settings")
     click(page, "paydaySettings")
@@ -544,6 +569,11 @@ def test_payday(page, url):
     assert "Bis zum Monatsende" in card.inner_text() and "5 Tage" in card.inner_text()
     assert card.locator("strong").inner_text() == "3.030 €"
     assert "1.12.2026 – 31.12.2026" in page.locator(".day").inner_text()
+    assert "Monatsende" in forecast.inner_text() and "2.033,25 € über dem Puffer" in forecast.inner_text()
+    forecast.click()
+    assert page.locator(".seg .chosen").inner_text() == "Monatsende"
+    assert not page.locator('[data-act="horizon"][data-key="period"]').count()
+    click(page, "go", "home")
     assert "40 € pro Tag" in page.locator(".day").inner_text()
     card.click()
     assert "1.1.2027" in page.locator("#dialog").inner_text()
@@ -584,7 +614,8 @@ def test_payday(page, url):
     click(page, "today")
     page.wait_for_selector(".payday")
     click(page, "go", "forecast")
-    assert "Gehalt für Januar 2027" in page.locator(".forecastGrid article").last.inner_text()
+    assert "Prognose für den 9.1.2027" in page.locator(".forecastGrid").inner_text()
+    assert "Gehalt für Januar 2027" not in page.locator(".forecastGrid").inner_text()
     click(page, "go", "home")
     click(page, "go", "income")
     click(page, "editIncome")
@@ -598,6 +629,31 @@ def test_payday(page, url):
     assert page.locator(".metric strong").all_inner_texts()[2] == "0 €"
     assert "0 € pro Tag" in page.locator(".day").inner_text()
     assert "Gehalt für Januar" not in page.locator(".day").inner_text()
+
+
+def test_budget_colors(page, url):
+    page.goto(url + "colors/")
+    page.wait_for_selector(".day .meter")
+
+    def check(category, tone):
+        row = page.locator(f'.day .meter[data-key="{category}"]')
+        for part in ("dot", "remaining", "bar"):
+            assert row.locator(f".{part}.{tone}").count() == 1, (category, part, tone)
+        width = row.locator(".bar > span").evaluate("el => el.getBoundingClientRect().width")
+        assert (width == 0) == (tone == "red")
+
+    check("Lebensmittel & Drogerie", "orange")  # Exactly 20% left.
+    check("Mobilität", "orange")
+    check("Freizeit & Alltag", "green")
+    click(page, "go", "budget")
+    page.fill('#limitRows [name="Lebensmittel & Drogerie"]', "680,01")
+    page.fill('#limitRows [name="Mobilität"]', "370")
+    page.fill('#limitRows [name="Freizeit & Alltag"]', "379,99")
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".day .meter")
+    check("Lebensmittel & Drogerie", "orange")  # One cent left.
+    check("Mobilität", "red")  # Exactly at the limit.
+    check("Freizeit & Alltag", "red")  # One cent over.
 
 
 def test_cost_assignment(page, url):
@@ -1385,9 +1441,11 @@ if __name__ == "__main__":
             {
                 "/demo": create_app(folder, True, True),
                 "/budget": create_app(folder, True, True),
+                "/colors": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
+                "/pending": payday_demo(folder, pending=True),
                 "/logos": logo_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
@@ -1415,6 +1473,7 @@ if __name__ == "__main__":
             test_booking_dates(page, url)
             test_watches(page, url)
             test_cost_assignment(page, url)
+            test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_views(page, url)
             test_payday(page, url)

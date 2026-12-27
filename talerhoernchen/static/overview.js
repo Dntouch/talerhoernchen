@@ -9,7 +9,6 @@ import {
   icon,
   dot,
   glyph,
-  color,
   logo,
   art,
   btn,
@@ -74,8 +73,9 @@ const reserved = (kind) =>
   )
 const extra = () => sum(d.goals, (g) => g.monthly)
 const total = (p) => p.fixed + p.housing + sum(Object.values(p.limits)) + extra()
-const planned = () => d.plan.income - total(d.plan)
-const bufferGap = (point) => point.balance - point.salaryHeld - planned()
+const planned = (plan = d.plan) => plan.income - total(plan)
+const bufferGap = (point) => point.balance - point.salaryHeld - planned(d.activePlan)
+const gapLabel = (gap) => euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer'
 const salaryLabel = (date) => 'Gehalt für ' + monthName(monthMove(date.slice(0, 7), 1))
 const stamp = () =>
   info.demo
@@ -139,11 +139,22 @@ const flowNames = {
   variable: 'Variable Ausgaben',
 }
 const flowIcons = { income: 'banknote', fixed: 'calendar-days', saving: 'coins', variable: 'shopping-basket' }
-function forecastCard(horizon = 'month') {
-  const points = d.forecast.points.filter((p, i) =>
-    horizon === 'month' ? p.date.startsWith(current()) : i <= Number(horizon),
-  )
+const defaultHorizon = () => (d.payday?.source ? 'period' : 'month')
+function forecastPoints(horizon = defaultHorizon()) {
+  const { points } = d.forecast
+  // Point zero is today. The next payday belongs to the following period.
+  if (horizon === 'period') return points.slice(0, Math.max(0, d.payday.days))
+  if (horizon === 'month') return points.filter((p) => p.date.startsWith(current()))
+  return points.slice(0, Number(horizon) + 1)
+}
+function forecastCard(points) {
   const last = points.at(-1)
+  if (!last)
+    return h`<article class="forecast">
+      ${header('Kontoprognose')}
+      <p>Das erwartete Gehalt steht noch aus. Nach dem Eingang berechnen wir das neue Zeitraumende.</p>
+      ${btn('go', 'Prognose bis Monatsende', 'secondary', 'forecast')}
+    </article>`
   const lowest = points.reduce((a, x) => (x.balance < a.balance ? x : a))
   const gap = bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
@@ -153,7 +164,7 @@ function forecastCard(horizon = 'month') {
     ${header(
       'Kontoprognose',
       h`<div class="line"><span class="pill ${warning || gap < 0 ? 'orange' : 'green'}">
-      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${warning ? euro(lowest.balance) + ' am ' + short(lowest.date) : euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer'}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
+      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${warning ? euro(lowest.balance) + ' am ' + short(lowest.date) : gapLabel(gap)}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
     )}
     ${timeline(points)}
     <div class="legend">${sums.filter(([k, v]) => k !== 'income' || v).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
@@ -217,11 +228,16 @@ function allDay({ left, days, usable, daily }) {
     ${Array.from(first).map((k) => {
       const full = limits[k] || 0,
         remain = full - (d.spending[k] || 0)
+      const tone = remain <= 0 ? 'red' : percent(remain, full) <= 20 ? 'orange' : 'green'
       return btn(
         'bucket',
-        h`${glyph(k)}<span class="grow"><span class="spread"><b>${k}</b><b class="${remain < 0 ? 'negative' : ''}">${euro(remain)}</b></span>${bar(remain, full, color(k))}</span>`,
+        h`${glyph(k, tone)}<span class="grow">
+          <span class="spread"><b>${k}</b><b class="remaining ${tone}">${euro(remain)}</b></span>
+          ${bar(remain, full, tone)}
+        </span>`,
         'meter row',
         k,
+        k + ' · ' + (remain < 0 ? euro(-remain) + ' über dem Limit' : euro(remain) + ' von ' + euro(full) + ' übrig'),
       )
     })}
     ${active && !d.payday && d.income.salaryHeld > 0 && btn('go', h`${dot('calendar-days', 'blue')}<span class="grow">${salaryLabel(d.today)}<small>Im Kontostand reserviert</small></span><b>${euro(d.income.salaryHeld)}</b>${icon('chevron-right', 16)}`, 'row', 'income')}
@@ -253,14 +269,13 @@ function fixedCard(paid) {
     ${open.length ? open.slice(0, 3).map((e) => btn('go', h`${logo(d.entries.find((x) => x.shop === e.name) || { shop: e.name })}<b class="grow">${e.name} · ${short(e.date)}</b><b>${euro(-e.cents)} offen</b>`, 'row alert', 'fixed')) : btn('go', 'Keine offene Zahlung im Zeitraum', 'callout full', 'fixed')}
   </article>`
 }
-function metrics({ left, usable, daily, days }) {
-  const end = d.forecast.points.findLast((p) => p.date.startsWith(current()))
-  const gap = bufferGap(end)
+function metrics({ left, usable, daily, days }, end) {
+  const period = defaultHorizon() === 'period'
   function metric(label, shortLabel, value, detail, ic, page, action = 'go') {
     return btn(
       action,
       h`<span class="spread metricTitle"><span>${label}</span>${icon('chevron-right', 18)}</span><span class="shortTitle">${shortLabel}</span>
-      <strong class="${value < 0 ? 'negative' : ''}">${euro(value)}</strong><small>${detail}</small>${icon(ic, 39)}`,
+      <strong class="${value < 0 ? 'negative' : ''}">${value == null ? '–' : euro(value)}</strong><small>${detail}</small>${icon(ic, 39)}`,
       'metric',
       page,
     )
@@ -273,7 +288,14 @@ function metrics({ left, usable, daily, days }) {
     ${balanceTile()}
     ${metric('Monatseinkommen', 'Einkommen', d.plan.income, child && d.plan.income === d.income.monthly ? 'Plan inkl. ' + euro(child) + ' Kindergeld' : 'Im Budget geplant', 'banknote', 'income')}
     ${metric(days ? 'Alltag im Monatsplan' : 'Rest im Plan', 'Monatsplan', days ? usable : left, days ? euro(daily) + ' pro Tag' : 'Gehalt ausstehend', 'shopping-basket', '', 'allowanceDetails')}
-    ${metric('Monatsendprognose', 'Monatsende', end.balance, euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer', 'chart-line', 'forecast')}
+    ${metric(
+      period ? (end ? 'Prognose zum ' + short(end.date) : 'Zeitraumende offen') : 'Monatsendprognose',
+      period ? (end ? 'Bis ' + short(end.date) : 'Prognose') : 'Monatsende',
+      end?.balance,
+      end ? gapLabel(bufferGap(end)) : 'Gehalt ausstehend',
+      'chart-line',
+      'forecast',
+    )}
   </div>`
 }
 function budgetCard() {
@@ -291,6 +313,7 @@ function budgetCard() {
 }
 pages.home = () => {
   const past = !!d.budgetPeriod.offset
+  const points = forecastPoints()
   const available = d.allowance
   const pending = budgetRows().filter((r) => r.household && r.cents < 0 && !r.category && !r.goal)
   const ranked = ranking().slice(0, 5)
@@ -299,7 +322,7 @@ pages.home = () => {
     ${title('Übersicht', h`${info.demo && h`<small class="stamp">${stamp()}</small>`}${budgetPicker()}`)}
     ${watchBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
-    ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available)}
+    ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available, points.at(-1))}
     ${!past && paydayCard()}
     <div class="homegrid">
       ${
@@ -318,7 +341,7 @@ pages.home = () => {
             ['Alltagsausgaben', sum(Object.values(d.spending))],
             ['Gespart', totals.saved],
           ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
-          : forecastCard()
+          : forecastCard(points)
       }
       <article class="plan">${tiles('Monatsplan', 'budget')}${d.budgetPeriod.prorated && h`<small>Kategorienlimits anteilig für diesen Zeitraum</small>`}${planRows()}</article>
       ${allDay(available)}
@@ -342,10 +365,16 @@ actions.budgetStep = async (step) => {
   render()
 }
 pages.forecast = () => {
-  const horizon = ui.sub || 'month'
-  const points = d.forecast.points.filter((p, i) =>
-    horizon === 'month' ? p.date.startsWith(current()) : i <= Number(horizon),
-  )
+  const period = defaultHorizon() === 'period' && d.payday.days > 0
+  const horizons = [
+    ...(period ? [['period', 'Zeitraumende']] : []),
+    ['month', 'Monatsende'],
+    ['30', '30 Tage'],
+    ['90', '90 Tage'],
+    ['365', '1 Jahr'],
+  ]
+  const horizon = horizons.some(([key]) => key === ui.sub) ? ui.sub : horizons[0][0]
+  const points = forecastPoints(horizon)
   const last = points.at(-1)
   const events = d.forecast.events.filter((e) => e.date <= last.date)
   const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
@@ -353,17 +382,13 @@ pages.forecast = () => {
   const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date)
   getMain().innerHTML = h`${title(
     'Kontoprognose',
-    h`<div class="seg">${[
-      ['month', 'Monatsende'],
-      ['30', '30 Tage'],
-      ['90', '90 Tage'],
-      ['365', '1 Jahr'],
-    ].map(([key, name]) => btn('horizon', name, key === horizon ? 'chosen' : '', key))}</div>`,
+    h`<div class="seg">${horizons.map(([key, name]) => btn('horizon', name, key === horizon ? 'chosen' : '', key))}</div>`,
     'home',
   )}
-    <div class="grid forecastGrid">${forecastCard(horizon)}
+    <div class="grid forecastGrid">${forecastCard(points)}
     <article>${header('Prognose für den ' + long(last.date))}
       <strong class="big">${euro(last.balance)}</strong>
+      <div class="row spread">Freier Puffer im Monatsplan <b>${euro(planned(d.activePlan))}</b></div>
       <div class="row spread">Tiefstand am ${short(low.date)}<b>${euro(low.balance)}</b></div>
       <div class="row spread">Virtuelle Reservierungen <b>${euro(virtual)}</b></div>
       ${last.salaryHeld > 0 && h`<div class="row spread">${salaryLabel(last.date)} <b>${euro(last.salaryHeld)}</b></div>`}

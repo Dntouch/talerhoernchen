@@ -439,7 +439,7 @@ def planned_payments(rows, series, goals, current, end, *, estimates=None):
     return calendar_days, events, reserved, releases, salaries
 
 
-def forecast(rows, series, goals, current, balance, plan, salary_held=0):
+def forecast(rows, series, goals, current, balance, plan, salary_held, payday):
     end = current + timedelta(days=365)
     calendar_days, events, reserved, releases, salaries = planned_payments(
         rows, series, goals, current, end
@@ -459,13 +459,19 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
     )
     points = []
     available = balance
+    # A booked salary already funds the active spending period. Only later
+    # horizons can include pay earmarked for a subsequent period. Calendar
+    # mode includes every salary in the month it arrives.
+    if payday:
+        salary_held = 0
     opening_reserved = reserved + salary_held
     for i in range(366):
         day = current + timedelta(days=i)
         # Salary stays in the account. Only the earmark expires on the first.
         if i and day.day == 1:
             salary_held = 0
-        salary_held += salaries[day]
+        if not payday or (payday["source"] and i >= payday["days"]):
+            salary_held += salaries[day]
         flow = calendar_days[day]
         days = calendar.monthrange(day.year, day.month)[1]
         flow["variable"] = (
@@ -669,10 +675,14 @@ def report(data, rows, series, current, month, budget_offset):
     period = budget_period(rows, current, month, budget_offset, payday, salaries, dates, monthly)
 
     plan = saved_plan(data, period["month"], proposed)
-    actual = saved_plan(data, month_of(current), proposed)
-    earnings_view["budget"] = actual["income"]
+    # Forecasts always start today, even when opened from a different budget.
+    active_plan = plan
+    if period["offset"]:
+        active = budget_period(rows, current, current, 0, payday, salaries, dates, monthly)
+        active_plan = saved_plan(data, active["month"], proposed)
+    earnings_view["budget"] = saved_plan(data, month_of(current), proposed)["income"]
     earnings_view["nextBudget"] = saved_plan(data, month_of(shift(current, "month")), proposed)["income"]
-    projection = forecast(rows, series, goals, current, balance, actual, earnings_view["salaryHeld"])
+    projection = forecast(rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday)
     limits = period_limits(data, plan, proposed, period)
     spending = Counter()
     choices = {}
@@ -711,6 +721,7 @@ def report(data, rows, series, current, month, budget_offset):
         )
     return dict(
         plan=plan,
+        activePlan=active_plan,
         income=earnings_view,
         suggested=proposed,
         spending=spending,

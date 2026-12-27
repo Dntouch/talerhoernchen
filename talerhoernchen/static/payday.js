@@ -32,7 +32,7 @@ actions.paydaySettings = () => {
         ${option('month', 'Vom 1. bis zum 1.', 'Bis einschließlich Monatsende zählen alle erwarteten Eingänge, auch spätes Gehalt.')}
       </div>
       ${!sources.length && btn('go', 'Noch kein regelmäßiges Gehalt erkannt · Einnahmen prüfen', 'textbtn', 'income')}
-      <small>Der Zeitraum gilt für die Übersicht, das Budget und den Umsatzfilter „Ausgabenzeitraum“. Bereits gespeicherte Planbeträge bleiben erhalten.</small>
+      <small>Der Zeitraum gilt für die Übersicht, das Budget und den Umsatzfilter „Ausgabenzeitraum“. Die Kontoprognose vergleicht den erwarteten Saldo am letzten Tag des Zeitraums mit deinem freien Puffer. Gespeicherte Planbeträge bleiben erhalten.</small>
       ${submit('Zeitraum speichern')}
     </form>`,
   )

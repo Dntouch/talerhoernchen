@@ -78,6 +78,8 @@ class IncomeTests(unittest.TestCase):
         self.data["accounts"][self.key]["balance"] = 303000
         v = self.view()
         self.assertEqual(v["income"]["salaryHeld"], 300000)
+        self.assertEqual(v["forecast"]["openingReserved"], 1500)
+        self.assertEqual(v["forecast"]["points"][4]["reserved"], 1500)
         p = v["payday"]
         self.assertEqual(p["start"], "2026-12-22")
         self.assertEqual((p["date"], p["days"]), ("2027-01-28", 32))
@@ -187,12 +189,57 @@ class IncomeTests(unittest.TestCase):
         self.data["accounts"][self.key]["balance"] = 473400
         v = self.view(date(2026, 12, 28))
         self.assertEqual(v["income"]["salaryHeld"], 350000)
+        self.assertEqual(v["forecast"]["openingReserved"], 0)
+        self.assertEqual(v["forecast"]["points"][3]["salaryHeld"], 0)
         self.assertEqual(v["payday"]["total"], p["total"])
         self.assertEqual([e["cents"] for e in v["payday"]["events"]], [12500])
         january = self.view(date(2027, 1, 1))["payday"]
         self.assertEqual(january["start"], "2027-01-01")
         self.assertEqual((january["date"], january["days"]), ("2027-02-01", 31))
         self.assertEqual(january["events"][0]["cents"], -90000)
+
+    def test_forecast_uses_active_plan_across_month_and_budget_navigation(self):
+        for month, day in [(9, 27), (10, 27), (11, 27), (12, 22)]:
+            self.book(month, 300000, day=day)
+        december = dict(income=300000, fixed=0, housing=0, limits={"Kino": 31000})
+        january = dict(december, limits={"Kino": 62000})
+        self.data["budgets"].update({"2026-12": december, "2027-01": january})
+        current = self.view()
+        self.assertEqual(current["activePlan"], january)
+        self.assertEqual(current["forecast"]["pace"], 2000)
+        previous = ledger.overview(self.data, NOW, budget_offset=-1)
+        self.assertEqual(previous["plan"], december)
+        self.assertEqual(previous["activePlan"], january)
+        self.assertEqual(previous["forecast"], current["forecast"])
+        ledger.change(self.data, "payday", dict(choice="month"), NOW)
+        calendar = self.view()
+        self.assertEqual(calendar["activePlan"], december)
+        self.assertEqual(calendar["forecast"]["pace"], 1000)
+
+    def test_forecast_includes_late_secondary_salary_until_selected_payday(self):
+        main = self.book(11, 350000, day=30)
+        other = self.book(11, 120000, name="Werkstatt", day=28)
+        for key in (main, other):
+            ledger.edit(self.data, key, dict(period="month"))
+        self.data["budgets"]["2026-12"] = dict(income=470000, fixed=0, housing=0, limits={})
+        for choice, end, balance, held_on_31st in (
+            ("auto", "2026-12-29", 243400, 350000),
+            (other, "2026-12-27", 123400, 470000),
+            ("next", "2026-12-27", 123400, 470000),
+            ("month", "2026-12-31", 593400, 0),
+        ):
+            with self.subTest(choice=choice):
+                ledger.change(self.data, "payday", dict(choice=choice), NOW)
+                v = self.view()
+                points = v["forecast"]["points"]
+                last = points[v["payday"]["days"] - 1]
+                self.assertEqual(last["date"], end)
+                self.assertEqual(last["date"], v["budgetPeriod"]["end"])
+                self.assertEqual(last["balance"], balance)
+                self.assertEqual(last["salaryHeld"], 0)
+                self.assertEqual(points[4]["balance"], 593400)
+                self.assertEqual(points[4]["salaryHeld"], held_on_31st)
+                self.assertEqual(points[5]["salaryHeld"], 0)
 
     def test_payday_calendar_without_salary_in_leap_year(self):
         day = date(2028, 2, 29)
@@ -336,7 +383,8 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(
             after["allowance"], dict(left=58766, ceiling=303000, days=31, usable=58766, daily=1895)
         )
-        self.assertEqual(after["forecast"]["points"][4]["reserved"], 300000)
+        self.assertEqual(after["forecast"]["openingReserved"], 0)
+        self.assertEqual(after["forecast"]["points"][4]["reserved"], 0)
         self.assertEqual(after["forecast"]["points"][5]["reserved"], 0)
         self.assertEqual(after["forecast"]["events"][0]["date"], "2027-01-27")
         january = self.view(date(2027, 1, 1))
@@ -394,7 +442,10 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(self.view()["income"]["salaryHeld"], 100000)
         ledger.edit(self.data, latest, dict(period="month", salaryMonth="auto", expected=250000))
         self.assertEqual(self.view()["income"]["salaryHeld"], 400000)
-        self.assertEqual(self.view()["forecast"]["points"][31]["salaryHeld"], 350000)
+        # The second salary on January 24 still falls inside the active period.
+        points = self.view()["forecast"]["points"]
+        self.assertEqual(points[30]["salaryHeld"], 0)
+        self.assertEqual(points[31]["salaryHeld"], 250000)
         ledger.edit(self.data, latest, dict(period="month", status="ignored"))
         self.assertEqual(self.view()["income"]["salaryHeld"], 100000)
         with self.assertRaises(ValueError):

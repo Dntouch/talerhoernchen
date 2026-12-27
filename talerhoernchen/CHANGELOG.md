@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.11
+
+- Die **Kontoprognose** in der Übersicht zeigt den erwarteten Saldo am Ende des gewählten Ausgabenzeitraums. Bei einem Gehaltszeitraum ist das der Tag vor dem nächsten Zahltag. Steht ein fälliges Gehalt noch aus, bleibt der Puffervergleich bis zur Buchung offen.
+- Beim Vergleich mit dem **freien Puffer** zählt das Gehalt für den laufenden Zeitraum sofort mit. Die App zieht es auch vor dem Monatswechsel kein zweites Mal ab. Bei **Vom 1. bis zum 1.** zählen auch späte Gehälter zum Eingangsmonat.
+- In den Prognosedetails siehst du den freien Puffer des aktiven Monatsplans als Betrag und kannst zwischen **Zeitraumende** und **Monatsende** wechseln.
+- Im **Alltagsbudget** zeigen die Farben, wie viel vom Kategorienlimit übrig ist. Über 20 % bleibt der Balken grün, bei höchstens 20 % wird er orange. Ist das Limit erreicht oder überschritten, erhält der leere Balken einen roten Rand.
+
 ## 0.5.10
 
 - **Monatsbudget** und **Alltagsbudget** folgen dem gewählten Ausgabenzeitraum. Beim Hauptgehalt beginnt der neue Zeitraum am tatsächlichen Buchungstag. Die bisherigen Ausgaben bleiben über den Monatswechsel hinweg angerechnet.

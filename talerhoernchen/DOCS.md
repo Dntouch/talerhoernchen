@@ -157,7 +157,7 @@ Auf der **Übersicht** im laufenden Monat siehst du, wie viel vom aktuellen Haus
 | Automatisch · höchstes Gehalt | Standard. Das höchste regelmäßige Gehalt bestimmt das Ende des Zeitraums. Für den Vergleich zählt der Monatswert ohne erkannte Sonderzahlungen. Bei Gleichstand entscheidet zuerst der Arbeitgebername in alphabetischer Reihenfolge. |
 | Bestimmter Arbeitgeber | Wähle eine Gehaltsserie anhand von Arbeitgeber, Konto und Betrag aus. Die Auswahl bleibt auch bei neuen Buchungen und einer Änderung der Gehaltshöhe erhalten. Fehlt die Serie, fordert die App dich zur erneuten Auswahl auf. |
 | Jeweils nächstes Gehalt | Der früheste anstehende Gehaltstermin zählt, unabhängig vom Betrag. |
-| Vom 1. bis zum 1. | Die App rechnet ab heute bis einschließlich Monatsende. Alle erwarteten regelmäßigen Eingänge zählen mit, auch ein spätes Gehalt, das der Kontoprognose zufolge für den Folgemonat vorgesehen ist. Die Buchungen am nächsten Ersten gehören zum neuen Zeitraum. Diese Auswahl funktioniert auch ohne Gehaltsserie. |
+| Vom 1. bis zum 1. | Die App rechnet ab heute bis einschließlich Monatsende. Alle erwarteten regelmäßigen Eingänge zählen mit, auch ein spätes Gehalt. Die Buchungen am nächsten Ersten gehören zum neuen Zeitraum. Diese Auswahl funktioniert auch ohne Gehaltsserie. |
 
 Bei einem Gehaltszeitraum endet die Rechnung am Vortag des gewählten Zahltags. Bekommt ihr zum Beispiel 1.200 € am 10. und 3.500 € am 28., rechnet die Automatik bis einschließlich 27. Das kleinere Gehalt und das Kindergeld zählen am erwarteten Zahlungstag. Bereits gebuchte Eingänge stecken im Kontostand und werden nur einmal berücksichtigt.
 
@@ -189,11 +189,11 @@ Die App kann ein früheres Gehalt erkennen, auch wenn sie dafür keine laufende 
 
 ### Gehalt am Monatsende
 
-Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie. Grundlage ist der gerundete Median von bis zu sechs Buchungstagen mit einer möglichen Korrektur für [vorgezogene Zahlungen am Wochenende](#bis-zum-nächsten-gehalt). Ab dem 25. zählt das reguläre Gehalt für den Folgemonat. So kann auch eine vor Weihnachten vorgezogene Überweisung für Januar reserviert bleiben.
+Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie. Grundlage ist der gerundete Median von bis zu sechs Buchungstagen mit einer möglichen Korrektur für [vorgezogene Zahlungen am Wochenende](#bis-zum-nächsten-gehalt). Liegt der übliche Zahltag am 25. oder später, wählt die Automatik den Plan des Folgemonats.
 
-Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Für den Vergleich mit dem Puffer in der Kontoprognose reserviert die App den regulären Anteil für den Folgemonat nur rechnerisch. Am Ersten entfällt die Reservierung automatisch. Die App erzeugt keine weitere Buchung. Ausgewiesene und zur Prüfung vorgeschlagene Sonderanteile, Kindergeld und Erstattungen werden dafür nicht reserviert.
+Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Beginnt damit der neue Ausgabenzeitraum, zählt es sofort für den Puffervergleich. Auch ein zweites Gehalt, das innerhalb des laufenden Zeitraums eingeht, zählt mit. Bei **Vom 1. bis zum 1.** bleiben alle Gehälter im Eingangsmonat verfügbar.
 
-Die Automatik berücksichtigt bereits gebuchte Gehälter aus erkannten und bestätigten Monatsserien. Für die Prognose künftiger Zahlungen musst du die Serie bestätigen. Fehlt die Serie, öffne einen Gehaltseingang und wähle **Wiederholung → Monatlich**. Ist ein bekannter Saldo-Stichtag älter als die Buchung, wird das Gehalt erst nach Aktualisierung des Saldos abgezogen. Bei unbekanntem Stichtag geht die App davon aus, dass der Saldo den Eingang enthält.
+Wählst du in der Kontoprognose einen Stichtag über das Ende des Gehaltszeitraums hinaus, kann die App für spätere Eingänge wieder Gehalt für den Folgemonat reservieren. Sie zeigt den Abzug beim Puffervergleich an. Die Reservierung endet am Ersten. Für die Prognose künftiger Zahlungen musst du die Serie bestätigen. Fehlt die Serie, öffne einen Gehaltseingang und wähle **Wiederholung → Monatlich**.
 
 ### Gehaltserhöhung
 
@@ -255,11 +255,17 @@ Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ih
 
 Für den Vorschlag wertet Talerhörnchen bei einem maßgeblichen Monatsgehalt bis zu zwölf vollständige Gehaltszeiträume aus. Bei kürzeren Zeiträumen oder Kalendermonaten bilden die Monatsausgaben die Grundlage für die Monatslimits. Fehlt Historie, dient der jüngste erfasste Zeitraum als Ausgangspunkt. Die App rundet den Median auf die nächsten 50 € auf.
 
+Im **Alltagsbudget** zeigt jeder Balken, wie viel vom Kategorienlimit im gewählten Zeitraum übrig ist. Bei mehr als 20 % ist er **grün**, bei 20 % oder weniger **orange**. Sobald das Limit erreicht oder überschritten ist, bleibt der Balken leer und hat einen **roten** Rand.
+
 Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Von den Kategorienlimits gehen die seit Beginn gebuchten variablen Ausgaben ab. Zusätzlich begrenzt das [frei verfügbare Geld](#bis-zum-nächsten-gehalt) das Alltagsbudget. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Ohne erkannten Gehaltstermin verwendet der automatische Modus vorläufig den Kalendermonat mit bestätigten Zahlungen.
 
 Beispiel für den 27. Dezember mit Gehalt am 22. Dezember und dem nächsten erwarteten Gehalt am 27. Januar. Von 600 € Kategorienlimits sind seit dem 22. Dezember 400 € ausgegeben. Im Plan bleiben **200 €**. Reicht das Geld nach Abzügen aus, ergibt das für die 31 verbleibenden Tage einschließlich heute **6,45 € pro Tag**.
 
-Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen. Für den Vergleich mit diesem Puffer zieht die App das Gehalt für den Folgemonat vom prognostizierten Saldo ab. Die **Kontoprognose** selbst zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
+Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen im aktiven Monatsplan. Die Übersicht vergleicht ihn mit dem prognostizierten Kontostand am letzten Tag des Ausgabenzeitraums. Wird das nächste Gehalt am 27. Januar erwartet, siehst du die **Prognose zum 26.01.** Das nächste Gehalt gehört bereits zum neuen Zeitraum. Steht ein fälliges Gehalt noch aus, bleibt der Vergleich bis zur Buchung offen.
+
+Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **Monatsende**, **30 Tage**, **90 Tage** und **1 Jahr** zu wechseln. Bei **Vom 1. bis zum 1.** oder ohne bekannten Gehaltstermin öffnet sich die Prognose zum Monatsende.
+
+Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
 
 Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt braucht sie eine bestätigte Einkommensserie für das nächste Gehalt. Unbekannte Zahlungen, abweichende Buchungstage oder ein veralteter Saldo verändern das Ergebnis. Die Ansichten für andere Monate verwenden den jeweiligen Budgetplan und die aktuell hinterlegten Sparraten.
 

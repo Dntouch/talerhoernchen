@@ -537,6 +537,11 @@ article .section {
   --tone: #915207;
   --tint: #fff0d3;
 }
+.red {
+  --fill: #ce4841;
+  --tone: #b32723;
+  --tint: #ffe6e4;
+}
 .muted {
   --fill: #6c7b8b;
   --tone: #4b5463;
@@ -625,6 +630,22 @@ img.brand {
 .day .meter {
   flex: 1;
   min-height: 68px;
+}
+.meter .remaining {
+  color: var(--tone);
+}
+.meter .bar.green {
+  --fill: #00865c;
+}
+.meter .bar.orange {
+  --fill: #c45b08;
+}
+.meter .bar.orange > span {
+  min-width: 3px;
+}
+.meter .bar.red {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--fill);
 }
 .day .callout {
   margin-top: 12px;

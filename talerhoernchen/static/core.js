@@ -60,7 +60,7 @@ const styles = {
 }
 export const color = (key) => (styles[key] || ['tag', 'purple'])[1]
 export const dot = (name, c = 'green') => h`<span class="dot ${c}">${icon(name, 21)}</span>`
-export const glyph = (key) => dot((styles[key] || ['tag'])[0], color(key))
+export const glyph = (key, c = color(key)) => dot((styles[key] || ['tag'])[0], c)
 export const art = (id) =>
   ['beach', 'umbrella', 'bike', 'fox', 'koala'].includes(id)
     ? h`<svg class="art" aria-hidden="true"><use href="#art-${id}"></use></svg>`
