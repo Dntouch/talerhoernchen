@@ -16,10 +16,12 @@ from werkzeug.exceptions import NotFound
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
+import demo
 import ledger
 from merchants import CATEGORIES, LOGOS
 from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
 from test_vault import legacy, OLD, NEW
+from vault import Vault
 
 logging.getLogger("waitress.queue").setLevel(logging.ERROR)
 screens = os.environ.get("SCREENSHOTS")
@@ -813,6 +815,50 @@ def test_cost_assignment(page, url):
     page.wait_for_selector("#dialog .note:has-text('variablen Ausgaben')")
     assert page.locator("#dialog .costSummary strong").inner_text() == "1.600 €"
     click(page, "close")
+
+
+def old_budget_app(folder):
+    root = Path(folder) / "old-budget"
+    root.mkdir()
+    data = demo.example()
+    data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+    for row in data["entries"].values():
+        if row["name"] == "Autohaus Nord":
+            row["category"] = "Mobilität"
+        elif row["name"] == "Wasserverband":
+            row["costGroup"] = "Freizeit & Alltag"
+    data["budgets"]["2025-12"]["housing"] = 168000
+    Vault(root / "konto.vault").open(OLD, data)
+    return create_app(root, False, True)
+
+
+def test_budget_update(page, url):
+    page.goto(url + "old-budget/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.fill("#unlock [name=password]", OLD)
+    page.click("#unlock button[type=submit]")
+    click(page, "budgetUpdate")
+    form = page.locator("#budgetUpdate")
+    car = form.get_by_role("checkbox", name="Autohaus Nord")
+    water = form.get_by_role("checkbox", name="Wasserverband")
+    assert car.is_checked() and not water.is_checked()
+    assert "800 €" in form.locator(".costSummary").inner_text()
+    car.uncheck()
+    assert "800 € → 450 €" in form.locator(".costSummary").inner_text()
+    car.check()
+    for width in (320, 390, 1380):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"budget-update-{width}")
+    water.check()
+    assert "500 € → 535 €" in form.locator(".costSummary").inner_text()
+    form.locator("button[type=submit]").click()
+    page.wait_for_selector("#dialog", state="hidden")
+    assert not page.locator('[data-act="budgetUpdate"]').count()
+    click(page, "go", "budget")
+    assert page.locator("#budget [name=housing]").input_value() == "1645,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
+    click(page, "lock")
 
 
 def test_recurring_mobility(page, url):
@@ -1696,6 +1742,7 @@ if __name__ == "__main__":
                 "/demo": create_app(folder, True, True),
                 "/budget": create_app(folder, True, True),
                 "/mobility": create_app(folder, True, True),
+                "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
                 "/contracts": create_app(folder, True, True),
@@ -1727,6 +1774,7 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_budget_update(page, url)
             test_booking_dates(page, url)
             test_watches(page, url)
             test_cost_assignment(page, url)

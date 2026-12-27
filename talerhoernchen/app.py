@@ -17,6 +17,7 @@ from waitress import serve
 
 import bank
 import banks
+import budget_update
 import dkb_csv
 import demo as sample
 import ledger
@@ -62,6 +63,18 @@ class Session:
             self.vault.data = data
         else:
             self.vault.save(data)
+
+    def update_budget(self, current):
+        data = self.vault.data
+        if self.demo or "budgetUpdate" in data:
+            return
+        updated = budget_update.prepare(data, current)
+        if updated is None:
+            # Do not rewrite an unaffected vault just for opening it. The next
+            # ordinary save will include the marker before any new assignments.
+            data["budgetUpdate"] = {}
+        else:
+            self.save(updated)
 
     def start(self, fields):
         if self.demo or self.process is not None:
@@ -252,6 +265,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
         state = ledger.overview(data, current, fields.get("month"), fields.get("budgetOffset"))
         if not demo:
             state["vault"] = active.vault.spec.describe()
+            if not state["budgetPeriod"]["offset"] and (report := budget_update.visible(data, state)):
+                state["budgetUpdate"] = report
         return state
 
     @app.post("/api/<action>")
@@ -267,7 +282,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     if time.monotonic() < active.next_try:
                         return jsonify(error="Bitte kurz warten und erneut versuchen."), 429
                     active.next_try = time.monotonic() + 1
-                    initial = ledger.empty() if fields.get("create") is True else None
+                    initial = dict(ledger.empty(), budgetUpdate={}) if fields.get("create") is True else None
                     active.vault.open(
                         fields.get("password"),
                         initial,
@@ -292,6 +307,10 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 if action != "status" and not demo:
                     active.expires = time.monotonic() + IDLE
                 current = sample.DAY if demo else ledger.today()
+                # Run under the session mutex on the first authenticated data
+                # access. Backup and lock must still work if the update fails.
+                if action not in ("lock", "vault-backup", "vault-rotate", "ping", "status"):
+                    active.update_budget(current)
                 if action == "lock" and not demo:
                     active.lock()
                 elif action == "vault-backup" and not demo:
@@ -321,6 +340,10 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     return jsonify(keyfile=needs_file)
                 elif action == "state":
                     return jsonify(state_for(active.vault.data, current, fields))
+                elif action == "budget-update":
+                    updated = deepcopy(active.vault.data)
+                    budget_update.finish(updated, fields, current)
+                    active.save(updated)
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
                 elif action == "preview-assignment":

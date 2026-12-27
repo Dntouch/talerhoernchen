@@ -30,6 +30,7 @@ import {
   sum,
   euro,
   cents,
+  checked,
   select,
   alphabetical,
   categoryOptions,
@@ -43,6 +44,7 @@ import {
   toast,
   go,
   api,
+  save,
   reload,
   render,
 } from './core.js'
@@ -498,6 +500,62 @@ function budgetCard() {
     ${!bonuses.length && !raises.length && btn('go', h`${icon('banknote', 18)}<span class="grow">Einnahmen prüfen</span>${icon('chevron-right', 16)}`, 'row callout', 'income')}
   </article>`
 }
+function budgetUpdateBanner() {
+  const report = d.budgetUpdate
+  if (!report) return ''
+  const pending = report.items.some((item) => !item.applied)
+  return btn(
+    'budgetUpdate',
+    h`${icon('repeat-2')}<span class="grow">
+      <b>${pending ? 'Frühere Zuordnungen prüfen' : 'Monatsplan beim Update angepasst'}</b>
+      <small>${monthName(report.month)} · ${pending ? 'Auswahl prüfen' : 'Verschobene Beträge ansehen'}</small>
+    </span>${icon('chevron-right', 17)}`,
+    'row full ' + (pending ? 'alert' : 'callout'),
+  )
+}
+
+actions.budgetUpdate = () => {
+  const { month, items, amounts } = d.budgetUpdate
+  const pending = items.some((item) => !item.applied)
+  const applied = items.some((item) => item.applied)
+  show(
+    'Frühere Zuordnungen',
+    h`<form id="budgetUpdate" class="stack">
+      <b>Monatsplan ab ${monthName(month)}</b>
+      ${pending && h`<small>Bei „Noch zu prüfen“ ist unklar, ob der Betrag schon im Plan enthalten ist. Setze dort nur dann ein Häkchen, wenn er noch verschoben werden soll.</small>`}
+      ${applied && h`<small>Die App hat die markierten Beträge bereits verschoben. Entferne das Häkchen, um eine Verschiebung rückgängig zu machen.</small>`}
+      <div>${items.map((item) => h`<label class="row">
+        <input type="checkbox" name="series" value="${item.id}" ${checked(item.applied)}>
+        <span class="grow"><b>${item.name}</b>
+          <small>${budgetName(item.source)} → ${budgetName(item.target)}</small>
+          <small>${item.applied ? 'Automatisch verschoben' : 'Noch zu prüfen'}</small>
+        </span><b>${euro(item.monthly)}</b>
+      </label>`)}</div>
+      <div class="costSummary" aria-live="polite"></div>
+      ${submit('Prüfung abschließen')}
+    </form>`,
+  )
+  const selected = () => new FormData(f).getAll('series')
+  const f = form('budgetUpdate', () => save('budget-update', { month, selected: selected() }, 'Prüfung abgeschlossen'))
+  f.onchange = () => {
+    const ids = new Set(selected())
+    const plan = { ...amounts }
+    for (const item of items) {
+      const change = (Number(ids.has(item.id)) - Number(item.applied)) * item.monthly
+      plan[item.source] -= change
+      plan[item.target] += change
+    }
+    const invalid = Object.values(plan).some((amount) => amount < 0)
+    f.querySelector('.costSummary').innerHTML = h`
+      ${Object.entries(plan).map(([key, amount]) => h`<div class="spread wrap">
+        <span>${budgetName(key)}</span><b class="${amount < 0 ? 'negative' : ''}">${amount !== amounts[key] && euro(amounts[key]) + ' → '}${euro(amount)}</b>
+      </div>`)}
+      ${invalid && h`<small>Der bisherige Planbetrag reicht für diese Auswahl nicht aus.</small>`}`
+    f.querySelector('[type=submit]').disabled = invalid
+  }
+  f.onchange()
+}
+
 pages.home = () => {
   const past = !!d.budgetPeriod.offset
   const points = forecastPoints()
@@ -507,6 +565,7 @@ pages.home = () => {
   const totals = ledgerTotals()
   getMain().innerHTML = h`
     ${title('Übersicht', h`${info.demo && h`<small class="stamp">${stamp()}</small>`}${budgetPicker()}`)}
+    ${budgetUpdateBanner()}
     ${watchBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available, points.at(-1))}

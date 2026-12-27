@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.15
+
+- Nach dem Update gleicht die App frühere Zuordnungen wöchentlicher und monatlicher Zahlungen einmalig mit dem aktiven Monatsplan ab. Erkennbare fehlende Beträge verschiebt sie automatisch. Alle übrigen Planbeträge bleiben gleich.
+- Unter **Übersicht → Frühere Zuordnungen prüfen** kannst du unklare Fälle einzeln auswählen. Sie bleiben zunächst abgewählt, damit du bereits berücksichtigte Beträge nicht doppelt übernimmst. Automatische Verschiebungen kannst du dort auch rückgängig machen.
+- Die App speichert den Abgleich zusammen mit dem Monatsplan im Tresor. Auch nach einem Neustart wird der Abgleich kein zweites Mal ausgeführt.
+
 ## 0.5.14
 
 - Wenn du eine wöchentliche oder monatliche Zahlung einem anderen Budgetposten zuordnest, verschiebt **Zuordnung speichern** den Monatsbetrag automatisch. Das gilt auch für mehrere Serien einer Kategorie. Alle übrigen Planbeträge und der freie Puffer bleiben gleich.

@@ -245,6 +245,16 @@ Vor dem Speichern siehst du den Betrag und den Budgetmonat, ab dem die Änderung
 
 Ein geöffneter Budgetentwurf wird ebenfalls angepasst. Mit **Budget übernehmen** speicherst du weitere Änderungen im Entwurf. Die App verschiebt den Betrag dabei kein zweites Mal. Gibt es noch keinen gespeicherten Plan, aktualisiert sich der Budgetvorschlag.
 
+### Frühere Zuordnungen nach dem Update
+
+Beim ersten Öffnen der Übersicht nach dem Update prüft die App einmalig, ob bereits zugeordnete wöchentliche und monatliche Zahlungen im aktiven Monatsplan fehlen. Du musst die Zuordnung dafür weder wiederholen noch **Budget übernehmen** wählen. Frühere Monate, separat gespeicherte Folgepläne und die übrigen Planbeträge bleiben unverändert.
+
+Die App vergleicht die betroffenen Posten mit dem Budgetvorschlag und, falls vorhanden, dem vorherigen Plan. Passen die Beträge noch zum Vorschlag vor der Zuordnung oder ist das Ziellimit leer, verschiebt sie den Monatsbetrag automatisch, sofern der bisherige Posten ausreicht. Erkennbare frühere Verschiebungen lässt sie aus. Sie speichert den Abgleich zusammen mit dem Plan im Tresor. Auch nach einem Neustart läuft er kein zweites Mal.
+
+Ältere Versionen haben nicht vermerkt, welche Beträge schon verschoben wurden. Bei eigenen Planwerten kann deshalb eine Prüfung nötig sein. Öffne in der **Übersicht** den Hinweis **Frühere Zuordnungen prüfen**. Setze bei **Noch zu prüfen** nur für fehlende Beträge ein Häkchen. Unter **Monatsplan beim Update angepasst** kannst du auch rein automatische Änderungen einsehen. Entferne ein gesetztes Häkchen, um die jeweilige Verschiebung rückgängig zu machen.
+
+Die Vorschau zeigt die neuen Planbeträge. **Prüfung abschließen** speichert nur die Änderungen an der Auswahl und schließt den Abgleich ab. Der Hinweis ist nur verfügbar, solange der Budgetmonat, die betroffenen Beträge und die zugehörigen Serien noch zur Vorschau passen.
+
 ### Fixkosten und Monatslimits
 
 Tippe im **Monatsplan** auf **Wohnen & Nebenkosten** oder **Sonstige Fixkosten**. Du siehst pro Zahlung den Empfänger, das Intervall, den Monatsbetrag und ob die Serie bestätigt ist. Ein weiterer Klick öffnet die zugehörigen Buchungen. In der Demo ergeben 1.350 € Miete, 215 € für die Stadtwerke und 35 € für Wasser zusammen 1.600 €.
