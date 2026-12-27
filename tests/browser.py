@@ -16,6 +16,8 @@ from werkzeug.exceptions import NotFound
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
+import ledger
+from merchants import CATEGORIES
 from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
 from test_vault import legacy, OLD, NEW
 
@@ -69,6 +71,40 @@ def test_views(page, url):
                 click(page, "go", tab)
             assert not page.locator("#toast").is_visible(), page.locator("#toast").text_content()
             capture(page, f"{tab}-{width}")
+            if tab == "budget":
+                click(page, "costDetails", "housing")
+                assert page.locator(".costSummary strong").inner_text() == "1.600 €"
+                items = page.locator("#dialog [data-act=costBookings]")
+                assert items.count() == 3
+                assert "Hausverwaltung Lindenhof" in items.first.inner_text()
+                capture(page, f"housing-{width}")
+                items.first.click()
+                assert page.locator("#dialog .booking").count() == 13
+                page.locator("#dialog [data-act=costDetails]").click()
+                assert items.count() == 3
+                click(page, "close")
+                click(page, "costDetails", "fixed")
+                assert items.count() == 6
+                assert "Vodafone" in page.locator("#dialog").inner_text()
+                assert "Stadtwerke" not in page.locator("#dialog").inner_text()
+                capture(page, f"fixed-costs-{width}")
+                click(page, "close")
+                click(page, "limitDetails", "Lebensmittel & Drogerie")
+                assert page.locator(".costSummary strong").inner_text() == "680 €"
+                assert page.locator("#dialog .booking").count() == 9
+                capture(page, f"limit-{width}")
+                click(page, "close")
+            if tab == "entries":
+                for name, icon in (
+                    ("Bäckerei Kruse", "bakery"),
+                    ("Familienkasse", "arbeitsagentur"),
+                    ("REWE", "rewe"),
+                ):
+                    booking = page.locator(f'.booking:has-text("{name}")').first
+                    mark = booking.locator(f'img.brand[src="static/logos/{icon}.png"]')
+                    assert mark.is_visible()
+                    mark.evaluate("img => img.decode()")
+                    assert mark.evaluate("img => img.naturalWidth === 128 && img.naturalHeight === 128")
             if tab == "home":
                 assert page.locator(".metric strong").all_inner_texts() == [
                     "910 €",
@@ -103,6 +139,11 @@ def test_views(page, url):
     click(page, "go", "rules")
     page.locator('#merchantRows button:has-text("REWE")').first.click()
     capture(page, "desktop-rules")
+    click(page, "editLogo")
+    page.set_input_files("#file", Path(__file__).resolve().parents[1] / "talerhoernchen" / "icon.png")
+    uploaded = page.locator('#logoPreview img[src^="data:image/png;base64,"]')
+    uploaded.evaluate("img => img.decode()")
+    assert uploaded.evaluate("img => img.naturalWidth === 128 && img.naturalHeight === 128")
     click(page, "go", "home")
     page.set_viewport_size({"width": 390, "height": 820})
     capture(page, "mobile")
@@ -115,13 +156,35 @@ def test_views(page, url):
     click(page, "preview")
     page.wait_for_selector("#preview b")
     capture(page, "rule-form")
+    categories = page.evaluate("list => list.sort((a, b) => a.localeCompare(b, 'de-DE'))", CATEGORIES)
+    assert page.locator("#rule [name=category] option").all_text_contents() == [
+        "Nur Händler & Logo",
+        *categories,
+    ]
     page.select_option("#rule [name=category]", label="Drogerie")
     page.click("#rule button[type=submit]")
     page.wait_for_selector('#rule [value="Drogerie"][selected]', state="attached")
     click(page, "go", "entries")
     page.locator("#query").fill("REWE")
     page.wait_for_selector(".booking .tag:text('Drogerie')")
+    assert page.locator(".filter [name=category] option").all_text_contents() == [
+        "Alle Kategorien",
+        *categories,
+    ]
+    accounts = page.locator(".filter [name=account] option").all_text_contents()
+    assert accounts == ["Alle Konten", *sorted(accounts[1:])]
+    click(page, "newBooking")
+    assert page.locator("#new [name=category] option").all_text_contents() == [
+        "Automatisch erkennen",
+        *categories,
+    ]
+    click(page, "close")
     click(page, "bookingEdit")
+    choices = page.locator("#edit [name=cat] option").all_text_contents()
+    assert choices == ["Automatisch · Drogerie", "Ohne Kategorie", *categories, "Neue Kategorie …"]
+    assert page.locator("#edit [name=cat]").input_value() == "*"
+    goals = page.locator("#edit [name=goal] option").all_text_contents()[2:]
+    assert goals and goals == sorted(goals)
     page.select_option("#edit [name=cat]", value="Einkäufe")
     page.click("#edit button[type=submit]")
     page.wait_for_selector(".booking .tag:text('Einkäufe')")
@@ -143,6 +206,7 @@ def test_views(page, url):
     page.wait_for_selector("text=Keine offenen Vorschläge.")
     click(page, "go", "home")
     click(page, "go", "top")
+    assert page.locator(".filter [name=cat] option").all_text_contents()[1:] == categories
     page.locator("[name=fixed]").select_option("off")
     assert page.locator(".rank").first.locator("b").first.inner_text() == "REWE"
     click(page, "demo")
@@ -190,7 +254,23 @@ def test_views(page, url):
     page.click("#edit button[type=submit]")
     page.wait_for_selector(".incomeDetails :text('Sonderanteil aus Gehalt')")
     click(page, "go", "budget")
+    click(page, "addLimit")
+    assert page.locator("#limit [name=category] option").all_text_contents() == [
+        name for name in categories if name not in ("Einkommen", "Umbuchung", "Mobilität")
+    ]
+    click(page, "close")
     click(page, "incomeSuggestion")
+    assert page.locator("#budget [name=income]").input_value() == "5618,00"
+    click(page, "addLimit")
+    page.select_option("#limit [name=category]", "Drogerie")
+    page.fill("#limit [name=amount]", "120")
+    page.click("#limit button[type=submit]")
+    click(page, "limitDetails", "Drogerie")
+    assert page.locator("#dialog .booking").count() == 5
+    click(page, "close")
+    click(page, "limitDetails", "Lebensmittel & Drogerie")
+    assert page.locator("#dialog .booking").count() == 3
+    click(page, "close")
     assert page.locator("#budget [name=income]").input_value() == "5618,00"
     click(page, "go", "income")
     page.locator(".incomeDetails [data-act=bookingEdit]:has-text('Kindergeld')").first.click()
@@ -202,6 +282,171 @@ def test_views(page, url):
     page.wait_for_selector("#dialog:has-text('persönlichen Tresor')")
     assert not page.locator("input[type=file]").count()
     click(page, "close")
+
+
+def payday_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 303000)
+    rows = [(f"2026-{m}-27", "Studio", "Gehalt", 300000, "") for m in (10, 11, 12)]
+    rows.append(("2026-12-03", "Kino", "Kino", -40000, ""))
+    ledger.ingest(data, account, 303000, rows)
+    ledger.edit(data, next(reversed(data["entries"])), dict(category="Freizeit"))
+    ledger.record_balance(data["accounts"][account], 303000, "demo", NOW.isoformat(), "")
+    ledger.change(
+        data,
+        "budget",
+        dict(month="2026-12", income=300000, housing=100000, fixed=50000, limits={"Freizeit": 60000}),
+        NOW,
+    )
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_payday(page, url):
+    page.goto(url + "payday/")
+    page.wait_for_selector(".day")
+    for width in (1380, 320):
+        page.set_viewport_size({"width": width, "height": 940})
+        assert page.locator(".metric strong").all_inner_texts()[:3] == ["3.030 €", "3.000 €", "30 €"]
+        assert "6 € pro Tag" in page.locator(".day").inner_text()
+        assert "200 € übrig" in page.locator(".day").inner_text()
+        assert "Gehalt für Januar 2027" in page.locator(".day").inner_text()
+        capture(page, f"payday-{width}")
+        click(page, "allowanceDetails")
+        amounts = page.locator("#dialog .row b").all_inner_texts()
+        assert amounts == ["600 €", "-400 €", "200 €", "3.030 €", "-3.000 €", "30 €"], amounts
+        assert "6 € pro Tag" in page.locator("#dialog .costSummary").inner_text()
+        capture(page, f"payday-details-{width}")
+        click(page, "close")
+    click(page, "go", "forecast")
+    assert "Gehalt für Januar 2027" in page.locator(".forecastGrid article").last.inner_text()
+    click(page, "go", "home")
+    page.click(".day [data-key=income]")
+    click(page, "editIncome")
+    assert page.get_by_label("Budgetmonat für das Gehalt").input_value() == "auto"
+    capture(page, "payday-source")
+    page.select_option("#sourceEdit [name=salaryMonth]", "current")
+    page.click("#sourceEdit button[type=submit]")
+    page.wait_for_selector(".incomeSource:has-text('Eingangsmonat')")
+    page.reload()
+    page.wait_for_selector(".day")
+    assert page.locator(".metric strong").all_inner_texts()[2] == "200 €"
+    assert "40 € pro Tag" in page.locator(".day").inner_text()
+    assert "Gehalt für Januar" not in page.locator(".day").inner_text()
+
+
+def test_cost_assignment(page, url):
+    page.goto(url + "budget/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "budget")
+    click(page, "addLimit")
+    page.select_option("#limit [name=category]", "Drogerie")
+    page.fill("#limit [name=amount]", "120")
+    page.click("#limit button[type=submit]")
+    click(page, "delLimit", "Mobilität")
+    page.fill("#budget [name=income]", "5200")
+    page.fill("#budget [name=Drogerie]", "123,45")
+    click(page, "costDetails", "housing")
+    change = page.get_by_role("button", name="Zuordnung ändern für Stadtwerke")
+    change.click()
+    assert page.locator("#assignment select").input_value() == "auto"
+    page.select_option("#assignment select", "fixed")
+    for width in (1380, 320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"assignment-{width}")
+    click(page, "cancelAssignment")
+    assert page.locator(".costSummary strong").inner_text() == "1.600 €"
+    change.click()
+    page.select_option("#assignment select", "fixed")
+    page.click("#assignment button[type=submit]")
+    page.wait_for_selector("#dialog .costSummary:has-text('1.385')")
+    assert page.locator("#budget [name=housing]").input_value() == "1385,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "865,00"
+    page.locator("#dialog [data-act=costDetails]").click()
+    assert "Manuell zugeordnet" in page.locator("#dialog").inner_text()
+    assert page.locator(".costSummary strong").inner_text() == "865 €"
+    click(page, "close")
+    click(page, "limitDetails", "Drogerie")
+    page.locator("#dialog .booking").first.click()
+    page.select_option("#edit [name=cat]", "Freizeit")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog .costSummary:has-text('0 €')")
+    assert page.locator("#dialog .booking").count() == 0
+    click(page, "close")
+    assert page.locator("#budget [name=income]").input_value() == "5200"
+    assert page.locator("#budget [name=Drogerie]").input_value() == "123,45"
+    assert page.locator("#budget [name=Mobilität]").count() == 0
+    page.reload()
+    click(page, "costDetails", "fixed")
+    assert "Im Monatsplan" in page.locator(".costSummary").inner_text()
+    change.click()
+    assert page.locator("#assignment select").input_value() == "fixed"
+    page.select_option("#assignment select", "auto")
+    page.click("#assignment button[type=submit]")
+    page.wait_for_selector("#dialog .costSummary strong:has-text('650')")
+    assert page.locator("#dialog [data-act=costBookings]").count() == 6
+    page.get_by_role("button", name="Zuordnung ändern für Vodafone").click()
+    click(page, "editCostBooking")
+    assert "Vodafone" in page.locator("#edit").inner_text()
+    page.select_option("#edit [name=cat]", "Energie")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog .costSummary strong:has-text('1.640')")
+    page.get_by_role("button", name="Zuordnung ändern für Vodafone").click()
+    page.select_option("#assignment select", "variable")
+    assert "Beendet die Wiederholung" in page.locator("#assignment").inner_text()
+    page.click("#assignment button[type=submit]")
+    page.wait_for_selector("#dialog .note:has-text('variablen Ausgaben')")
+    assert page.locator("#dialog .costSummary strong").inner_text() == "1.600 €"
+    click(page, "close")
+
+
+def test_category_scope(page, url):
+    page.goto(url + "demo/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "entries")
+    page.fill("#query", "PayPal")
+    click(page, "bookingEdit")
+    assert page.locator(".categoryScope").is_hidden()
+    page.select_option("#edit [name=cat]", "Freizeit")
+    assert page.get_by_label("Nur diese Buchung").is_checked()
+    page.get_by_label("Diese und künftige Buchungen", exact=True).check()
+    page.select_option("#edit [name=cat]", "")
+    assert page.locator(".categoryScope").is_hidden()
+    page.select_option("#edit [name=cat]", "+")
+    assert page.get_by_label("Nur diese Buchung").is_checked()
+    page.fill("#edit [name=custom]", "Onlinekäufe")
+    page.get_by_label("Alle bisherigen und künftigen Buchungen").check()
+    hint = page.locator(".categoryScope small").inner_text()
+    assert "Ausgaben an „PayPal“" in hint and "mehrere Händler" in hint
+    capture(page, "category-scope")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.select_option(".filter [name=range]", "all")
+    tags = page.locator(".booking .tag")
+    assert tags.all_inner_texts() == ["Onlinekäufe"] * 13
+
+    # New payments use the rule automatically. A subsequent change keeps manual exceptions.
+    for category in ("", "Digitales"):
+        click(page, "newBooking")
+        page.fill("#new [name=name]", "PayPal")
+        page.fill("#new [name=amount]", "10")
+        if category:
+            page.select_option("#new [name=category]", category)
+            page.get_by_label("Alle bisherigen und künftigen Buchungen").check()
+            page.select_option("#new [name=direction]", "in")
+            assert "Eingänge von „PayPal“" in page.locator(".categoryScope small").inner_text()
+            page.select_option("#new [name=direction]", "out")
+        page.click("#new button[type=submit]")
+        page.wait_for_selector("#dialog", state="hidden")
+        if not category:
+            assert tags.all_inner_texts() == ["Onlinekäufe"] * 14
+    assert tags.all_inner_texts().count("Digitales") == 14
+    assert tags.all_inner_texts().count("Onlinekäufe") == 1
+    click(page, "bookingEdit")
+    click(page, "merchantRule")
+    assert page.locator("#rule [name=retro]").is_checked()
+    assert page.locator("#rule [name=category]").input_value() == "Digitales"
 
 
 def test_offline(page, url):
@@ -250,6 +495,15 @@ def test_offline(page, url):
     page.wait_for_selector('.forecast:has-text("1.986,25")')
     click(page, "go", "entries")
     assert page.locator(".booking .tag").inner_text() == "Lebensmittel"
+    click(page, "bookingEdit")
+    page.select_option("#edit [name=cat]", "+")
+    page.fill("#edit [name=custom]", "Ärzte")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector(".booking .tag:text('Ärzte')")
+    click(page, "bookingEdit")
+    assert page.locator("#edit [name=cat]").input_value() == "Ärzte"
+    assert page.locator("#edit [name=cat] option").all_text_contents()[2:4] == ["Ärzte", "Digitales"]
+    click(page, "close")
     click(page, "go", "saving")
     click(page, "goalAdd", "reserve")
     page.fill("#goal [name=name]", "Kfz-Versicherung")
@@ -266,6 +520,40 @@ def test_offline(page, url):
     page.wait_for_selector('.savingGroup.picked:has-text("Sparen Lea")')
     page.locator(".savingGroup.picked [data-act=goalDetail]").first.click()
     page.wait_for_selector('#dialog:has-text("Externes Konto")')
+    click(page, "close")
+    click(page, "go", "budget")
+    click(page, "costDetails", "housing")
+    assert "Keine wöchentlichen" in page.locator("#dialog").inner_text()
+    click(page, "close")
+    page.fill("#budget [name=fixed]", "50")
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".forecast")
+    for month in (10, 11, 12):
+        click(page, "newBooking")
+        page.fill("#new [name=name]", "Stadtwerke")
+        page.fill("#new [name=amount]", "79,95")
+        page.fill("#new [name=date]", f"2026-{month}-04")
+        page.click("#new button[type=submit]")
+        page.wait_for_selector("#dialog", state="hidden")
+    click(page, "costDetails", "housing")
+    assert "Vorschlag" in page.locator("#dialog").inner_text()
+    assert "Im Monatsplan" in page.locator(".costSummary").inner_text()
+    page.locator("#dialog [data-key=budget]").click()
+    assert page.locator("#budget [name=housing]").input_value() == "79,95"
+    assert page.locator("#budget [name=fixed]").input_value() == "50,00"
+    original = page.locator("#budgetSummary").inner_text()
+    page.fill("#budget [name=housing]", "123")
+    assert page.locator("#budgetSummary").inner_text() != original
+    click(page, "costDetails", "housing")
+    assert "123" in page.locator(".costSummary").inner_text()
+    click(page, "useCost", "housing")
+    assert page.locator("#budgetSummary").inner_text() == original
+    page.get_by_label("Wohnen & Nebenkosten in Euro").fill("")
+    click(page, "costDetails", "housing")
+    click(page, "useCost", "housing")
+    assert page.locator("#budgetSummary").inner_text() == original
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector('.plan [data-key=housing]:has-text("79,95")')
 
 
 def test_csv_history(page, url):
@@ -400,7 +688,9 @@ def test_csv(page, url):
     click(page, "go", "settings")
     page.wait_for_selector('button.row:has-text("1.999,01")')
     click(page, "csv")
-    assert page.locator("#csvFile [name=bank] option").count() == 11
+    banks = page.locator("#csvFile [name=bank] option").all_text_contents()
+    assert len(banks) == 11 and banks == sorted(banks, key=str.casefold)
+    assert page.locator("#csvFile [name=bank]").input_value() == "dkb"
     page.select_option("#csvFile [name=bank]", value="ing")
     page.select_option("#csvFile [name=target]", value="new")
     select_file(
@@ -581,6 +871,8 @@ if __name__ == "__main__":
             NotFound(),
             {
                 "/demo": create_app(folder, True, True),
+                "/budget": create_app(folder, True, True),
+                "/payday": payday_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
                 "/history": create_app(history_root, False, True),
@@ -604,7 +896,10 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_cost_assignment(page, url)
             test_views(page, url)
+            test_payday(page, url)
+            test_category_scope(page, url)
             test_offline(page, url)
             test_csv_history(page, url)
             test_csv(page, url)

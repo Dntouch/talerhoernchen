@@ -17,6 +17,7 @@ import {
   cents,
   cash,
   select,
+  alphabetical,
   check,
   form,
   submit,
@@ -25,6 +26,7 @@ import {
   current,
   long,
   monthName,
+  monthMove,
   monthPicker,
   periodName,
   render,
@@ -50,10 +52,11 @@ const sourceDetail = (s) => (s.kind === 'other' ? '' : s.name + ' · ') + period
 const sourceById = (id) => d.income.sources.find((s) => s.id === id)
 const offerById = (id) => d.income.raises.find((o) => o.id === id)
 export const bonusTypes = () =>
-  ['christmas', 'holiday', 'bonus', 'special'].map((k) => [k, d.income.types[k]])
+  alphabetical(['christmas', 'holiday', 'bonus', 'special'].map((k) => [k, d.income.types[k]]))
 
+const budgetIncome = (source) => (source.budgetFrom ? d.income.nextBudget : d.income.budget)
 function adjustedPlan(source, amount) {
-  const plan = d.income.budget
+  const plan = budgetIncome(source)
   const difference = amount - source.expected
   return plan === d.income.monthly + difference ? plan : Math.max(0, plan + difference)
 }
@@ -96,8 +99,8 @@ actions.bonusReview = (id) => {
     ${
       source &&
       h`<div id="bonusRaise" class="stack" hidden>
-      ${note('Du bestätigst ' + euro(r.cents) + ' als neues Monatsgehalt für die Prognose. Das Haushaltsbudget wird ab diesem Monat angepasst.')}
-      ${cash('income', 'Gesamteinkommen ab ' + monthName(current()) + ' in €', adjustedPlan(source, r.cents))}
+      ${note('Du bestätigst ' + euro(r.cents) + ' als neues Monatsgehalt für die Prognose.')}
+      ${cash('income', 'Gesamteinkommen ab ' + monthName(source.budgetFrom || current()) + ' in €', adjustedPlan(source, r.cents))}
     </div>`
     }
     <small id="bonusNotice"></small>
@@ -107,7 +110,7 @@ actions.bonusReview = (id) => {
   const f = form('bonusReview', (v) => {
     const params = { id, base: o.base, kind: v.kind }
     if (v.kind === 'raise')
-      Object.assign(params, { amount: r.cents, previous: d.income.budget, income: cents(v.income) })
+      Object.assign(params, { amount: r.cents, previous: budgetIncome(source), income: cents(v.income) })
     else if (v.kind !== 'salary') {
       const extra = cents(v.extra)
       if (extra <= 0 || extra >= r.cents)
@@ -164,6 +167,7 @@ export function sourceRow(s) {
       'editIncome',
       h`${dot(...incomeIcon(s.kind))}
       <span class="grow"><b>${sourceTitle(s)}</b><small>${sourceDetail(s)}</small>
+      ${s.salaryMonth && h`<small>Budget · ${s.forNextMonth ? 'Folgemonat' : 'Eingangsmonat'}${s.salaryMonth === 'auto' ? ' (automatisch)' : ''}</small>`}
       <small>${confirmed ? 'Nächster Termin ' + long(s.due) : 'Vorschlag · ' + s.count + ' Buchungen'}</small></span>
       <b>${euro(s.expected)}</b>${icon('chevron-right', 16)}`,
       'row',
@@ -191,7 +195,7 @@ function raiseCard(o) {
 actions.raiseReview = (id) => {
   const o = offerById(id)
   const s = sourceById(o.series)
-  const plan = d.income.budget
+  const plan = budgetIncome(s)
   const updated = adjustedPlan(s, o.new)
   show(
     'Gehalt übernehmen',
@@ -199,8 +203,8 @@ actions.raiseReview = (id) => {
     <p>${o.name} · ${monthName(o.since)} bis heute</p>
     <div class="row spread">Gehalt für die Prognose<b>${euro(o.new)}</b></div>
     <div class="row spread">Bisheriges Monatsbudget<b>${euro(plan)}</b></div>
-    ${cash('income', 'Gesamteinkommen ab ' + monthName(current()) + ' in €', updated)}
-    ${note('Du bestätigst die monatliche Gehaltsserie. Der neue Gesamtbetrag gilt ab diesem Monat bis zum nächsten gespeicherten Budget. Ausgaben und Sparziele bleiben unverändert.')}
+    ${cash('income', 'Gesamteinkommen ab ' + monthName(s.budgetFrom || current()) + ' in €', updated)}
+    ${note('Du bestätigst die monatliche Gehaltsserie. Der neue Gesamtbetrag gilt bis zum nächsten gespeicherten Budget. Ausgaben und Sparziele bleiben unverändert.')}
     ${submit('Änderung übernehmen')}</form>`,
   )
   form('raiseReview', (v) =>
@@ -230,6 +234,20 @@ actions.editIncome = (id) => {
     <div class="row spread">${periodName(s.period)} · nächster Termin<b>${long(s.due)}</b></div>
     ${s.variable && h`<div class="row spread">Letzte ${Math.min(s.count, 6)} Zahlungen<b>${euro(s.minimum)} – ${euro(s.maximum)}</b></div>`}</div>
     ${btn('seriesMatches', s.count + ' Buchungen ansehen', 'secondary', id)}
+    ${
+      s.salaryMonth &&
+      h`${select(
+        'salaryMonth',
+        'Budgetmonat für das Gehalt',
+        [
+          ['auto', 'Automatisch'],
+          ['current', 'Eingangsmonat'],
+          ['next', 'Folgemonat'],
+        ],
+        s.salaryMonth,
+      )}
+    <small>Bei einem üblichen Zahltag ab dem ${d.income.nextMonthPayday}. reserviert die Automatik das Gehalt bis zum Ersten des Folgemonats. Sonderzahlungen bleiben davon ausgenommen.</small>`
+    }
     ${check('custom', 'Eigenen Planwert festlegen', s.manual)}
     <div id="sourceAmount">${cash('expected', 'Betrag pro Zahlung in €', s.expected)}</div>
     <small>Automatischer Vorschlag je Zahlung · ${euro(s.estimate)}. Änderungen gelten für die Prognose und künftige Budgetvorschläge. Gespeicherte Monatsbudgets bleiben bestehen.</small>
@@ -241,7 +259,13 @@ actions.editIncome = (id) => {
   const f = form('sourceEdit', (v) =>
     save(
       'edit',
-      { id, period: s.period, status: 'confirmed', expected: v.custom ? cents(v.expected) : null },
+      {
+        id,
+        period: s.period,
+        status: 'confirmed',
+        expected: v.custom ? cents(v.expected) : null,
+        salaryMonth: v.salaryMonth,
+      },
       'Einnahme bestätigt',
     ),
   )
@@ -311,7 +335,8 @@ function incomingRows(group) {
     return btn(
       pending ? 'bonusReview' : 'bookingEdit',
       h`${pending ? dot('gift', 'orange') : dot(...incomeIcon(kind))}<span class="grow"><b>${pending ? 'Mögliche Sonderzahlung' : split && kind === 'special' ? 'Sonderanteil aus Gehalt' : d.income.types[kind]}</b>
-    <small>${r.shop} · ${long(r.date)}${r.incomeMixed || r.incomeProposal ? ' · Aufteilung prüfen' : split ? ' · im Gehalt' : ''}</small></span><b>${euro(amount)}</b>${icon('chevron-right', 16)}`,
+    <small>${r.shop} · ${long(r.date)}${r.incomeMixed || r.incomeProposal ? ' · Aufteilung prüfen' : split ? ' · im Gehalt' : ''}</small>
+    ${group === 'regular' && r.forNextMonth && h`<small>Für ${monthName(monthMove(d.month, 1))} eingeplant</small>`}</span><b>${euro(amount)}</b>${icon('chevron-right', 16)}`,
       'row',
       r.id,
     )

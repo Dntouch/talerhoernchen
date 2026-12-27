@@ -1,0 +1,48 @@
+// Backdrops for the monochrome Simple Icons assets.
+const tiles = {
+  amazon: '#192435',
+  apple: '#242833',
+  aral: '#0063ad',
+  deutschebahn: '#ec0016',
+  deutschepost: '#ffcc00',
+  dhl: '#ffcc00',
+  dm: '#002878',
+  ebay: '#1364dc',
+  edeka: '#13569e',
+  github: '#252936',
+  google: '#4285f4',
+  ikea: '#0058a3',
+  kaufland: '#df051a',
+  klarna: '#ffa7c2',
+  lidl: '#0050aa',
+  mcdonalds: '#d41622',
+  mediamarkt: '#df001a',
+  netflix: '#101113',
+  o2: '#152d85',
+  openai: '#0e8b71',
+  paypal: '#003087',
+  penny: '#cd141f',
+  rewe: '#cc071e',
+  rossmann: '#b6172b',
+  saturn: '#df5409',
+  shell: '#d6291e',
+  spotify: '#1ed760',
+  steam: '#172d47',
+  tmobile: '#e20074',
+  uber: '#121212',
+  vodafone: '#e60000',
+  youtube: '#ff0000',
+  zalando: '#f36116',
+}
+
+const symbols = {
+  bakery: ['croissant', '#a65312'],
+  doener: ['utensils', '#9e401f'],
+  drinks: ['glass-water', '#007577'],
+  hardware: ['hammer', '#bd1f32'],
+  insurance: ['shield-check', '#106553'],
+  parking: ['square-parking', '#135eac'],
+  stadtwerke: ['zap', '#007462'],
+}
+
+module.exports = { tiles, symbols }

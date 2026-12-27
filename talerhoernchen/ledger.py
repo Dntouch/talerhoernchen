@@ -402,6 +402,17 @@ def edit(data, key, change):
             if row["cents"] <= 0 or status != "confirmed":
                 raise ValueError("Nur bestätigte Einnahmen haben einen Planwert.")
             settings["expected"] = number(change["expected"], 1)
+        if "salaryMonth" in change:
+            mode = change["salaryMonth"]
+            if (
+                row["cents"] <= 0
+                or period != "month"
+                or status != "confirmed"
+                or mode not in ("auto", "current", "next")
+            ):
+                raise ValueError("Bitte einen gültigen Budgetmonat für das Monatsgehalt wählen.")
+            if mode != "auto":
+                settings["salaryMonth"] = mode
         data["series"][anchor] = settings
 
 
@@ -410,13 +421,21 @@ def preview(data, fields):
     return [row["id"] for row in data["entries"].values() if rule_matches(row, rule)]
 
 
-def save_rule(data, fields):
+def save_rule(data, fields, *, category_only=False):
     item = validate_rule(fields)
     key = fields.get("id") or uid()
     if fields.get("id") and key not in data["rules"]:
         raise ValueError("Regel nicht gefunden.")
     data["sequence"] += 1
     old = data["rules"].get(key)
+    if category_only or (
+        old
+        and old.get("categoryOnly")
+        and item["name"] == old["name"]
+        and item["logo"] == "auto"
+        and item["category"]
+    ):
+        item["categoryOnly"] = True
     if old and not fields.get("retro"):
         # Preserve historical assignments for edits that should affect only future imports.
         for row in data["entries"].values():
@@ -439,27 +458,44 @@ def save_rule(data, fields):
         data["versions"] = {k: v for k, v in data["versions"].items() if k in used}
 
 
+def save_category_choice(data, row, fields):
+    # Older clients sent a display name and "remember" for a future merchant rule.
+    legacy = "categoryScope" not in fields and fields.get("remember") is True
+    scope = fields.get("categoryScope", "future" if legacy else "single")
+    if scope == "single":
+        return
+    if scope not in ("future", "all") or not row["cents"] or not row.get("category"):
+        raise ValueError("Bitte eine Kategorie und einen gültigen Geltungsbereich wählen.")
+    direction = dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and")
+    choice = dict(
+        name=fields["shop"] if legacy else row["name"][:80],
+        category=row["category"],
+        retro=scope == "all",
+        conditions=[dict(field="exact", value=row["name"]), direction],
+    )
+    if not legacy:
+        # Reuse the same partner and direction even if the bank changed the spelling.
+        for rule in data["rules"].values():
+            if not rule.get("categoryOnly") or not rule["active"]:
+                continue
+            first, *rest = rule["conditions"]
+            if first["field"] == "exact" and rest == [direction] and rule_matches(row, rule):
+                choice["id"] = rule["id"]
+                break
+    save_rule(data, choice, category_only=not legacy)
+
+
 def change(data, action, fields, current):
-    from planning import save_goal
+    from planning import assign_cost, save_goal
 
     key = fields.get("id", "")
     if not isinstance(key, str):
         raise ValueError("Ungültige Auswahl.")
     if action == "edit":
         edit(data, key, fields)
-        if fields.get("remember"):
-            row = data["entries"][key]
-            save_rule(
-                data,
-                dict(
-                    name=fields["shop"],
-                    category=row.get("category", ""),
-                    conditions=[
-                        dict(field="exact", value=row["name"]),
-                        dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and"),
-                    ],
-                ),
-            )
+        save_category_choice(data, data["entries"][key], fields)
+    elif action == "assign-cost":
+        assign_cost(data, fields, current)
     elif action == "income-decision":
         income.decide(data, fields, current)
     elif action == "bonus-decision":
@@ -517,6 +553,7 @@ def change(data, action, fields, current):
         data["entries"][new_id]["local"] = True
         if fields.get("category"):
             edit(data, new_id, {"category": fields["category"]})
+        save_category_choice(data, data["entries"][new_id], fields)
     elif action == "delete-booking":
         row = data["entries"][key]
         if not row.get("local"):

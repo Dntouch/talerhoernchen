@@ -27,6 +27,8 @@ import {
   field,
   select,
   options,
+  alphabetical,
+  namedOptions,
   cash,
   submit,
   form,
@@ -238,18 +240,21 @@ function editor(g) {
   const accountOptions = [
     ['', 'Virtuell im Haushaltsbudget'],
     ['external', 'Externes Konto ohne Abruf'],
-    ...d.accounts.filter((a) => a.role !== 'budget').map((a) => [a.id, a.name]),
+    ...namedOptions(d.accounts.filter((a) => a.role !== 'budget')),
   ]
+  const bills = d.series
+    .filter((s) => s.status === 'confirmed' && entry(s.last).cents < 0)
+    .map((s) => [s.id, entry(s.last).shop + ' · ' + euro(-entry(s.last).cents)])
   show(
     g.id ? 'Bearbeiten' : name[g.kind] + ' anlegen',
     h`<form id="goal" class="stack">
-    ${select('kind', 'Art', Object.entries(name), g.kind)}
+    ${select('kind', 'Art', alphabetical(Object.entries(name)), g.kind)}
     ${field('name', 'Name', g.name, 'text', h`required maxlength="80"`)}
-    <div class="line" id="art">${art(g.art || 'target')}${select('art', 'Illustration', Object.entries(titles), g.art || 'target')}</div>
+    <div class="line" id="art">${art(g.art || 'target')}${select('art', 'Illustration', alphabetical(Object.entries(titles)), g.art || 'target')}</div>
     ${select('account', 'Aufbewahrung', accountOptions, g.account)}
     <div class="pair"><div id="target">${cash('target', 'Zielbetrag in €', g.target || 0)}</div>${cash('opening', 'Anfangsbestand in €', g.opening || 0)}</div>
     <div class="pair" id="due">${field('due', 'Zieldatum', g.due, 'date')}<div id="period">${select('period', 'Fälligkeit', periods.slice(1), g.period || 'year')}</div></div>
-    <div id="bill">${select('bill', 'Bereits als Fixkosten erfasst?', [['', 'Separate Rechnung'], ...d.series.filter((s) => s.status === 'confirmed' && entry(s.last).cents < 0).map((s) => [s.id, entry(s.last).shop + ' · ' + euro(-entry(s.last).cents)])], g.bill)}</div>
+    <div id="bill">${select('bill', 'Bereits als Fixkosten erfasst?', [['', 'Separate Rechnung'], ...alphabetical(bills)], g.bill)}</div>
     <div class="pair">${cash('rate', 'Monatsrate in €', g.rate || 0)}${field('day', 'Tag der Rate', g.day || 1, 'number', h`min="1" max="31" required`)}</div>
     <small>Bei Zieldatum berechnet eine Rate von 0 € den monatlichen Bedarf automatisch.</small>
     ${field('match', 'Buchung automatisch erkennen (optional)', g.match, 'text', h`maxlength="120" placeholder="z. B. Kinderkonto Leo"`)}

@@ -10,6 +10,7 @@ import {
   show,
   form,
   select,
+  alphabetical,
   field,
   cash,
   roles,
@@ -70,7 +71,7 @@ actions.csv = (target = '') => {
         'Zielkonto',
         [
           ['', 'Automatisch anhand der IBAN'],
-          ...d.accounts.map((a) => [a.id, a.name + (a.iban ? ' · ' + a.iban.slice(-4) : '')]),
+          ...alphabetical(d.accounts.map((a) => [a.id, a.name + (a.iban ? ' · ' + a.iban.slice(-4) : '')])),
           ['new', 'Neues Konto'],
         ],
         target,

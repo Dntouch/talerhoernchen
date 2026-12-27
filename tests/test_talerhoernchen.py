@@ -14,8 +14,87 @@ import app
 import bank
 import demo
 import ledger
+import merchants
 import planning
 from vault import Vault, VaultError
+
+
+class MerchantIconTests(unittest.TestCase):
+    def test_icon_matches_preserve_names_and_categories(self):
+        examples = {
+            "Aldi": "aldisud",
+            "Baeckerei Ernsting/Markt": "ernsting",
+            "Bäckerei Ernsting": "ernsting",
+            "Netto Marken-Discount": "netto",
+            "Dinslakener Parkhaus- Und": "dps",
+            "Nanu-Nana": "nanunana",
+            "Getraenkesupermarkt/Voerde": "trinkgut",
+            "trinkgut": "trinkgut",
+            "Deutsche Giganetz GmbH": "deutschegiganetz",
+            "PICNIC BY BUCKAROO": "picnic",
+            "toom Baumarkt": "toom",
+            "Deutsche Familienversicherung": "dfv",
+            "Action": "action",
+            "Erenja AG Co. KG": "erenja",
+            "Stadtwerke Voerde GmbH": "stadtwerkevoerde",
+            "Toros.Doener/Voere": "toros",
+            "Toros Döner Voerde": "toros",
+            "Volksbank eG": "volksbank",
+            "Bundesagentur für Arbeit - Familienkasse": "familienkasse",
+            "Bundesagentur fuer Arbeit": "arbeitsagentur",
+        }
+        for name, icon in examples.items():
+            with self.subTest(name=name):
+                cents = 25000 if icon == "familienkasse" else -100
+                _, category = merchants.identify(name, "", cents)
+                self.assertEqual(merchants.automatic(name, "", cents), (name, icon, category))
+                self.assertIn("file", merchants.LOGOS[icon])
+
+    def test_generic_payees_do_not_get_local_company_logos(self):
+        examples = {
+            "Bäckerei Kruse": "bakery",
+            "Neustädter Parkhaus": "parking",
+            "Getraenkesupermarkt/Ort": "drinks",
+            "Getränkemarkt": "drinks",
+            "Stadtwerke Neustadt GmbH": "stadtwerke",
+            "Imbiss.Doener/Ort": "doener",
+            "Toros Döner Oelde": "doener",
+            "Baumarkt Nord": "hardware",
+            "Beispielversicherung": "insurance",
+        }
+        for name, icon in examples.items():
+            with self.subTest(name=name):
+                self.assertEqual(merchants.automatic(name, "", -100)[1], icon)
+
+    def test_specific_brands_and_explicit_rules_take_priority(self):
+        for name, expected in (("ALDI Nord", "aldinord"), ("ALDI SUED", "aldisud")):
+            self.assertEqual(merchants.automatic(name, "", -100)[1], expected)
+        for name in ("Netto Gehalt", "Action Sport", "Vivaldi", "Musterbank"):
+            self.assertFalse(merchants.automatic(name, "Kartenzahlung", -100)[1])
+        row = dict(name="Netto Marken-Discount", purpose="", cents=-100)
+        for choice in ("", "picnic", "bakery"):
+            rule = dict(
+                id="1",
+                active=True,
+                name="Markt",
+                category="",
+                logo=choice,
+                conditions=[dict(field="name", value="Netto")],
+            )
+            self.assertEqual(merchants.decorate(row, [rule], set())["logo"], choice)
+
+    def test_all_selectable_logos_are_square_local_pngs(self):
+        directory = Path(merchants.__file__).parent / "static" / "logos"
+        files = {item["file"] for item in merchants.LOGOS.values()}
+        self.assertEqual(files, {p.name for p in directory.iterdir() if p.suffix != ".md"})
+        for filename in files:
+            with self.subTest(filename=filename):
+                self.assertTrue(filename.endswith(".png"))
+                header = (directory / filename).read_bytes()[:24]
+                self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(header[12:16], b"IHDR")
+                self.assertEqual(int.from_bytes(header[16:20], "big"), 128)
+                self.assertEqual(int.from_bytes(header[20:24], "big"), 128)
 
 
 class LedgerTests(unittest.TestCase):
@@ -34,6 +113,8 @@ class LedgerTests(unittest.TestCase):
     def test_demo_matches_plan(self):
         d = ledger.overview(demo.example(), demo.DAY)
         plan = d["plan"]
+        self.assertEqual(d["suggested"]["housing"], 160000)
+        self.assertEqual(d["suggested"]["fixed"], 65000)
         self.assertEqual(d["suggested"]["samples"], 12)
         self.assertEqual(plan["limits"], d["suggested"]["limits"])
         self.assertEqual(plan["income"], 550000)
@@ -128,6 +209,140 @@ class LedgerTests(unittest.TestCase):
         self.assertFalse(self.view()["forecast"]["events"])
         ledger.edit(self.data, g["id"], dict(period=g["period"], status="ignored"))
         self.assertFalse(self.view()["series"])
+
+    def test_budget_counts_recent_recurring_costs_once_before_confirmation(self):
+        self.book("2025-12-01", cents=200000, name="Firma", text="Gehalt")
+        for month in range(1, 13):
+            self.book(f"2026-{month:02}-01", cents=200000, name="Firma", text="Gehalt")
+            if month >= 10:
+                self.book(f"2026-{month:02}-02", -95000, "Vermieter", "Miete")
+                self.book(f"2026-{month:02}-03", -8100, "Stadtwerke", "Abschlag")
+                self.book(f"2026-{month:02}-04", -2000 if month == 12 else -1950, "Verlag", "Abo")
+        self.book("2026-12-15", -4130, "IKEA", "Lampe")
+        view = self.view()
+        self.assertEqual(view["suggested"]["samples"], 12)
+        self.assertEqual(view["plan"]["housing"], 103100)
+        self.assertEqual(view["plan"]["fixed"], 2000)
+        self.assertEqual(view["plan"]["medians"][planning.DAILY], 0)
+        self.assertEqual(view["spending"], {planning.DAILY: 4130})
+        self.assertFalse(view["forecast"]["events"])
+        items = [s for s in view["series"] if "budgetKey" in s]
+        self.assertEqual(len(items), 3)
+        for key in ("housing", "fixed"):
+            total = sum(s["monthly"] for s in items if s["budgetKey"] == key)
+            self.assertEqual(total, view["suggested"][key])
+        subscription = next(s for s in items if s["budgetKey"] == "fixed")
+        ledger.edit(self.data, subscription["id"], dict(period="month"))
+        confirmed = self.view()
+        self.assertEqual(confirmed["plan"], view["plan"])
+        self.assertEqual(confirmed["forecast"]["events"][0]["cents"], -2000)
+        ledger.edit(self.data, subscription["id"], dict(period="month", status="ignored"))
+        rejected = self.view()
+        self.assertEqual(rejected["plan"]["fixed"], 0)
+        self.assertEqual(rejected["spending"], {planning.DAILY: 6130})
+
+    def test_budget_handles_weekly_costs_and_excludes_transfers_savings_and_bills(self):
+        for day in (10, 17, 24):
+            self.book(f"2026-12-{day}", -1000, "Kurs", "Beitrag")
+        for month in (10, 11, 12):
+            day = f"2026-{month}-10"
+            self.book(day, -5000, "Übertrag", peer="DE222")
+            self.book(day, -2000, "Sparrate")
+            ledger.ingest(self.data, self.b, 10000, [(day, "Verlag", "Abo", -995, "")])
+        planning.save_goal(
+            self.data, dict(name="Plan", kind="plan", rate=2000, match="Sparrate"), demo.DAY
+        )
+        bill = self.book("2026-12-01", -7500, "Versicherung")
+        ledger.edit(self.data, bill, dict(period="quarter"))
+        utility = self.book("2026-12-03", -3800, "Verwaltung", "Nebenkosten")
+        ledger.edit(self.data, utility, dict(period="month"))
+        view = self.view()
+        self.assertEqual(view["suggested"]["fixed"], 4333)
+        self.assertEqual(view["suggested"]["housing"], 3800)
+        self.assertEqual(sum(view["suggested"]["limits"].values()), 0)
+        self.assertFalse(view["spending"])
+        self.assertEqual(sum("budgetKey" in s for s in view["series"]), 2)
+        ledger.edit(self.data, utility, dict(category="Versicherungen"))
+        self.assertEqual(self.view()["suggested"]["fixed"], 8133)
+
+    def test_cost_assignment_follows_matching_payments_without_confirming_them(self):
+        for month in (10, 11, 12):
+            self.book(f"2026-{month}-04", -2000, "Versorger", "Abschlag")
+            anchor = self.book(f"2026-{month}-04", -7800, "Versorger", "Abschlag")
+        ledger.change(
+            self.data,
+            "assign-cost",
+            dict(id=anchor, last=anchor, assignment="housing"),
+            demo.DAY,
+        )
+        self.assertEqual(self.view()["suggested"]["housing"], 7800)
+        self.assertEqual(self.view()["suggested"]["fixed"], 2000)
+        self.assertFalse(self.data["series"])
+        fresh = self.book("2027-01-04", -7800, "Versorger", "Abschlag")
+        day = date(2027, 1, 5)
+        view = ledger.overview(self.data, day)
+        item = next(s for s in view["series"] if s["last"] == fresh)
+        self.assertEqual((item["budgetKey"], item["automaticKey"]), ("housing", "fixed"))
+        self.assertEqual(item["status"], "suggested")
+        self.assertFalse(view["forecast"]["events"])
+        self.assertFalse(view["spending"])
+        ledger.edit(self.data, fresh, dict(period="month"))
+        self.assertEqual(ledger.overview(self.data, day)["plan"]["housing"], 7800)
+        ledger.change(self.data, "assign-cost", dict(id=fresh, last=fresh, assignment="auto"), day)
+        view = ledger.overview(self.data, day)
+        self.assertEqual(view["plan"]["housing"], 0)
+        self.assertFalse(any("costGroup" in row for row in self.data["entries"].values()))
+        self.assertTrue(view["forecast"]["events"])
+
+    def test_move_confirmed_cost_then_mark_variable(self):
+        first = self.book("2026-11-03", -3500, "Stadtwerke")
+        last = self.book("2026-12-03", -3500, "Stadtwerke")
+        ledger.edit(self.data, first, dict(period="month"))
+        before = self.view()
+        fields = dict(id=first, last=last, assignment="fixed")
+        ledger.change(self.data, "assign-cost", fields, demo.DAY)
+        view = self.view()
+        self.assertEqual(view["plan"]["fixed"], 3500)
+        self.assertEqual(view["plan"]["housing"], 0)
+        self.assertEqual(view["forecast"], before["forecast"])
+        self.assertTrue(all(r["category"] == "Energie" for r in view["entries"]))
+        self.assertFalse(self.data["rules"])
+        self.assertFalse(self.data["budgets"])
+        ledger.change(self.data, "assign-cost", dict(fields, assignment="variable"), demo.DAY)
+        view = self.view()
+        self.assertEqual(view["plan"]["fixed"], 0)
+        self.assertEqual(view["spending"], {planning.DAILY: 3500})
+        self.assertFalse(view["forecast"]["events"])
+        with self.assertRaises(ValueError):
+            ledger.change(self.data, "assign-cost", fields, demo.DAY)
+
+    def test_cost_assignment_rejects_stale_and_unrelated_entries(self):
+        debit = self.book("2026-12-02")
+        credit = self.book("2026-12-01", 100000, "Firma", "Gehalt")
+        annual = self.book("2026-12-03", -4500, "Verein")
+        for key in (debit, credit, annual):
+            ledger.edit(self.data, key, dict(period="year" if key == annual else "month"))
+        for key, last, choice in (
+            (debit, credit, "housing"),
+            (credit, credit, "housing"),
+            (annual, annual, "fixed"),
+            (debit, debit, "other"),
+        ):
+            with self.subTest(key=key, choice=choice), self.assertRaises(ValueError):
+                ledger.change(
+                    self.data, "assign-cost", dict(id=key, last=last, assignment=choice), demo.DAY
+                )
+        self.assertFalse(any("costGroup" in row for row in self.data["entries"].values()))
+
+    def test_new_costs_do_not_overwrite_a_saved_budget(self):
+        plan = dict(income=100000, housing=0, fixed=5000, limits={"Kino": 3000})
+        ledger.change(self.data, "budget", dict(month="2026-11", **plan), demo.DAY)
+        key = self.book("2026-12-02", -10200, "Anbieter", "Stromabschlag")
+        ledger.edit(self.data, key, dict(period="month"))
+        view = self.view()
+        self.assertEqual(view["suggested"]["housing"], 10200)
+        self.assertEqual(view["plan"], plan)
+        self.assertEqual(self.data["budgets"], {"2026-11": plan})
 
     def test_month_end_and_leap_year(self):
         self.assertEqual(ledger.shift(date(2024, 2, 29), "year"), date(2025, 2, 28))
@@ -244,6 +459,98 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(rows[1]["shop"], "Bäckerei")
         self.assertEqual(rows[0]["category"], "Einkommen")
         self.assertEqual(rows[2]["category"], "Lebensmittel")
+
+    def test_category_for_all_matches_partner_and_direction_across_accounts(self):
+        old = self.book("2026-03-01", name="PAYPAL Europe", text="PAYPAL *SPOTIFY")
+        manual = self.book("2026-04-01", name="PayPal Europe")
+        ledger.edit(self.data, manual, dict(category="Gesundheit"))
+        other = self.book("2026-04-02", name="PayPal Europe Extra")
+        refund = self.book("2026-04-03", name="PayPal Europe", cents=2000)
+        key = self.book("2026-10-01", name="PayPal Europe", text="PAYPAL *NETFLIX")
+        ledger.change(
+            self.data,
+            "edit",
+            dict(id=key, category="Streaming", categoryScope="all"),
+            demo.DAY,
+        )
+        ledger.ingest(self.data, self.b, 5000, [("2026-11-02", "PayPal Europe", "Abo", -500, "")])
+        added = next(reversed(self.data["entries"]))
+        rows = {r["id"]: r for r in self.view()["entries"]}
+        for match in (old, key, added):
+            self.assertEqual(rows[match]["category"], "Streaming")
+        self.assertEqual((rows[old]["shop"], rows[old]["logo"]), ("Spotify", "spotify"))
+        self.assertEqual(rows[key]["shop"], "Netflix")
+        self.assertEqual(rows[manual]["category"], "Gesundheit")
+        self.assertEqual(rows[other]["category"], "")
+        self.assertEqual(rows[refund]["category"], "Einkommen")
+        self.assertFalse(rows[old]["manual"])
+        self.assertFalse(rows[added]["manual"])
+
+    def test_category_scope_on_new_booking_and_rule_changes(self):
+        account = ledger.add_account(self.data, "Bargeld", "budget", 5000)
+        self.book("2026-06-01")
+        ledger.change(
+            self.data,
+            "booking",
+            dict(
+                account=account,
+                name="Test Shop",
+                date="2026-07-01",
+                purpose="",
+                cents=-500,
+                category="Freizeit",
+                categoryScope="future",
+            ),
+            demo.DAY,
+        )
+        key = next(reversed(self.data["entries"]))
+        self.book("2026-08-01")
+        self.assertEqual([r["category"] for r in self.view()["entries"]], ["Freizeit", "Freizeit", ""])
+        ledger.change(self.data, "edit", dict(id=key, category="Kino", categoryScope="all"), demo.DAY)
+        self.assertEqual([r["category"] for r in self.view()["entries"]], ["Kino"] * 3)
+        ledger.change(
+            self.data, "edit", dict(id=key, category="Kultur", categoryScope="future"), demo.DAY
+        )
+        self.book("2026-09-01")
+        self.assertEqual(
+            [r["category"] for r in self.view()["entries"]], ["Kultur", "Kino", "Kultur", "Kino"]
+        )
+        self.assertEqual(len(self.data["rules"]), 1)
+
+    def test_quick_category_preserves_custom_merchant_and_logo(self):
+        ledger.save_rule(
+            self.data,
+            dict(
+                name="Mein Kino",
+                category="Freizeit",
+                logo="steam",
+                retro=True,
+                conditions=[dict(field="purpose", value="Kino")],
+            ),
+        )
+        self.book("2026-10-01")
+        key = self.book("2026-11-01")
+        ledger.change(self.data, "edit", dict(id=key, category="Kultur", categoryScope="all"), demo.DAY)
+        self.assertEqual(len(self.data["rules"]), 2)
+        row = self.view()["entries"][-1]
+        self.assertEqual((row["shop"], row["logo"], row["category"]), ("Mein Kino", "steam", "Kultur"))
+        ledger.change(self.data, "delete-rule", dict(id=row["rule"]), demo.DAY)
+        self.assertEqual([r["category"] for r in self.view()["entries"]], ["Kultur", "Freizeit"])
+
+    def test_category_rules_distinguish_incoming_payments_and_use_the_full_name(self):
+        prefix = "Beispiel GmbH " * 16
+        self.book("2026-02-01", name=prefix + "Berlin", cents=200)
+        self.book("2026-03-01", name=prefix + "Bremen", cents=200)
+        self.book("2026-04-01", name=prefix + "Berlin", cents=-200)
+        key = self.book("2026-05-01", name=prefix + "Berlin", cents=200)
+        ledger.change(self.data, "edit", dict(id=key, category="Bonus", categoryScope="all"), demo.DAY)
+        key = self.book("2026-06-01", name=prefix + "BERLIN", cents=300)
+        ledger.change(self.data, "edit", dict(id=key, category="Prämie", categoryScope="all"), demo.DAY)
+        self.assertEqual(len(self.data["rules"]), 1)
+        self.assertEqual(
+            [r["category"] for r in self.view()["entries"]],
+            ["Prämie", "Bonus", "", "Einkommen", "Prämie"],
+        )
 
 
 class VaultTests(unittest.TestCase):

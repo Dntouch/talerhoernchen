@@ -13,6 +13,19 @@ PERIOD_MONTHS = {"month": 1, "quarter": 3, "half": 6, "year": 12}
 FOOD = "Lebensmittel & Drogerie"
 DAILY = "Freizeit & Alltag"
 DEFAULTS = [FOOD, "Mobilität", DAILY]
+HOUSING_CATEGORIES = {
+    "wohnen",
+    "wohnen nebenkosten",
+    "wohnen und nebenkosten",
+    "miete",
+    "hausgeld",
+    "nebenkosten",
+    "energie",
+    "strom",
+    "gas",
+    "heizung",
+    "wasser",
+}
 
 
 def month_of(day):
@@ -64,26 +77,81 @@ def save_goal(data, fields, current):
     )
 
 
-def variable(row):
+def household_expense(row):
     return (
-        row["household"]
-        and row["cents"] < 0
-        and not row.get("goal")
-        and row["category"] != "Umbuchung"
-        and row.get("status") != "confirmed"
+        row["household"] and row["cents"] < 0 and not row.get("goal") and row["category"] != "Umbuchung"
     )
 
 
+def monthly_costs(rows, series):
+    """Price each recurring expense once, using the same latest debit as the schedule."""
+    recurring = {
+        group["id"]: group
+        for group in series
+        if group["period"] in ("week", "month") and group["status"] in ("confirmed", "suggested")
+    }
+    latest = {}
+    for row in rows:
+        group = recurring.get(row.get("series"))
+        if not group or not household_expense(row):
+            continue
+        # All matching debits leave the variable budget, including the historical sample.
+        row["monthlyCost"] = True
+        # A proposal gets a new anchor after an import. Carry the choice with its
+        # matching bookings without pinning the series or confirming it for forecasts.
+        if row.get("costGroup"):
+            group.setdefault("costGroup", row["costGroup"])
+        if row["id"] == group["last"]:
+            latest[group["id"]] = row
+    totals = Counter()
+    for series_id, row in latest.items():
+        group = recurring[series_id]
+        automatic = "housing" if normalize(row["category"]) in HOUSING_CATEGORIES else "fixed"
+        key = group.get("costGroup", automatic)
+        amount = -row["cents"]
+        monthly = round(amount * 52 / 12) if group["period"] == "week" else amount
+        group.update(budgetKey=key, automaticKey=automatic, monthly=monthly)
+        totals[key] += monthly
+    return totals
+
+
+def assign_cost(data, fields, current):
+    from ledger import classified, edit
+
+    choice = fields.get("assignment")
+    if choice not in ("auto", "housing", "fixed", "variable"):
+        raise ValueError("Bitte einen gültigen Budgetposten wählen.")
+    rows, series = classified(data, current)
+    monthly_costs(rows, series)
+    group = next((s for s in series if s["id"] == fields["id"] and "budgetKey" in s), None)
+    if not group or group["last"] != fields.get("last"):
+        raise ValueError("Die Zahlung hat sich geändert. Bitte die Aufschlüsselung neu öffnen.")
+    for row in rows:
+        if row.get("series") == group["id"]:
+            data["entries"][row["id"]].pop("costGroup", None)
+    if choice == "variable":
+        edit(data, group["id"], dict(period=group["period"], status="ignored"))
+    elif choice != "auto":
+        data["entries"][group["id"]]["costGroup"] = choice
+
+
+def variable(row):
+    return household_expense(row) and row.get("status") != "confirmed" and not row.get("monthlyCost")
+
+
+def bucket_choices(category):
+    """First matching limit wins, including in an unsaved draft."""
+    if category in ("Lebensmittel", "Drogerie"):
+        return (category, FOOD, DAILY, "Sonstiges")
+    return (category, DAILY, "Sonstiges")
+
+
 def bucket(row, keys):
-    cat = row["category"]
-    if cat in keys:
-        return cat
-    if cat in ("Lebensmittel", "Drogerie") and FOOD in keys:
-        return FOOD
-    return DAILY if DAILY in keys else "Sonstiges"
+    return next((k for k in bucket_choices(row["category"]) if k in keys), "Sonstiges")
 
 
-def suggest(rows, current, monthly_income=0):
+def suggest(rows, series, current, monthly_income):
+    costs = monthly_costs(rows, series)
     start = current.replace(day=1)
     totals = defaultdict(Counter)
     first = start
@@ -92,12 +160,8 @@ def suggest(rows, current, monthly_income=0):
             continue
         first = min(first, date.fromisoformat(row["date"]))
         part = totals[row["date"][:7]]
-        if row["cents"] > 0:
-            continue
         if variable(row):
             part[bucket(row, DEFAULTS)] -= row["cents"]
-        elif row["period"] in ("week", "month"):
-            part["housing" if row["category"] == "Wohnen" else "fixed"] -= row["cents"]
     # A partial first month and the current month should not skew the estimate.
     months = [
         month_of(shift(start, "month", -n))
@@ -112,8 +176,8 @@ def suggest(rows, current, monthly_income=0):
     values = {key: typical(key) for key in DEFAULTS}
     return dict(
         income=monthly_income,
-        housing=typical("housing"),
-        fixed=typical("fixed"),
+        housing=costs["housing"],
+        fixed=costs["fixed"],
         limits={k: ((v + 4999) // 5000) * 5000 for k, v in values.items()},
         medians=values,
         samples=len(months),
@@ -197,12 +261,13 @@ def schedule(rows, series, start, end):
     return sorted(out, key=lambda x: x[0])
 
 
-def forecast(rows, series, goals, current, balance, plan):
+def forecast(rows, series, goals, current, balance, plan, salary_held=0):
     end = current + timedelta(days=365)
     calendar_days = defaultdict(Counter)
     events = []
     linked = {}
     releases = Counter()
+    salaries = Counter()
     reserved = 0
 
     def event(day, amount, kind, name, overdue=False):
@@ -216,6 +281,8 @@ def forecast(rows, series, goals, current, balance, plan):
         if row["cents"] > 0 and late:
             continue
         event(when, row["cents"], "income" if row["cents"] > 0 else "fixed", row["shop"], late)
+        if row.get("forNextMonth"):
+            salaries[when] += row["cents"]
         linked.setdefault(row["series"], when)
 
     for goal in goals:
@@ -259,8 +326,13 @@ def forecast(rows, series, goals, current, balance, plan):
     )
     points = []
     available = balance
+    opening_reserved = reserved + salary_held
     for i in range(366):
         day = current + timedelta(days=i)
+        # Salary stays in the account. Only the earmark expires on the first.
+        if i and day.day == 1:
+            salary_held = 0
+        salary_held += salaries[day]
         flow = calendar_days[day]
         days = calendar.monthrange(day.year, day.month)[1]
         flow["variable"] = (
@@ -270,15 +342,44 @@ def forecast(rows, series, goals, current, balance, plan):
         )
         available += sum(flow.values())
         reserved -= releases[day]
-        points.append(dict(date=day.isoformat(), balance=available, reserved=reserved, **flow))
-    return dict(points=points, events=sorted(events, key=lambda x: x["date"]), pace=pace)
+        points.append(
+            dict(
+                date=day.isoformat(),
+                balance=available,
+                reserved=reserved + salary_held,
+                salaryHeld=salary_held,
+                **flow,
+            )
+        )
+    return dict(
+        points=points,
+        events=sorted(events, key=lambda x: x["date"]),
+        pace=pace,
+        openingReserved=opening_reserved,
+    )
+
+
+def allowance(plan, spending, projection, balance, current, month):
+    left = sum(plan["limits"].values()) - sum(spending.values())
+    if month_of(month) != month_of(current):
+        return dict(left=left)
+    days = calendar.monthrange(current.year, current.month)[1] - current.day + 1
+    # Future credits cannot fund an earlier shortfall. Ignore estimated everyday
+    # spending here, since this is the amount we are calculating.
+    cash = balance
+    ceiling = cash - projection["openingReserved"]
+    for point in projection["points"][:days]:
+        cash += sum(point.get(key, 0) for key in ("income", "fixed", "saving"))
+        ceiling = min(ceiling, cash - point["reserved"])
+    usable = max(0, min(left, ceiling))
+    return dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=usable // days)
 
 
 def report(data, rows, series, current, month):
     moves = payments(data, rows)
     goals = goals_at(data, rows, moves, current)
     earnings_view = earnings.summarize(data, rows, series, current)
-    proposed = suggest(rows, current, earnings_view["monthly"])
+    proposed = suggest(rows, series, current, earnings_view["monthly"])
 
     def plan_for(m):
         prior = max((key for key in data["budgets"] if key <= month_of(m)), default=None)
@@ -287,14 +388,17 @@ def report(data, rows, series, current, month):
     plan = plan_for(month)
     actual = plan_for(current)
     earnings_view["budget"] = actual["income"]
+    earnings_view["nextBudget"] = plan_for(shift(current, "month"))["income"]
     balance = sum(a["balance"] for a in data["accounts"].values() if a["role"] == "budget")
-    projection = forecast(rows, series, goals, current, balance, actual)
+    projection = forecast(rows, series, goals, current, balance, actual, earnings_view["salaryHeld"])
     selected = month_of(month)
     spending = Counter()
+    choices = {}
     for row in rows:
         if variable(row):
             row["bucket"] = bucket(row, plan["limits"])
             if row["date"][:7] == selected:
+                choices[row["category"]] = bucket_choices(row["category"])
                 spending[row["bucket"]] -= row["cents"]
     stats = []
     for back in range(35, -1, -1):
@@ -328,6 +432,8 @@ def report(data, rows, series, current, month):
         income=earnings_view,
         suggested=proposed,
         spending=spending,
+        allowance=allowance(plan, spending, projection, balance, current, month),
+        bucketChoices=choices,
         goals=goals,
         movements=moves,
         stats=stats,

@@ -18,6 +18,9 @@ import {
   field,
   check,
   select,
+  alphabetical,
+  categoryOptions,
+  namedOptions,
   cash,
   submit,
   form,
@@ -39,14 +42,14 @@ let filter = 'all',
   uploaded = '',
   origin = ''
 const fields = [
+  ['direction', 'Buchungsart'],
   ['name', 'Empfänger enthält'],
   ['exact', 'Empfänger ist'],
-  ['purpose', 'Verwendungszweck enthält'],
+  ['max', 'Höchstens (€)'],
   ['iban', 'IBAN ist'],
-  ['direction', 'Buchungsart'],
   ['account', 'Konto'],
   ['min', 'Mindestens (€)'],
-  ['max', 'Höchstens (€)'],
+  ['purpose', 'Verwendungszweck enthält'],
 ]
 actions.resetRules = () => {
   filter = 'all'
@@ -80,8 +83,9 @@ function merchants() {
     (a, b) => Number(!!b.rule) - Number(!!a.rule) || a.shop.localeCompare(b.shop, 'de'),
   )
 }
-actions.merchant = (name) => {
-  const item = merchants().find((x) => x.shop === name)
+actions.merchant = (name) => openMerchant(merchants().find((x) => x.shop === name))
+actions.merchantRule = (id) => openMerchant(merchants().find((x) => x.rule?.id === id))
+function openMerchant(item) {
   chosen = item?.key || 'new'
   search = ''
   filter = 'all'
@@ -167,14 +171,9 @@ function inputFor(field, value = '') {
       value,
     )
   if (field === 'account')
-    return select(
-      'val',
-      '',
-      d.accounts.map((a) => [a.id, a.name]),
-      value,
-    )
+    return select('val', '', namedOptions(d.accounts), value || d.accounts[0]?.id)
   if (field === 'min' || field === 'max') return cash('val', '', Number(value))
-  return h`<input name="val" value="${value}" required maxlength="200" placeholder="Suchbegriff" list="counterparties">`
+  return h`<input name="val" value="${value}" required maxlength="${field === 'exact' ? 500 : 200}" placeholder="Suchbegriff" list="counterparties">`
 }
 function condition(c, n) {
   return h`<div class="condition">
@@ -230,19 +229,22 @@ function editor(x) {
   const conditions =
     rule?.conditions ||
     [...new Set(x?.rows.map((r) => r.name) || [])].slice(0, 10).map((value) => ({ field: 'exact', value }))
+  const logos = alphabetical(Object.entries(d.logos).map(([id, { name }]) => [id, name]))
+  const counterparties = alphabetical(new Set(d.entries.map((r) => r.name)))
   box.innerHTML = h`
     ${!ui.setup && btn('pickMerchant', h`${icon('arrow-left')} Zur Händlerliste`, 'textbtn mobile')}
     <div class="editorTop"><div class="line">${x ? logo(x) : dot('store')}<h2>${x?.shop || 'Neuer Händler'}</h2></div>${ib('editLogo', 'image', 'Logo ändern')}</div>
     <form class="stack" id="rule">
+      ${rule?.categoryOnly && h`<small>Diese Regel ändert nur die Kategorie. Wenn du hier den Anzeigenamen oder das Logo änderst, gilt das auch für alle Treffer der Regel.</small>`}
       ${field('shop', 'Anzeigename', x?.shop || '', 'text', h`required maxlength="80"`)}
       <details id="logos"><summary>Logo ändern</summary>
-      ${select('logo', 'Logo', [['auto', 'Automatisch'], ['', 'Initialen'], ...Object.entries(d.logos).map(([id, [name]]) => [id, name]), ['upload', 'Eigenes Bild']], uploaded ? 'upload' : rule?.logo || 'auto')}
+      ${select('logo', 'Logo', [['auto', 'Automatisch'], ['', 'Initialen'], ...logos, ['upload', 'Eigenes Bild']], uploaded ? 'upload' : (rule?.logo ?? 'auto'))}
       <label class="field">Eigenes Bild<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="logoPreview"></div></details>
       ${check('active', 'Eigene Regel aktiv', rule?.active ?? true)}
-      <datalist id="counterparties">${[...new Set(d.entries.map((r) => r.name))].map((s) => h`<option value="${s}"></option>`)}</datalist>
+      <datalist id="counterparties">${counterparties.map((s) => h`<option value="${s}"></option>`)}</datalist>
       <div id="conditions"></div>
       ${btn('addCondition', h`${icon('plus')} Bedingung ergänzen`, 'textbtn')}
-      ${select('category', 'Dann zuordnen zu', [['', 'Nur Händler & Logo'], ...d.categories], rule?.category ?? x?.category)}
+      ${select('category', 'Dann zuordnen zu', [['', 'Nur Händler & Logo'], ...categoryOptions()], rule?.category ?? x?.category)}
       ${btn('preview', h`${icon('eye')} Passende Buchungen prüfen`, 'callout')}
       <div id="preview" hidden></div>
       ${check('retro', 'Auch auf bestehende Buchungen anwenden', !!rule && !rule.after)}
@@ -257,7 +259,7 @@ function editor(x) {
     if (f.elements.logo.value === 'upload' && !uploaded) throw Error('Bitte ein Bild wählen.')
     await api('rule', v)
     await reload()
-    chosen = merchants().find((x) => x.name === v.name)?.key || ''
+    chosen = v.id ? 'r:' + v.id : merchants().find((x) => x.name === v.name)?.key || ''
     close()
     render()
     toast('Regel gespeichert')
@@ -280,11 +282,17 @@ function editor(x) {
         throw Error('Bitte JPG, WebP oder PNG bis 5 MB wählen.')
       const img = await createImageBitmap(file)
       const canvas = document.createElement('canvas')
-      const scale = 112 / Math.max(img.width, img.height)
-      canvas.width = canvas.height = 112
+      const size = 128
+      const padding = 8
+      canvas.width = canvas.height = size
+      const scale = (size - 2 * padding) / Math.max(img.width, img.height)
       const w = img.width * scale,
         ht = img.height * scale
-      canvas.getContext('2d').drawImage(img, (112 - w) / 2, (112 - ht) / 2, w, ht)
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, size, size)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, (size - w) / 2, (size - ht) / 2, w, ht)
       img.close()
       uploaded = canvas.toDataURL()
       f.elements.logo.value = 'upload'

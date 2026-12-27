@@ -23,8 +23,10 @@ import {
   euro,
   cents,
   field,
-  check,
   select,
+  alphabetical,
+  categoryOptions,
+  namedOptions,
   cash,
   submit,
   form,
@@ -65,14 +67,14 @@ actions.openEntries = () => {
   filter = 'open'
   go('entries')
 }
-function booking(r) {
+function booking(r, edit = 'bookingEdit') {
   return btn(
-    'bookingEdit',
+    edit,
     h`${logo(r)}<div class="grow"><b>${r.shop}</b>
     <small>${long(r.date)} · ${r.purpose || r.name}</small></div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
-    <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon('chevron-right', 16)}`,
+    <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon(edit === 'editMatch' ? 'pencil' : 'chevron-right', 16)}`,
     'row booking',
     r.id,
   )
@@ -98,12 +100,11 @@ function emptyList(matches) {
     h`Keine Buchungen in dieser Auswahl.<div>${btn('resetFilter', 'Filter zurücksetzen', 'textbtn')}</div>`,
   )
 }
-actions.matches = (rows) =>
-  show(
-    'Passende Buchungen',
-    h`${rows.map(booking)}${!rows.length && empty('Keine passenden Buchungen.')}`,
-    true,
-  )
+actions.matches = (rows, heading = 'Passende Buchungen', summary = '', saveMatch) => {
+  if (saveMatch) actions.editMatch = (id) => editBooking(id, saveMatch)
+  const items = rows.map((r) => booking(r, saveMatch ? 'editMatch' : 'bookingEdit'))
+  show(heading, h`${summary}${items}${!rows.length && empty('Keine passenden Buchungen.')}`, true)
+}
 pages.entries = () => {
   // Only choose a default on first opening. Respect deliberate month changes.
   if (!range) range = d.entries.length && !monthRows().length ? 'all' : 'month'
@@ -120,22 +121,22 @@ pages.entries = () => {
         ],
         range,
       )}
-      ${select('account', '', [['', 'Alle Konten'], ...d.accounts.map((a) => [a.id, a.name])], account)}
+      ${select('account', '', [['', 'Alle Konten'], ...namedOptions(d.accounts)], account)}
       ${select(
         'type',
         '',
         [
           ['', 'Alle Umsätze'],
-          ['open', 'Zu prüfen'],
           ['expense', 'Ausgaben'],
           ['income', 'Einnahmen'],
-          ['salary', 'Gehalt'],
           ['fixed', 'Fixkosten'],
+          ['salary', 'Gehalt'],
           ['saving', 'Sparraten'],
+          ['open', 'Zu prüfen'],
         ],
         filter,
       )}
-      ${select('category', '', [['', 'Alle Kategorien'], ...d.categories], category)}
+      ${select('category', '', [['', 'Alle Kategorien'], ...categoryOptions()], category)}
     </div>
     ${bucket && btn('resetFilter', h`${bucket} ${icon('x', 15)}`, 'secondary')}
     <div id="bookings"></div>
@@ -150,7 +151,7 @@ pages.entries = () => {
       )
         return false
       if (filter === 'open' && (r.category || r.goal || !r.household)) return false
-      if (filter === 'fixed' && (r.status !== 'confirmed' || r.cents > 0)) return false
+      if (filter === 'fixed' && ((!r.monthlyCost && r.status !== 'confirmed') || r.cents > 0)) return false
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'salary' && r.incomeType !== 'salary') return false
       if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
@@ -170,7 +171,7 @@ pages.entries = () => {
     const rows = (range === 'month' ? monthRows() : d.entries).filter(matches)
     $('#bookings').innerHTML =
       h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range === 'all')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
-      ${rows.slice(0, limit).map(booking)}
+      ${rows.slice(0, limit).map((r) => booking(r))}
       ${rows.length > limit && btn('more', 'Weitere anzeigen', 'secondary full')}
       ${!rows.length && emptyList(matches)}`
   }
@@ -203,17 +204,49 @@ actions.resetFilter = () => {
   actions.resetEntries(range)
   render()
 }
+const categoryScope = h`<fieldset class="categoryScope" hidden disabled>
+  <legend>Kategorie anwenden auf</legend>
+  <label class="checkbox"><input type="radio" name="categoryScope" value="single" checked>Nur diese Buchung</label>
+  <label class="checkbox"><input type="radio" name="categoryScope" value="future">Diese und künftige Buchungen</label>
+  <label class="checkbox"><input type="radio" name="categoryScope" value="all">Alle bisherigen und künftigen Buchungen</label>
+  <small aria-live="polite"></small>
+</fieldset>`
+
+function bindCategoryScope(f, row) {
+  const box = f.querySelector('.categoryScope')
+  const hint = box.querySelector('small')
+  const fields = f.elements
+  const cat = fields.cat || fields.category
+  function update() {
+    const name = row ? row.name : fields.name.value.trim()
+    const incoming = row ? row.cents > 0 : fields.direction.value === 'in'
+    const scope = fields.categoryScope.value
+    hint.hidden = scope === 'single' || !name
+    hint.textContent = `Gilt auf allen Konten für ${incoming ? 'Eingänge von' : 'Ausgaben an'} „${name}“.`
+    if (/\b(paypal|klarna)\b/i.test(name)) hint.textContent += ' Das kann mehrere Händler betreffen.'
+    if (scope === 'all') hint.textContent += ' Andere manuelle Zuordnungen bleiben erhalten.'
+  }
+  cat.onchange = () => {
+    if (row) $('#newCat').hidden = cat.value !== '+'
+    box.hidden = box.disabled = !cat.value || cat.value === '*' || row?.cents === 0
+    if (box.disabled) fields.categoryScope.value = 'single'
+    update()
+  }
+  box.onchange = update
+  if (!row) {
+    fields.name.oninput = update
+    fields.direction.onchange = update
+  }
+  cat.onchange()
+}
+
 actions.newBooking = () => {
   const manual = d.accounts.filter((a) => !a.iban)
   if (!manual.length) return actions.account('')
   show(
     'Buchung erfassen',
     h`<form id="new" class="stack">
-    ${select(
-      'account',
-      'Konto',
-      manual.map((a) => [a.id, a.name]),
-    )}
+    ${select('account', 'Konto', namedOptions(manual), manual[0].id)}
     ${field('name', 'Zahlungspartner', '', 'text', h`required maxlength="200"`)}
     ${field('purpose', 'Verwendungszweck')}
     <div class="pair">${select('direction', 'Art', [
@@ -221,14 +254,17 @@ actions.newBooking = () => {
       ['in', 'Einnahme'],
     ])}${cash('amount', 'Betrag in €')}</div>
     ${field('date', 'Buchungstag', d.today, 'date', h`required max="${d.today}"`)}
-    ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...d.categories])}
+    ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...categoryOptions()])}
+    ${categoryScope}
     ${submit('Buchung speichern')}</form>`,
   )
-  form('new', (v) =>
+  const f = form('new', (v) =>
     save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, 'Buchung erfasst'),
   )
+  bindCategoryScope(f)
 }
-actions.bookingEdit = (id) => {
+actions.bookingEdit = (id) => editBooking(id, (params) => save('edit', params))
+export function editBooking(id, saveEdit) {
   const r = entry(id)
   const series = d.series.find((g) => g.id === r.series)
   const account = d.accounts.find((a) => a.id === r.account)
@@ -238,17 +274,19 @@ actions.bookingEdit = (id) => {
   const choices = [
     ['*', 'Automatisch' + (!r.manual && r.category ? ' · ' + r.category : '')],
     ['', 'Ohne Kategorie'],
-    ...d.categories,
+    ...categoryOptions(),
     ['+', 'Neue Kategorie …'],
   ]
   show(
     'Buchung bearbeiten',
     h`<form id="edit" class="stack">
     <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
-    <div>${r.name !== r.shop && h`<b>${r.name}</b>`}<small class="wrap">${r.purpose} ${r.peer}</small></div>
+    <div class="wrap">${r.name !== r.shop && h`<b>${r.name}</b>`}<small>${r.purpose} ${r.peer}</small></div>
     ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
     ${select('cat', 'Kategorie', choices, chosen)}
-    ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...Object.entries(d.income.types)], r.incomeKind || '')}
+    <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
+    ${categoryScope}
+    ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...alphabetical(Object.entries(d.income.types))], r.incomeKind || '')}
     ${
       r.incomeType &&
       h`<div id="salaryExtra" class="stack">${cash('incomeExtra', 'Davon einmalige Sonderzahlung in €', r.incomeExtra || 0)}
@@ -256,11 +294,9 @@ actions.bookingEdit = (id) => {
     <small>Nur ausfüllen, wenn ein Bonus im selben Gehaltseingang enthalten ist.</small></div>`
     }
     ${r.incomeMixed && note(r.incomeExtra ? 'Aufteilung anhand der letzten drei Gehälter geschätzt. Prüfe den Sonderanteil.' : 'Mögliche Sammelzahlung. Wähle Gehalt, um den Sonderanteil selbst anzugeben.', 'amber')}
-    ${r.incomeType && h`<small>Die Auswahl gilt für diese Buchung. Sonderzahlungen und Erstattungen bleiben außerhalb der monatlichen Planung.</small>`}
-    <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
-    ${check('remember', 'Für diesen Zahlungspartner künftig merken')}
-    ${btn('merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.shop)}
-    ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...d.goals.map((g) => [g.id, g.name])], r.goal ?? '*')}
+    ${r.incomeType && h`<small>Die Art des Eingangs gilt nur für diese Buchung. Sonderzahlungen und Erstattungen bleiben außerhalb der monatlichen Planung.</small>`}
+    ${btn(r.rule ? 'merchantRule' : 'merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.rule || r.shop)}
+    ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...namedOptions(d.goals)], r.goal ?? '*')}
     ${select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
     ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. Nächster Termin ' + long(series.due))}
     ${submit('Speichern')}
@@ -270,12 +306,10 @@ actions.bookingEdit = (id) => {
   const f = form('edit', async (v) => {
     const params = {
       id,
-      shop: r.shop,
       category: v.cat === '*' ? null : v.cat === '+' ? v.custom.trim() : v.cat,
-      remember: !!v.remember,
+      categoryScope: v.categoryScope,
     }
     if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
-    if (params.remember && !params.category) throw Error('Zum Merken bitte eine konkrete Kategorie wählen.')
     if (canSave) params.goal = v.goal === '*' ? null : v.goal
     if (r.incomeType) params.incomeKind = v.incomeKind || null
     if (v.incomeExtra !== undefined) {
@@ -299,11 +333,9 @@ actions.bookingEdit = (id) => {
       params.status = v.period === 'no' ? 'ignored' : 'confirmed'
       params.anchor = r.series || id
     }
-    await save('edit', params)
+    await saveEdit(params)
   })
-  f.elements.cat.onchange = () => {
-    $('#newCat').hidden = f.elements.cat.value !== '+'
-  }
+  bindCategoryScope(f, r)
   if (r.incomeType) {
     const sync = () => {
       const kind = f.elements.incomeKind.value || (!r.incomeKind && r.incomeType)

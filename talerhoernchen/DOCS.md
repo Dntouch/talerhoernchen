@@ -65,10 +65,21 @@ Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buc
 
 ## Zuordnungen und Wiederholungen
 
-- Öffne eine Buchung und ändere die Kategorie. **Für diesen Zahlungspartner künftig merken** speichert eine Regel für künftige Buchungen mit gleichlautendem Namen und gleicher Zahlungsrichtung. Ohne Häkchen gilt die Auswahl nur für die einzelne Buchung.
+Wenn du eine Buchung bearbeitest oder erfasst und eine Kategorie wählst, erscheint direkt darunter **Kategorie anwenden auf**.
+
+- **Nur diese Buchung** ist vorausgewählt. Bestehende Regeln bleiben unverändert.
+- **Diese und künftige Buchungen** berücksichtigt auch alle passenden Buchungen, die du später importierst oder erfasst.
+- **Alle bisherigen und künftigen Buchungen** bezieht zusätzlich die bereits gespeicherten Buchungen aller Monate ein. Andere manuell zugewiesene Kategorien bleiben erhalten.
+
+Die beiden letzten Optionen speichern eine Regel für denselben Zahlungspartner und dieselbe Zahlungsrichtung auf allen Konten. Maßgeblich ist der Name aus der Buchung. Eine Regel für Ausgaben an PayPal kann deshalb mehrere Händler betreffen. Erstattungen, Händlernamen und Logos bleiben dabei unverändert.
+
+### Händlerregeln und Wiederholungen
+
 - Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du Schreibweisen zusammenführen, eigene Logos auswählen und Bedingungen für Empfänger, Verwendungszweck, Betrag, IBAN, Richtung oder Konto kombinieren. UND bindet stärker als ODER. Die letzte passende aktive Regel gewinnt. Manuell vergebene Kategorien bleiben erhalten.
 - Prüfe mit **Passende Buchungen prüfen** die Treffer, bevor du die Regel rückwirkend anwendest. Bei Zahlungsdiensten wie PayPal hilft ein zusätzlicher Begriff aus dem Verwendungszweck.
-- Die 35 mitgelieferten Firmenlogos, die Schrift und die Symbole liegen in der App. Eigene Bilddateien werden im Browser verkleinert und im persönlichen Modus zusammen mit der Regel verschlüsselt gespeichert.
+- Auch frühere Buchungen erhalten die neuen Logos ohne erneuten Import. Bei „Aldi“ ohne Zusatz erscheint das Logo von ALDI Süd, bei „ALDI Nord“ weiterhin das von ALDI Nord. „Getraenkesupermarkt/Voerde“ zeigt das Logo von trinkgut. Diese Zuordnungen ändern weder den Namen noch die Kategorie.
+- Bei allgemeinen Bezeichnungen wie „Baeckerei“ oder „Parkhaus“ zeigt die App ein passendes Symbol. Unter **Logo ändern** kannst du ein Logo, ein Symbol, die Initialen oder ein eigenes Bild wählen.
+- Alle Logos, Symbole und Schriften liegen in der App. Die Händlerlogos verwenden ein einheitliches PNG-Format mit 128 × 128 Pixeln. Neue eigene Bilder passt der Browser proportional auf eine weiße Fläche mit 8 Pixeln Rand ein. Im persönlichen Modus speichert die App sie zusammen mit der Regel verschlüsselt. Bereits gespeicherte Bilder bleiben unverändert.
 - Unter **Fixkosten** erscheinen Vorschläge für regelmäßige Ausgaben und Einnahmen. Bei jährlichen Zahlungen genügen zwei ähnliche Termine, sonst werden mindestens drei gesucht. Du kannst schon für eine einzelne Buchung eine Wiederholung festlegen. Prüfe vor allem Gehalt, Miete und größere Rechnungen. Nur bestätigte Serien fließen als wiederkehrende Zahlungen in die Prognose ein.
 - Unter **Top-Zahlungsempfänger** siehst du Ausgänge eines, dreier oder zwölf Monate mit Vergleich zum vorherigen Zeitraum. Eigene Umbuchungen und zugeordnete Sparraten fallen heraus. Erstattungen werden nicht mit den Ausgängen verrechnet.
 
@@ -107,11 +118,19 @@ Die App kann ein früheres Gehalt erkennen, auch wenn sie dafür keine laufende 
 
 Öffne eine Einnahmequelle, um den nächsten Termin und die zugehörigen Buchungen zu prüfen. Bei schwankenden monatlichen Zahlungen verwendet die App einen niedrigen Vergleichswert, zum Beispiel den zweitkleinsten der letzten sechs Beträge. Bei drei identischen jüngsten Werten verwendet sie in der Regel diesen Betrag. Wöchentliche Serien werden mit 52 Zahlungen pro Jahr auf einen Monatswert umgerechnet. Seltenere Zahlungen können nach Bestätigung zum Fälligkeitstag in der Prognose erscheinen. Über **Eigenen Planwert festlegen** kannst du den Betrag pro Eingang ändern. Der Monatsplan lässt sich im Budget gesondert übernehmen oder von Hand ändern.
 
+### Gehalt am Monatsende
+
+Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie, den gerundeten Median von bis zu sechs Buchungstagen. Ab dem 25. zählt das reguläre Gehalt für den Folgemonat. So kann auch eine vor Weihnachten vorgezogene Überweisung für Januar reserviert bleiben.
+
+Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Die App reserviert den regulären Anteil für den Folgemonat nur rechnerisch. Am Ersten entfällt die Reservierung automatisch. Die App erzeugt keine weitere Buchung. Ausgewiesene und zur Prüfung vorgeschlagene Sonderanteile, Kindergeld und Erstattungen werden dafür nicht reserviert.
+
+Die Automatik berücksichtigt bereits gebuchte Gehälter aus erkannten und bestätigten Monatsserien. Für die Prognose künftiger Zahlungen musst du die Serie bestätigen. Fehlt die Serie, öffne einen Gehaltseingang und wähle **Wiederholung → Monatlich**. Ist ein bekannter Saldo-Stichtag älter als die Buchung, wird das Gehalt erst nach Aktualisierung des Saldos abgezogen. Bei unbekanntem Stichtag geht die App davon aus, dass der Saldo den Eingang enthält.
+
 ### Gehaltserhöhung
 
 Talerhörnchen sucht je Gehaltsserie mindestens drei ähnlich hohe Zahlungen gefolgt von mindestens drei höheren, ebenfalls stabilen Monatszahlungen ohne Lücke. Als stabil gilt eine Abweichung vom jeweiligen Median von höchstens 0,5 % oder 1 €, je nachdem, was größer ist. Die Erhöhung muss mindestens 1 % und mindestens 10 € betragen. Der letzte Gehaltseingang darf höchstens 45 Tage zurückliegen. Das sind Erkennungsregeln, keine Bestätigung der Ursache.
 
-Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget ab dem aktuellen Monat bis zum nächsten bereits gespeicherten Plan. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
+Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget ab dem angezeigten Monat bis zum nächsten bereits gespeicherten Plan. Ist das zuletzt gebuchte Gehalt für den Folgemonat bestimmt, gilt die Änderung ab diesem Folgemonat, sonst ab dem laufenden Monat. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
 
 ### Gehalt und Sonderzahlung in einer Überweisung
 
@@ -131,9 +150,27 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 ## Budget und Prognose lesen
 
-Der Ausgabenvorschlag verwendet den Median aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet. Bestätigte wöchentliche und monatliche Ausgaben zählen zu den Fixkosten. Für längere Intervalle kannst du eine Rücklage bilden.
+Tippe im **Monatsplan** auf **Wohnen & Nebenkosten** oder **Sonstige Fixkosten**. Du siehst pro Zahlung den Empfänger, das Intervall, den Monatsbetrag und ob die Serie bestätigt ist. Ein weiterer Klick öffnet die zugehörigen Buchungen. In der Demo ergeben 1.350 € Miete, 215 € für die Stadtwerke und 35 € für Wasser zusammen 1.600 €.
 
-Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen. Der **Tagesbetrag** verteilt das verbleibende Alltagsbudget auf die Tage einschließlich heute. Anstehende Zahlungen und virtuelle Reservierungen können ihn begrenzen. Die Kontoprognose startet beim zuletzt erfassten Saldo der Haushaltskonten. Sie berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
+Über den **Stift** neben einer Zahlung kannst du die **Zuordnung ändern**. Wähle den passenden Fixkostenposten und tippe auf **Zuordnung speichern**. Die Auswahl gilt für diese Serie und künftige passende Buchungen. Andere Zahlungen an denselben Empfänger behalten ihre Zuordnung. **Automatisch** verwendet wieder die Kategorie der letzten Buchung. In beiden Fällen bleibt der Bestätigungsstatus der Serie erhalten.
+
+Wähle **Variable Ausgabe**, wenn die App eine Wiederholung irrtümlich erkannt hat. Damit beendest du die Wiederholung für die ganze Serie. Die Buchungen zählen wieder zu den variablen Ausgaben und die zugehörigen Termine entfallen in der Kontoprognose.
+
+Ist nur die Kategorie einer einzelnen Buchung falsch, öffne **Letzte Buchung bearbeiten** oder wähle die Buchung in der Liste der Zahlung aus. Bei variablen Ausgaben kannst du direkt auf die Buchung tippen. Mit **Nur diese Buchung** bleibt die Korrektur auf diesen Umsatz beschränkt.
+
+Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Wohnen und Energie zählen zu den Wohnkosten. Alle übrigen Serien mit diesen Intervallen zählen zu den sonstigen Fixkosten. Ihre Buchungen werden aus den variablen Ausgaben herausgerechnet. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
+
+Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung zählt sie wieder zu den variablen Ausgaben. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
+
+Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Monat zu sehen. Eigene Limits haben schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
+
+Für den Vorschlag verwendet Talerhörnchen den Median der variablen Ausgaben aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet.
+
+Tippe in der Übersicht auf **Alltagsbudget verfügbar** oder **Berechnung anzeigen**. Der Monatsplan läuft vom Ersten bis zum letzten Kalendertag. Von der Summe der Monatslimits gehen die bisherigen variablen Ausgaben ab. Zusätzlich prüft die App für jeden verbleibenden Tag, wie viel vom Kontostand nach bestätigten Zahlungen, offenen externen Sparraten, virtuellen Reservierungen und [Gehalt für den Folgemonat](#gehalt-am-monatsende) gedeckt bleibt. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Der kleinere Restbetrag ist verfügbar, mindestens 0 €. Der **Tagesbetrag** verteilt ihn auf die Tage einschließlich heute und rundet auf volle Cent ab.
+
+Beispiel für den 27. Dezember mit fünf verbleibenden Tagen und ohne weitere Verpflichtungen. Von 600 € Monatslimits sind 400 € ausgegeben. Im Plan bleiben 200 €. Von 3.030 € Kontostand sind 3.000 € Gehalt für Januar reserviert. Damit sind noch **30 € verfügbar**, also **6 € pro Tag**.
+
+Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen. Für den Vergleich mit diesem Puffer zieht die App das Gehalt für den Folgemonat vom prognostizierten Saldo ab. Die **Kontoprognose** selbst zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
 
 Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt braucht sie eine bestätigte Einkommensserie für das nächste Gehalt. Unbekannte Zahlungen, abweichende Buchungstage oder ein veralteter Saldo verändern das Ergebnis. Die Ansichten für andere Monate verwenden den jeweiligen Budgetplan und die aktuell hinterlegten Sparraten.
 

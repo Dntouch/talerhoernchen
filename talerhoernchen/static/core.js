@@ -69,15 +69,8 @@ export function logo(row) {
   const name = row.shop || row.name
   const slug = row.logo
   if (slug?.startsWith('data:image/png;base64,')) return h`<img class="brand" alt="" src="${slug}">`
-  if (d.logos[slug]) {
-    const ink = ['spotify', 'klarna', 'dhl', 'deutschepost'].includes(slug)
-      ? '#17231f'
-      : slug === 'netflix'
-        ? '#ff1624'
-        : 'white'
-    return h`<span class="brand" style="background:${d.logos[slug][1]}"><i style="background:${ink};mask-image:url('static/logos/${slug}.svg')"></i></span>`
-  }
-  if (/bäckerei/i.test(name)) return dot('croissant', 'orange')
+  const brand = d.logos[slug]
+  if (brand) return h`<img class="brand" data-logo="${slug}" alt="" src="static/logos/${brand.file}">`
   if (/hausverwaltung/i.test(name)) return dot('house')
   if (/kinderkonto/i.test(name)) return art(/mia/i.test(name) ? 'fox' : 'koala')
   return h`<span class="brand initials">${
@@ -137,6 +130,13 @@ export function cents(value) {
     throw Error('Bitte Beträge in Euro mit höchstens zwei Nachkommastellen eingeben.')
   return Math.round(Number(s.replace(',', '.')) * 100)
 }
+const collator = new Intl.Collator('de-DE', { sensitivity: 'base', numeric: true })
+const optionLabel = (v) => (Array.isArray(v) ? v[1] : v)
+// Sort only the named choices. Callers place defaults and actions around them.
+export const alphabetical = (values) =>
+  [...values].sort((a, b) => collator.compare(optionLabel(a), optionLabel(b)))
+export const categoryOptions = () => alphabetical(d.categories)
+export const namedOptions = (items) => alphabetical(items.map((item) => [item.id, item.name]))
 export const option = (v, txt, sel) => h`<option value="${v}" ${v === sel ? h`selected` : ''}>${txt}</option>`
 export const options = (values, sel) =>
   values.map((v) => (Array.isArray(v) ? option(v[0], v[1], sel) : option(v, v, sel)))
@@ -148,9 +148,9 @@ export const submit = (txt, ic = 'check') =>
   h`<button type="submit" class="primary">${icon(ic)}${txt}</button>`
 export const roles = [
   ['budget', 'Haushaltsbudget'],
-  ['reserve', 'Rücklagen'],
   ['child', 'Kinderkonto'],
   ['other', 'Nur beobachten'],
+  ['reserve', 'Rücklagen'],
 ]
 export const periods = [
   ['week', 'Wöchentlich'],
@@ -228,7 +228,7 @@ export function failure(e) {
     el.scrollIntoView({ block: 'nearest' })
   } else toast(msg)
 }
-export const bankOptions = () => Object.entries(info.banks).map(([id, b]) => [id, b.name])
+export const bankOptions = () => alphabetical(Object.entries(info.banks).map(([id, b]) => [id, b.name]))
 export async function api(path, body = {}, account = '', bank = 'dkb') {
   const n = generation
   const file = body instanceof Blob

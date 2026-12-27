@@ -29,6 +29,132 @@ class IncomeTests(unittest.TestCase):
     def view(self, day=NOW):
         return ledger.overview(self.data, day)
 
+    def test_late_salary_stays_out_of_allowance_until_january(self):
+        self.data["budgets"]["2026-01"] = dict(
+            income=300000, fixed=50000, housing=100000, limits={"Freizeit": 60000}
+        )
+        salary = self.book(11, 300000, day=27)
+        ledger.edit(self.data, salary, dict(period="month"))
+        self.book(12, -40000, "Kino", "Kino", day=3)
+        account = self.data["accounts"][self.key]
+        account["balance"] = 3000
+        before = self.view(date(2026, 12, 26))
+        self.assertEqual(
+            before["allowance"], dict(left=20000, ceiling=3000, days=6, usable=3000, daily=500)
+        )
+        self.assertEqual(before["income"]["salaryHeld"], 0)
+        points = before["forecast"]["points"]
+        self.assertEqual(points[0]["reserved"], 0)
+        self.assertEqual(points[1]["income"], 300000)
+        self.assertEqual(points[1]["reserved"], 300000)
+        self.assertEqual(points[6]["reserved"], 0)
+
+        self.book(12, 300000, day=27)
+        account["balance"] = 303000
+        original = deepcopy(self.data)
+        after = self.view()
+        self.assertEqual(self.data, original)
+        self.assertEqual(after["balance"], 303000)
+        self.assertEqual(after["stats"][-1]["income"], 300000)
+        self.assertEqual(after["income"]["salaryHeld"], 300000)
+        self.assertEqual(
+            after["allowance"], dict(left=20000, ceiling=3000, days=5, usable=3000, daily=600)
+        )
+        self.assertEqual(after["forecast"]["points"][4]["reserved"], 300000)
+        self.assertEqual(after["forecast"]["points"][5]["reserved"], 0)
+        self.assertEqual(after["forecast"]["events"][0]["date"], "2027-01-27")
+        january = self.view(date(2027, 1, 1))
+        self.assertEqual(january["income"]["salaryHeld"], 0)
+        self.assertEqual(january["stats"][-1]["income"], 0)
+        self.assertEqual(january["balance"], 303000)
+        self.assertEqual(
+            january["allowance"], dict(left=60000, ceiling=303000, days=31, usable=60000, daily=1935)
+        )
+        december = ledger.overview(self.data, date(2027, 1, 1), "2026-12")
+        self.assertEqual(december["allowance"], dict(left=20000))
+
+    def test_expected_salary_cannot_fund_december_bills_or_virtual_savings(self):
+        self.data["budgets"]["2026-12"] = dict(
+            income=300000, fixed=2500, housing=0, limits={"Freizeit": 60000}
+        )
+        salary = self.book(11, 300000, day=28)
+        bill = self.book(11, -2500, "Telefon", "Anbieter", day=29)
+        for key in (salary, bill):
+            ledger.edit(self.data, key, dict(period="month"))
+        ledger.change(self.data, "goal", dict(name="Urlaub", kind="plan", rate=1500), NOW)
+        self.data["accounts"][self.key]["balance"] = 5000
+        v = self.view()
+        self.assertEqual(v["allowance"]["usable"], 1000)
+        self.assertEqual(v["forecast"]["points"][1]["reserved"], 301500)
+        self.assertEqual(v["forecast"]["points"][5]["reserved"], 1500)
+        self.book(12, 300000, day=27)
+        self.data["accounts"][self.key]["balance"] = 305000
+        self.assertEqual(self.view()["allowance"]["usable"], 1000)
+
+    def test_salary_month_uses_typical_payday_and_excludes_the_bonus(self):
+        for m in (9, 10, 11):
+            self.book(m, 300000, day=27)
+        latest = self.book(12, 350000, day=22)
+        self.book(12, 25000, "Kindergeld", "Familienkasse", day=27)
+        early = self.book(12, 100000, name="Zweiter Arbeitgeber", day=24)
+        ledger.edit(self.data, early, dict(period="month"))
+        self.data["accounts"][self.key]["balance"] = 478000
+        v = self.view()
+        self.assertEqual(v["stats"][-1]["pending"], 50000)
+        self.assertEqual(v["income"]["salaryHeld"], 300000)
+        self.assertTrue(v["income"]["sources"][0]["forNextMonth"])
+        self.assertFalse(v["income"]["sources"][1]["forNextMonth"])
+        self.assertEqual(v["income"]["sources"][0]["status"], "suggested")
+        self.assertFalse(any(e["cents"] == 300000 for e in v["forecast"]["events"]))
+        ledger.edit(self.data, latest, dict(incomeKind="salary", incomeExtra=50000))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 300000)
+        ledger.edit(self.data, early, dict(period="month", salaryMonth="next"))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 400000)
+        ledger.edit(self.data, latest, dict(period="month", salaryMonth="current"))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 100000)
+        ledger.edit(self.data, latest, dict(period="month", salaryMonth="auto", expected=250000))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 400000)
+        self.assertEqual(self.view()["forecast"]["points"][31]["salaryHeld"], 350000)
+        ledger.edit(self.data, latest, dict(period="month", status="ignored"))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 100000)
+        with self.assertRaises(ValueError):
+            ledger.edit(self.data, early, dict(period="month", salaryMonth="invalid"))
+
+    def test_retained_balance_from_before_payday(self):
+        key = self.book(12, 300000, day=25)
+        ledger.edit(self.data, key, dict(period="month"))
+        account = self.data["accounts"][self.key]
+        account["asof"] = "2026-12-24"
+        self.assertEqual(self.view()["income"]["salaryHeld"], 0)
+        account["asof"] = "2026-12-25"
+        self.assertEqual(self.view()["income"]["salaryHeld"], 300000)
+
+    def test_leap_day_shortfall_does_not_create_a_negative_daily_allowance(self):
+        self.data["budgets"]["2028-02"] = dict(
+            income=300000, fixed=0, housing=0, limits={"Freizeit": 10000}
+        )
+        ledger.ingest(self.data, self.key, 299999, [("2028-02-29", "Studio", "Gehalt", 300000, "")])
+        key = next(iter(self.data["entries"]))
+        ledger.edit(self.data, key, dict(period="month"))
+        v = self.view(date(2028, 2, 29))
+        self.assertEqual(v["allowance"], dict(left=10000, ceiling=-1, days=1, usable=0, daily=0))
+        self.assertEqual(v["forecast"]["points"][1]["reserved"], 0)
+        self.assertEqual(self.view(date(2028, 3, 1))["allowance"]["usable"], 10000)
+
+    def test_raise_uses_next_saved_plan_and_preserves_salary_preference(self):
+        for m in range(7, 13):
+            key = self.book(m, 300000 if m < 10 else 330000, day=22)
+        ledger.edit(self.data, key, dict(period="month", salaryMonth="next"))
+        december = dict(income=300000, fixed=40000, housing=90000, limits={"Freizeit": 25000})
+        january = dict(december, income=350000, limits={"Freizeit": 26000})
+        self.data["budgets"].update({"2026-12": december, "2027-01": january})
+        (offer,) = self.view()["income"]["raises"]
+        params = dict(id=offer["id"], decision="accept", previous=350000, amount=330000, income=380000)
+        ledger.change(self.data, "income-decision", params, NOW)
+        self.assertEqual(self.view()["plan"], december)
+        self.assertEqual(self.data["budgets"]["2027-01"], dict(january, income=380000))
+        self.assertEqual(self.view()["income"]["salaryHeld"], 330000)
+
     def test_raise_stable_and_confirmed_forecast(self):
         ids = self.salary([498200] * 3 + [518200] * 3)
         ledger.edit(self.data, ids[0], dict(period="month"))

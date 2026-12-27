@@ -24,6 +24,7 @@ TYPES = {
 }
 SPECIAL = {"bonus", "christmas", "holiday", "special"}
 EXCLUDED = {"tax", "refund"}
+NEXT_MONTH_PAYDAY = 25
 # Match exceptions before regular income, including payments from the same employer.
 PATTERNS = [
     (
@@ -324,6 +325,32 @@ def detect_raise(items, current):
     return dict(id=first["id"], since=first["date"][:7], months=split, old=old, new=new, delta=new - old)
 
 
+def allocate_salary(group, settings, items, account, current):
+    """Keep the regular share of a late paycheck for the following calendar month."""
+    from ledger import shift
+
+    mode = settings.get("salaryMonth", "auto")
+    # A single early payment (e.g. Christmas) should follow the usual payday.
+    payday = group.get("payDay", int(items[0]["date"][-2:]))
+    following = mode == "next" or (mode == "auto" and payday >= NEXT_MONTH_PAYDAY)
+    group.update(salaryMonth=mode, forNextMonth=following)
+    if not following:
+        return 0
+
+    today = current.isoformat()
+    start = current.replace(day=1).isoformat()
+    # A retained CSV balance may predate this credit.
+    cutoff = min(account.get("asof") or today, today)
+    held = 0
+    for row in items:
+        row["forNextMonth"] = True
+        if start <= row["date"] <= cutoff:
+            held += base_amount(row)
+    if start <= items[0]["date"] <= today:
+        group["budgetFrom"] = shift(current, "month").isoformat()[:7]
+    return held
+
+
 def summarize(data, rows, series, current):
     by_series = defaultdict(list)
     for row in rows:
@@ -333,6 +360,7 @@ def summarize(data, rows, series, current):
             by_series[row["series"]].append(row)
     sources = []
     offers = []
+    salary_held = 0
     for group in series:
         items = by_series.get(group["id"])
         if not items:
@@ -348,6 +376,9 @@ def summarize(data, rows, series, current):
             estimate = base_amount(latest)
         offer = detect_raise(items, current) if kind == "salary" and period == "month" else None
         settings = data["series"].get(group["id"], {})
+        if kind == "salary" and period == "month":
+            account = data["accounts"][latest["account"]]
+            salary_held += allocate_salary(group, settings, items, account, current)
         if offer:
             decision = data.get("incomeDecisions", {}).get(offer["id"])
             estimate = offer["new"] if decision == "accept" else offer["old"]
@@ -386,6 +417,8 @@ def summarize(data, rows, series, current):
     bonuses, seasonal = bonus_suggestions(rows, current)
     return dict(
         types=TYPES,
+        nextMonthPayday=NEXT_MONTH_PAYDAY,
+        salaryHeld=salary_held,
         bonuses=bonuses,
         seasonal=seasonal,
         sources=sources,
@@ -421,17 +454,20 @@ def decide_bonus(data, fields, current):
 
 
 def apply_raise(data, fields, current, view, amount, series):
-    now = current.isoformat()[:7]
-    plan = view["plan"]
+    source = next(s for s in view["income"]["sources"] if s["id"] == series)
+    month = source.get("budgetFrom", current.isoformat()[:7])
+    plan = data["budgets"].get(month, view["plan"])
     if fields.get("previous") != plan["income"] or fields.get("amount") != amount:
         raise ValueError("Die Beträge haben sich geändert. Bitte neu laden.")
-    data["budgets"][now] = dict(
+    data["budgets"][month] = dict(
         income=number(fields["income"]),
         housing=plan["housing"],
         fixed=plan["fixed"],
         limits=plan["limits"].copy(),
     )
-    data["series"][series] = dict(period="month", status="confirmed")
+    settings = data["series"].setdefault(series, {})
+    settings.update(period="month", status="confirmed")
+    settings.pop("expected", None)
 
 
 def decide(data, fields, current):

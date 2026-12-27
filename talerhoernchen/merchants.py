@@ -3,51 +3,91 @@
 import re
 import unicodedata
 
-# Simple Icons slug, display name, tile colour, default debit category, extra aliases
+# Slug, display name, debit category, aliases
 BRANDS = [
-    ("aldinord", "ALDI Nord", "17539b", "Lebensmittel", []),
-    ("aldisud", "ALDI Süd", "00549e", "Lebensmittel", ["aldi sued"]),
-    ("amazon", "Amazon", "192435", "Einkäufe", ["amzn", "amazon eu", "amznmktplace"]),
-    ("apple", "Apple", "242833", "Digitales", ["apple.com/bill"]),
-    ("aral", "Aral", "0063ad", "Mobilität", []),
+    ("aldinord", "ALDI Nord", "Lebensmittel", []),
+    ("aldisud", "ALDI Süd", "Lebensmittel", ["aldi sued"]),
+    ("amazon", "Amazon", "Einkäufe", ["amzn", "amazon eu", "amznmktplace"]),
+    ("apple", "Apple", "Digitales", ["apple.com/bill"]),
+    ("aral", "Aral", "Mobilität", []),
     (
         "deutschebahn",
         "Deutsche Bahn",
-        "ec0016",
         "Mobilität",
         ["db fernverkehr", "db vertrieb", "db regio"],
     ),
-    ("deutschepost", "Deutsche Post", "ffcc00", "Sonstiges", []),
-    ("dhl", "DHL", "ffcc00", "Sonstiges", []),
-    ("dm", "dm", "002878", "Drogerie", ["dm-drogerie markt", "dm drogeriemarkt"]),
-    ("ebay", "eBay", "1364dc", "Einkäufe", []),
-    ("edeka", "EDEKA", "13569e", "Lebensmittel", []),
-    ("github", "GitHub", "252936", "Digitales", []),
-    ("google", "Google", "4285f4", "Digitales", []),
-    ("ikea", "IKEA", "0058a3", "Wohnen", []),
-    ("kaufland", "Kaufland", "df051a", "Lebensmittel", []),
-    ("klarna", "Klarna", "ffa7c2", "", []),
-    ("lidl", "Lidl", "0050aa", "Lebensmittel", []),
-    ("mcdonalds", "McDonald’s", "d41622", "Gastronomie", ["mcdonalds"]),
-    ("mediamarkt", "MediaMarkt", "df001a", "Einkäufe", ["media markt"]),
-    ("netflix", "Netflix", "101113", "Freizeit", []),
-    ("o2", "O₂", "152d85", "Telefon & Internet", ["telefonica germany", "telefónica germany"]),
-    ("openai", "OpenAI", "0e8b71", "Digitales", []),
-    ("paypal", "PayPal", "003087", "", []),
-    ("penny", "PENNY", "cd141f", "Lebensmittel", []),
-    ("rewe", "REWE", "cc071e", "Lebensmittel", []),
-    ("rossmann", "ROSSMANN", "b6172b", "Drogerie", []),
-    ("saturn", "SATURN", "df5409", "Einkäufe", []),
-    ("shell", "Shell", "d6291e", "Mobilität", []),
-    ("spotify", "Spotify", "1ed760", "Freizeit", []),
-    ("steam", "Steam", "172d47", "Freizeit", []),
-    ("tmobile", "Telekom", "e20074", "Telefon & Internet", ["t mobile"]),
-    ("uber", "Uber", "121212", "Mobilität", []),
-    ("vodafone", "Vodafone", "e60000", "Telefon & Internet", []),
-    ("youtube", "YouTube", "ff0000", "Freizeit", []),
-    ("zalando", "Zalando", "f36116", "Einkäufe", []),
+    ("deutschepost", "Deutsche Post", "Sonstiges", []),
+    ("dhl", "DHL", "Sonstiges", []),
+    ("dm", "dm", "Drogerie", ["dm-drogerie markt", "dm drogeriemarkt"]),
+    ("ebay", "eBay", "Einkäufe", []),
+    ("edeka", "EDEKA", "Lebensmittel", []),
+    ("github", "GitHub", "Digitales", []),
+    ("google", "Google", "Digitales", []),
+    ("ikea", "IKEA", "Wohnen", []),
+    ("kaufland", "Kaufland", "Lebensmittel", []),
+    ("klarna", "Klarna", "", []),
+    ("lidl", "Lidl", "Lebensmittel", []),
+    ("mcdonalds", "McDonald’s", "Gastronomie", ["mcdonalds"]),
+    ("mediamarkt", "MediaMarkt", "Einkäufe", ["media markt"]),
+    ("netflix", "Netflix", "Freizeit", []),
+    ("o2", "O₂", "Telefon & Internet", ["telefonica germany", "telefónica germany"]),
+    ("openai", "OpenAI", "Digitales", []),
+    ("paypal", "PayPal", "", []),
+    ("penny", "PENNY", "Lebensmittel", []),
+    ("rewe", "REWE", "Lebensmittel", []),
+    ("rossmann", "ROSSMANN", "Drogerie", []),
+    ("saturn", "SATURN", "Einkäufe", []),
+    ("shell", "Shell", "Mobilität", []),
+    ("spotify", "Spotify", "Freizeit", []),
+    ("steam", "Steam", "Freizeit", []),
+    ("tmobile", "Telekom", "Telefon & Internet", ["t mobile"]),
+    ("uber", "Uber", "Mobilität", []),
+    ("vodafone", "Vodafone", "Telefon & Internet", []),
+    ("youtube", "YouTube", "Freizeit", []),
+    ("zalando", "Zalando", "Einkäufe", []),
 ]
-LOGOS = {slug: [name, "#" + color] for slug, name, color, *_ in BRANDS}
+# These matches only supply artwork. Keep the original payee, grouping and category.
+# Match specific companies before generic names such as "Stadtwerke" or "Parkhaus".
+COMPANY_LOGOS = [
+    ("action", "Action", r"^action(?: deutschland)?$"),
+    ("deutschegiganetz", "Deutsche GigaNetz", r"deutsche giga ?netz"),
+    ("dfv", "Deutsche Familienversicherung", r"deutsche familienversicherung"),
+    ("dps", "Dinslakener Parkhaus", r"dinslakener parkhaus"),
+    ("erenja", "Erenja", r"erenja"),
+    ("ernsting", "Bäckerei Ernsting", r"b(?:ä|ae)ckerei (?:konditorei )?ernsting"),
+    ("familienkasse", "Familienkasse", r"familien ?kasse"),
+    (
+        "arbeitsagentur",
+        "Bundesagentur für Arbeit",
+        r"bundesagentur f(?:ü|ue)r arbeit",
+    ),
+    ("nanunana", "Nanu-Nana", r"nanu ?nana"),
+    ("netto", "Netto Marken-Discount", r"netto marken ?discount"),
+    ("picnic", "Picnic", r"picnic"),
+    ("stadtwerkevoerde", "Stadtwerke Voerde", r"stadtwerke voerde"),
+    ("toom", "toom Baumarkt", r"toom"),
+    ("toros", "Toros Döner Voerde", r"toros d(?:ö|oe)ner voerd?e"),
+    ("trinkgut", "trinkgut", r"trink ?gut|^getr(?:ä|ae)nke ?super ?markt voerde$"),
+    ("volksbank", "Volksbank", r"volksbank(?:en)?"),
+]
+GENERIC_ICONS = [
+    ("bakery", "Bäckerei", r"\w*b(?:ä|ae)ckerei"),
+    ("doener", "Döner", r"d(?:ö|oe)ner(?:imbiss|haus)?"),
+    ("drinks", "Getränkemarkt", r"getr(?:ä|ae)nke ?(?:super ?)?markt"),
+    ("hardware", "Baumarkt", r"baumarkt"),
+    ("insurance", "Versicherung", r"\w*versicherung(?:en)?"),
+    ("parking", "Parkhaus", r"parkhaus|parkplatz|tiefgarage"),
+    ("stadtwerke", "Stadtwerke", r"stadtwerke"),
+]
+LOGOS = {
+    slug: dict(name=name, file=slug + ".png")
+    for slug, name, *_ in [*BRANDS, *COMPANY_LOGOS, *GENERIC_ICONS]
+}
+LOGOS["familienkasse"]["file"] = LOGOS["arbeitsagentur"]["file"]
+ICON_PATTERNS = [
+    (re.compile(rf"\b(?:{pattern})\b"), slug) for slug, _, pattern in [*COMPANY_LOGOS, *GENERIC_ICONS]
+]
+
 CATEGORIES = [
     "Wohnen",
     "Lebensmittel",
@@ -73,12 +113,19 @@ def normalize(text):
 
 ALIASES = [
     (" " + normalize(term) + " ", slug, category)
-    for slug, name, _, category, aliases in BRANDS
+    for slug, name, category, aliases in BRANDS
     for term in (name, *aliases)
 ]
 
 
 PROCESSORS = {"paypal", "klarna"}
+
+
+def extra_icon(name):
+    party = normalize(name)
+    if party == "aldi":
+        return "aldisud"
+    return next((slug for pattern, slug in ICON_PATTERNS if pattern.search(party)), "")
 
 
 def identify(name, purpose, cents, *, skip_processors=False):
@@ -93,8 +140,15 @@ def identify(name, purpose, cents, *, skip_processors=False):
     if cents > 0:
         return "", "Einkommen"
     for pattern, category in (
-        (r"miete|kaltmiete|warmmiete|hausverwaltung", "Wohnen"),
-        (r"strom|stadtwerke|energie|gasabschlag", "Energie"),
+        (
+            r"miete|kaltmiete|warmmiete|wohnungsmiete|mietzahlung|hausverwaltung|hausgeld|"
+            r"nebenkosten|nebenkostenabschlag|betriebskosten|wasserabschlag|wasserverband",
+            "Wohnen",
+        ),
+        (
+            r"strom|stromabschlag|stadtwerke|energie|gasabschlag|erdgas|fernwärme|heizkosten",
+            "Energie",
+        ),
         (r"versicherung|versicherungen|haftpflicht", "Versicherungen"),
         (r"aldi|supermarkt|bäckerei", "Lebensmittel"),
         (r"apotheke|medizin", "Gesundheit"),
@@ -113,7 +167,9 @@ def automatic(name, purpose, cents):
         shop, suggested = identify(name, purpose, cents, skip_processors=True)
         if shop:
             slug, category = shop, suggested
-    return (LOGOS[slug][0] if slug else name), slug, category
+    if slug:
+        return LOGOS[slug]["name"], slug, category
+    return name, extra_icon(name), category
 
 
 def label(value, limit=80, *, optional=False):
@@ -170,7 +226,7 @@ def validate_rule(fields):
         if field in ("min", "max"):
             value = number(value)
         else:
-            value = label(value, 200)
+            value = label(value, 500 if field == "exact" else 200)
             if not normalize(value):
                 raise ValueError("Bitte einen Suchbegriff eingeben.")
         clean.append(dict(field=field, value=value, join="and" if c.get("join") == "and" else "or"))
@@ -186,7 +242,7 @@ def validate_rule(fields):
 def test_condition(row, condition):
     field, val = condition["field"], condition["value"]
     if field == "direction":
-        return val == ("in" if row["cents"] > 0 else "out")
+        return row["cents"] != 0 and val == ("in" if row["cents"] > 0 else "out")
     if field == "account":
         return row["account"] == val
     if field == "min":
@@ -220,11 +276,17 @@ def decorate(row, rules, own_ibans):
         category = "Umbuchung"
     for rule in rules:
         if rule["active"] and rule_matches(item, rule):
+            if "rule" not in item:
+                item["rule"] = rule["id"]
+                category = rule["category"] or category
+            # A category for a payment service must not rename every shop it processes.
+            if rule.get("categoryOnly"):
+                continue
             shop = rule["name"]
-            item["rule"] = rule["id"]
             if rule["logo"] != "auto":
                 logo = rule["logo"]
-            category = rule["category"] or category
+            elif not logo:
+                logo = extra_icon(shop)
             break
     item.update(shop=shop, logo=logo, manual="category" in row, category=row.get("category", category))
     return item

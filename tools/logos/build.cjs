@@ -1,0 +1,91 @@
+// Render the local artwork once. The app only needs the finished PNG files.
+const fs = require('node:fs')
+const path = require('node:path')
+const { chromium } = require('playwright')
+const { tiles, symbols } = require('./palette.cjs')
+
+const root = path.resolve(__dirname, '../../talerhoernchen/static')
+const sources = path.join(__dirname, 'sources')
+const output = path.join(root, 'logos')
+const ink = {
+  spotify: '#17231f',
+  klarna: '#17231f',
+  dhl: '#17231f',
+  deutschepost: '#17231f',
+  netflix: '#ff1624',
+}
+const types = { '.svg': 'svg+xml', '.png': 'png', '.jpg': 'jpeg' }
+
+async function build() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined })
+  try {
+    const page = await browser.newPage({ viewport: { width: 128, height: 128 } })
+    await page.route('**/*', (route) => route.abort())
+    const sprite = fs.readFileSync(path.join(root, 'icons.svg'), 'utf8')
+    await page.setContent(`
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+      <style>
+        body { margin: 8px; background: white; }
+        main { width: 112px; height: 112px; display: grid; place-items: center; overflow: hidden; }
+        img { width: 112px; height: 112px; object-fit: contain; }
+        i { width: 90px; height: 90px; mask: center / contain no-repeat; }
+        svg { width: 68px; height: 68px; fill: none; stroke: white; stroke-width: 1.8;
+              stroke-linecap: round; stroke-linejoin: round; }
+        .tile, #picnic, #dps, #toros { border-radius: 24px; }
+        /* Use the compact mark on the left of the horizontal logos. */
+        #deutschegiganetz img { object-fit: cover; object-position: left; }
+        #dps { background: #80082b; }
+        #dps img { height: 52px; object-fit: cover; object-position: left;
+                   clip-path: polygon(0 0, 100% 0, 100% 76%, 44% 76%, 44% 100%, 0 100%); }
+        /* Only the wordmark at the top of the profile picture belongs in the icon. */
+        #toros { background: #c6b293; }
+        #toros img { width: 180px; height: 32px; object-fit: cover; object-position: center 8%;
+                     margin-inline: -34px; }
+      </style>
+      <div hidden>${sprite}</div><main></main>`)
+    const assets = new Map()
+    for (const file of fs.readdirSync(sources).sort()) {
+      const { name, ext } = path.parse(file)
+      if (!types[ext]) continue
+      if (assets.has(name) || symbols[name]) throw Error(`Duplicate logo: ${name}`)
+      const data = fs.readFileSync(path.join(sources, file)).toString('base64')
+      assets.set(name, { src: `data:image/${types[ext]};base64,${data}`, bg: tiles[name], fg: ink[name] })
+    }
+    for (const [name, [symbol, bg]] of Object.entries(symbols)) assets.set(name, { symbol, bg })
+    fs.mkdirSync(output, { recursive: true })
+    for (const [name, asset] of assets) {
+      await page.evaluate(
+        async ({ name, src, bg, fg, symbol }) => {
+          const box = document.querySelector('main')
+          box.id = name
+          box.className = bg ? 'tile' : ''
+          box.style.backgroundColor = bg || ''
+          if (symbol) {
+            if (!document.getElementById(symbol)) throw Error(`Unknown symbol: ${symbol}`)
+            box.innerHTML = `<svg><use href="#${symbol}"></use></svg>`
+          } else {
+            const img = new Image()
+            img.src = src
+            await img.decode()
+            if (bg) {
+              const mask = document.createElement('i')
+              mask.style.backgroundColor = fg || 'white'
+              mask.style.maskImage = `url("${src}")`
+              box.replaceChildren(mask)
+            } else box.replaceChildren(img)
+          }
+        },
+        { name, ...asset },
+      )
+      await page.screenshot({ path: path.join(output, name + '.png') })
+    }
+    console.log(`Rendered ${assets.size} logos`)
+  } finally {
+    await browser.close()
+  }
+}
+
+build().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})
