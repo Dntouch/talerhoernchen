@@ -4,6 +4,7 @@ import {
   actions,
   d,
   info,
+  bankOptions,
   ui,
   dialog,
   show,
@@ -37,7 +38,7 @@ actions.csv = (target = '') => {
   const selected = d.accounts.find((a) => a.id === target)
   if (info.demo) {
     show(
-      'DKB-CSV importieren',
+      'CSV importieren',
       h`<div class="stack">
       ${note('Echte Umsätze gehören in deinen persönlichen Tresor. Der Import ist in der geteilten Demo gesperrt.')}
       <p>Schalte in Home Assistant den Demomodus aus und lass FinTS ausgeschaltet. Starte die App neu und öffne den Tresor. Lokal kannst du den Startmodus --offline verwenden.</p>
@@ -46,15 +47,16 @@ actions.csv = (target = '') => {
     return
   }
   show(
-    'DKB-CSV importieren',
+    'CSV importieren',
     h`<form id="csvFile" class="stack" autocomplete="off">
     ${
       selected?.csv
         ? h`<div><b>${selected.name}</b>${csvStatus(selected)}
       <small>Letzte Datei mit Buchungen vom ${long(selected.csv.first)} bis ${long(selected.csv.last)}</small></div>
       ${note('Der neue Zeitraum darf sich mit dem letzten überschneiden. Bereits erfasste Buchungen werden übersprungen.')}`
-        : h`<p>Wähle die Umsatzliste eines Giro- oder Tagesgeldkontos aus dem DKB-Webbanking.</p>`
+        : h`<p>Wähle die Umsatzliste eines Giro- oder Tagesgeldkontos aus dem Webbanking deiner Bank.</p>`
     }
+    ${select('bank', 'Bank der Umsatzliste', bankOptions(), selected?.bank || 'dkb')}
     <label class="field">CSV-Datei
       <input type="file" name="file" required accept=".csv,text/csv">
       <small>Bis 4 MiB und 10.000 Umsätze · ein Konto pro Datei</small>
@@ -76,16 +78,22 @@ actions.csv = (target = '') => {
     ${submit('Vorschau anzeigen', 'eye')}
   </form>`,
   )
-  form('csvFile', async (v, f) => {
+  const formEl = form('csvFile', async (v, f) => {
     if (!v.file.size || v.file.size > 4 * 1024 * 1024)
       throw Error('Bitte eine CSV-Datei mit höchstens 4 MiB wählen.')
-    const result = await api('csv-preview', v.file, v.target || '')
+    const result = await api('csv-preview', v.file, v.target || '', v.bank)
     if (!dialog.open || !f.isConnected) {
       await api('csv-cancel', { token: result.token }).catch(() => {})
       return
     }
     preview(result)
   })
+  const targetField = formEl.elements.namedItem('target')
+  if (targetField)
+    targetField.onchange = () => {
+      const account = d.accounts.find((a) => a.id === targetField.value)
+      if (account?.bank || account?.csv || account?.iban) formEl.elements.bank.value = account.bank || 'dkb'
+    }
 }
 
 function preview(p) {
@@ -95,7 +103,7 @@ function preview(p) {
   modes.push(['manual', 'Aktuellen Saldo eingeben'])
   const canSave = p.added + p.duplicates > 0
   show(
-    'Import prüfen',
+    p.bank + ' · Import prüfen',
     h`<form id="csvReview" class="stack" autocomplete="off">
     <div class="csvSummary">
       <div class="spread"><b>${p.existing ? p.account : 'Neues Konto'}</b><span>${p.suffix ? 'IBAN ·· ' + p.suffix : 'Ohne IBAN'}</span></div>

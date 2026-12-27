@@ -16,6 +16,7 @@ from werkzeug.exceptions import NotFound
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
 from test_dkb_csv import ORIGINAL, BUY
+from test_vault import legacy, OLD, NEW
 
 logging.getLogger("waitress.queue").setLevel(logging.ERROR)
 screens = os.environ.get("SCREENSHOTS")
@@ -230,21 +231,134 @@ def test_csv(page, url):
     page.wait_for_selector("#bookings:has-text('3 Buchungen')")
     click(page, "go", "settings")
     page.wait_for_selector('button.row:has-text("1.999,01")')
+    click(page, "csv")
+    assert page.locator("#csvFile [name=bank] option").count() == 11
+    page.select_option("#csvFile [name=bank]", value="ing")
+    page.select_option("#csvFile [name=target]", value="new")
+    select_file(
+        (
+            "Buchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n"
+            "01.01.2025;01.01.2025;Blumenladen;Einkauf;Tulpen;150,00;EUR;-12,34;EUR"
+        ).encode()
+    )
+    page.fill("#csvBalance input", "150,00")
+    page.click("#csvReview button[type=submit]")
+    click(page, "go", "settings")
+    page.locator('button.row:has-text("ING-Girokonto")').click()
+    page.locator('#account [data-act="csv"]').click()
+    assert page.locator("#csvFile [name=bank]").input_value() == "ing"
+    click(page, "close")
     click(page, "lock")
     page.wait_for_selector("#unlock")
     assert "REWE" not in page.content()
+
+
+def test_security(page, url):
+    page.goto(url + "legacy/")
+    page.fill("#unlock [name=password]", OLD)
+    page.click("#unlock button[type=submit]")
+    click(page, "exitSetup")
+    click(page, "go", "settings")
+    click(page, "security")
+    page.wait_for_selector("#security:has-text('Format 2 ist verfügbar')")
+    capture(page, "security")
+    with page.expect_download() as downloaded:
+        click(page, "backup")
+    assert downloaded.value.path().read_bytes().startswith(b"Talerhoernchen\x01")
+    page.set_viewport_size({"width": 390, "height": 840})
+    capture(page, "security-mobile")
+    page.select_option("#security [name=fileAction]", value="replace")
+    with page.expect_download() as downloaded:
+        page.click("#makeKey")
+    keyfile = {
+        "name": "Key.talerkey",
+        "mimeType": "application/octet-stream",
+        "buffer": downloaded.value.path().read_bytes(),
+    }
+    page.set_input_files("#newKey input", keyfile)
+    page.check("#security [name=change]")
+    page.fill("#security [name=newPassword]", NEW)
+    page.fill("#security [name=again]", NEW)
+    page.wait_for_selector("#pwLabel:has-text('Lokale Schätzung')", state="visible")
+    page.wait_for_selector("#pwMeter:not([value='0'])")
+    page.fill("#security [name=password]", OLD)
+    page.click("#security button[type=submit]")
+    page.wait_for_selector("#unlock [name=keyfile]")
+    page.reload()
+    page.fill("#unlock [name=password]", NEW)
+    page.set_input_files("#unlock [name=keyfile]", keyfile)
+    page.click("#unlock button[type=submit]")
+    page.wait_for_selector('.forecast:has-text("123,45")')
+    click(page, "lock")
+
+
+def test_bank_steps(page, url):
+    # The backend remains offline. Simulate only the browser conversation.
+    def show_bank_ui(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "fints": True})
+
+    page.route("**/csv/api/info", show_bank_ui)
+    responses = iter(
+        [
+            dict(stage="method", choices={"900": "TAN-Test", "901": "App"}),
+            dict(stage="tan", challenge="<b>Testfreigabe</b>"),
+            dict(stage="selection", accounts=["DEMO1234"]),
+            dict(stage="done", count=0),
+        ]
+    )
+    page.route("**/csv/api/status", lambda r: r.fulfill(json=next(responses)))
+    replies = []
+
+    def answer(route):
+        replies.append(route.request.post_data_json)
+        route.fulfill(json={"ok": True})
+
+    page.route("**/csv/api/sync", answer)
+    page.route("**/csv/api/select", answer)
+    page.goto(url + "csv/")
+    page.fill("#unlock [name=password]", "CSV Test mit Umlauten äöü")
+    page.click("#unlock button[type=submit]")
+    click(page, "sync")
+    click(page, "bankSync")
+    page.fill("#sync [name=pin]", "test")
+    page.select_option("#sync [name=bank]", "sparkasse")
+    assert not page.locator("#sync [name=pin]").input_value()
+    assert page.locator("#sync button[type=submit]").is_disabled()
+    page.select_option("#sync [name=route]", "10050000")
+    assert page.locator("#sync [name=blz]").input_value() == "10050000"
+    assert "banking-be3." in page.locator("#bankUrl").inner_text()
+    capture(page, "fints-mobile")
+    for key in ["login", "pin", "product"]:
+        page.fill("#sync [name=" + key + "]", "test")
+    page.click("#sync button[type=submit]")
+    page.select_option("#bankStep [name=method]", "901")
+    page.click("#bankStep button[type=submit]")
+    page.fill("#bankStep [name=tan]", "123456")
+    assert "<b>Testfreigabe</b>" in page.locator("#bankStep").inner_text()
+    page.click("#bankStep button[type=submit]")
+    page.select_option("#selectAccounts select", "budget")
+    page.click("#selectAccounts button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert replies[0]["bank"] == "sparkasse"
+    assert replies[1:] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": "budget"}}]
+    click(page, "lock")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         csv_root = Path(folder) / "csv"
         csv_root.mkdir()
+        old_root = Path(folder) / "legacy"
+        old_root.mkdir()
+        legacy(old_root / "konto.vault")
         app = DispatcherMiddleware(
             NotFound(),
             {
                 "/demo": create_app(folder, True, True),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
+                "/legacy": create_app(old_root, False, True),
             },
         )
         server = create_server(app, host="127.0.0.1", port=0)
@@ -267,6 +381,8 @@ if __name__ == "__main__":
             test_views(page, url)
             test_offline(page, url)
             test_csv(page, url)
+            test_security(page, url)
+            test_bank_steps(page, url)
             assert not errors, errors
             print("Browser OK")
         except Exception:

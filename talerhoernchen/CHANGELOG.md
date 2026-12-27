@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.3.0
+
+- Zehn weitere Bankprofile neben der DKB. Die CSV-Vorschau berücksichtigt unter anderem getrennte Soll- und Habenbeträge, mehrere Währungsspalten und eigene Konten in den Buchungszeilen.
+- Optionale FinTS-Anbindung mit vorgegebenen Bankservern und Freigabe per App oder TAN. Bei Sparkassen sind drei Institute hinterlegt. Bankdialoge wurden ausschließlich simuliert.
+- Neue Tresore verwenden Format 2. Bestehende Tresore behalten Format 1, bis du die Aktualisierung unter **Einstellungen → Tresorsicherheit** bestätigst. Lade vorher eine verschlüsselte Sicherung herunter.
+- Lokale Passwortstärkeanzeige, Passwortwechsel, wählbares Argon2id-Profil, zweites Verschlüsselungsverfahren und optionale Schlüsseldatei. Bewahre die Datei getrennt vom Tresor auf. Ältere App-Versionen öffnen Format 2 nicht.
+
 ## 0.2.0
 
 - DKB-CSV-Import für Girokonten und Tagesgeld im persönlichen Tresor. FinTS kann dauerhaft ausgeschaltet bleiben.

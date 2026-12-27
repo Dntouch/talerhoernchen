@@ -8,6 +8,7 @@ import {
   d,
   ui,
   info,
+  bankOptions,
   icon,
   dot,
   logo,
@@ -40,8 +41,8 @@ import {
   periodName,
   roles,
   init,
-  unlock,
 } from './core.js'
+import { unlockFields, bindUnlock } from './security.js'
 import './overview.js'
 import './bookings.js'
 import './savings.js'
@@ -105,23 +106,17 @@ pages.lock = () => {
     <h1>${create ? 'Tresor einrichten' : 'Tresor öffnen'}</h1>
     <p>${create ? 'Deine Finanzdaten werden lokal verschlüsselt. Wähle ein eigenes Passwort mit mindestens 12 Zeichen.' : 'Gib dein Tresorpasswort ein, um deine Daten zu öffnen.'}</p>
     <form class="stack" id="unlock" autocomplete="off">
-    ${field('password', 'Tresorpasswort', '', 'password', h`required minlength="12" maxlength="1024" autocomplete="off"`)}
-    ${create && field('again', 'Passwort wiederholen', '', 'password', h`required autocomplete="off"`)}
-    ${create && note('Ohne dieses Passwort kannst du auch eine Sicherung nicht mehr öffnen.', 'amber')}
+    ${unlockFields(create)}
     ${submit(create ? 'Tresor erstellen' : 'Entsperren', create ? 'lock' : 'key-round')}</form>`)
-  form('unlock', async (v, f) => {
-    if (create && v.again !== v.password) throw Error('Die Passwörter stimmen nicht überein.')
-    f.reset()
-    await unlock(v.password, create)
-  })
+  bindUnlock(create)
 }
 pages.settings = () => {
   $('#main').innerHTML = h`${title('Einstellungen', '', 'home')}<div class="grid two">
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
-    ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban ? 'DKB ·· ' + a.iban.slice(-4) : 'Manuell'}</small></span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
+    ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small></span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
     ${!d.accounts.length && empty('Importiere deine erste CSV-Datei oder lege ein manuelles Konto an.')}
-    ${btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'row')}
-    ${info.fints && btn('bankSync', 'DKB per FinTS abrufen', 'secondary full')}</article>
+    ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
+    ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary full')}</article>
     <article>${header('Zuordnungen & Zugriff')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
     ${btn('walk', h`${dot('list-checks', 'blue')}<b class="grow">Einrichtung ansehen</b>${icon('chevron-right')}`, 'row')}
@@ -129,12 +124,16 @@ pages.settings = () => {
       info.demo
         ? btn('demo', h`${dot('refresh-cw', 'orange')}Demo verwalten`, 'row')
         : h`
-      ${d.login && btn('forget', 'DKB-Anmeldenamen vergessen', 'row')}
+      ${btn('security', h`${dot('shield-check')}<span class="grow"><b>Tresorsicherheit</b><small>Format ${d.vault.version} · ${d.vault.algorithm}</small></span>${d.vault.upgrade && h`<span class="pill orange">Update</span>`}${icon('chevron-right')}`, 'row')}
+      ${Object.keys(d.logins).length > 0 && btn('forget', 'Alle Bank-Anmeldenamen vergessen', 'row')}
       ${btn('lock', h`${dot('lock')}Tresor sperren`, 'row')}${note('Der Tresor sperrt sich nach 15 Minuten ohne Aktivität. Nur eine Sitzung kann gleichzeitig geöffnet sein.')}`
     }
     </article></div>`
 }
-actions.forget = () => save('forget', {}, 'Anmeldename entfernt')
+actions.forget = () =>
+  confirmAction('Alle gemerkten Bank-Anmeldenamen aus dem Tresor entfernen?', () =>
+    save('forget', {}, 'Anmeldenamen entfernt'),
+  )
 actions.account = (key) => {
   const a = d.accounts.find((x) => x.id === key)
   show(
@@ -188,13 +187,13 @@ pages.wizard = () => {
     1: h`<div class="safe">${icon('vault', 60)}</div><h1>Tresor einrichten</h1>
       ${note(info.demo ? 'In der Demo brauchst du kein Passwort. Persönliche Finanzdaten liegen später in einem eigenen verschlüsselten Tresor.' : 'Dein Tresor ist eingerichtet und entsperrt.')}
       ${btn('step', 'Weiter zur Kontoauswahl', 'primary full', '2')}`,
-    2: h`<h1>Konto verbinden</h1><p>${info.demo ? 'Im Demomodus sind drei Beispielkonten vorbereitet.' : 'Du kannst direkt mit einer DKB-CSV starten. Das Konto wird beim ersten Import angelegt. Dafür brauchst du keine Banking-PIN.'}</p>
+    2: h`<h1>Konto verbinden</h1><p>${info.demo ? 'Im Demomodus sind drei Beispielkonten vorbereitet.' : 'Du kannst direkt mit einer CSV-Datei starten. Das Konto wird beim ersten Import angelegt. Dafür brauchst du keine Banking-PIN.'}</p>
       ${
         info.demo
           ? btn('step', 'Beispielkonten ansehen', 'primary full', '3')
           : h`
-      ${btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'primary full')}
-      ${info.fints && btn('bankSync', 'DKB per FinTS verbinden', 'secondary full')}
+      ${btn('csv', h`${icon('file-up')} CSV importieren`, 'primary full')}
+      ${info.fints && btn('bankSync', 'Per FinTS verbinden', 'secondary full')}
       ${btn('account', 'Manuelles Konto anlegen', 'secondary full')}
       ${d.accounts.length > 0 && btn('step', 'Vorhandene Konten verwenden', 'primary full', '3')}`
       }`,
@@ -222,8 +221,8 @@ actions.sync = () => {
     'Umsätze aktualisieren',
     h`<div class="stack">${info.demo && note('Beispieldaten vom 27.12.2026. Die Demo nimmt keine Verbindung zur Bank auf.')}
       ${csvAccounts.map((a) => btn('csv', h`${dot('file-up')}<span class="grow"><b>${a.name}</b>${csvStatus(a)}</span>${icon('chevron-right')}`, 'row', a.id))}
-      ${!info.demo && btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'primary')}
-      ${info.fints && btn('bankSync', 'DKB per FinTS abrufen', 'secondary')}
+      ${!info.demo && btn('csv', h`${icon('file-up')} CSV importieren`, 'primary')}
+      ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary')}
       ${d.accounts.some((a) => !a.iban) && btn('newBooking', 'Buchung erfassen', info.demo ? 'primary' : 'secondary')}
       ${btn('account', 'Manuelles Konto anlegen', 'secondary')}
       ${info.demo && btn('walk', 'Einrichtung ansehen', 'secondary')}</div>`,
@@ -232,25 +231,62 @@ actions.sync = () => {
 actions.bankSync = () => {
   if (!info.fints) return
   show(
-    'DKB verbinden',
+    'Bank per FinTS verbinden',
     h`<form class="stack" id="sync" autocomplete="off">
-    ${note('Nur Lesezugriff. Bestätige gegebenenfalls den Abruf in der DKB-App.')}
-    ${field('login', 'Anmeldename', d.login, 'text', h`required maxlength="128"`)}
-    ${check('remember', 'Anmeldename im Tresor merken', !!d.login)}
+    ${note('Experimenteller Lesezugriff. Prüfe Bank und Server vor der Anmeldung. Bestätige ausschließlich deinen Kontenabruf.', 'amber')}
+    ${select('bank', 'Bank', bankOptions(), d.accounts.find((a) => a.bank)?.bank || 'dkb')}
+    <div id="routeChoice" class="stack"></div>
+    ${field('blz', 'Bankleitzahl', '', 'text', h`required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off"`)}
+    <small id="bankUrl"></small>
+    ${field('login', 'Anmeldename / Benutzerkennung', '', 'text', h`required maxlength="128"`)}
+    ${check('remember', 'Anmeldename im Tresor merken', false)}
+    <details class="securityOptions"><summary>Optionale Angaben der Bank</summary><div class="stack">
+    ${field('medium', 'Bezeichnung des TAN-Mediums', '', 'text', h`maxlength="128"`)}
+    ${field('customer', 'Abweichende Kunden-ID', '', 'text', h`maxlength="128"`)}</div></details>
     ${field('product', 'FinTS-Produkt-ID', d.product, 'text', h`required maxlength="128"`)}
     ${field('pin', 'Banking-PIN', '', 'password', h`required maxlength="128" autocomplete="off"`)}
     <small>Nur für diesen Abruf. Die PIN wird nicht gespeichert.</small>
     ${submit('Konten abrufen', 'arrow-right')}</form>`,
   )
-  form('sync', async (v, f) => {
+  const f = form('sync', async (v, f) => {
     f.elements.pin.value = ''
     await api('sync', { ...v, remember: !!v.remember })
-    monitor()
+    if (f.isConnected) monitor(info.banks[v.bank].name)
+    else await api('cancel')
   })
+  const fields = f.elements
+  function resetLogin() {
+    const saved = d.logins[fields.bank.value + ':' + fields.blz.value] || ''
+    fields.login.value = saved
+    fields.remember.checked = !!saved
+    fields.pin.value = fields.medium.value = fields.customer.value = ''
+  }
+  function routeChanged() {
+    const route = info.banks[fields.bank.value].routes[fields.route?.value ?? 'default']
+    fields.blz.readOnly = !!route?.blz
+    fields.blz.value = route?.blz || ''
+    $('#bankUrl').textContent = route?.url || ''
+    f.querySelector('[type=submit]').disabled = !route
+    resetLogin()
+  }
+  function bankChanged() {
+    const bank = info.banks[fields.bank.value]
+    const routes = Object.entries(bank.routes).map(([key, v]) => [key, v.label])
+    $('#routeChoice').innerHTML = h`${bank.hint && h`<small>${bank.hint}</small>`}
+      ${routes.length > 1 && select('route', 'FinTS-Zugang', [['', 'Bitte auswählen'], ...routes])}`
+    if (fields.route) {
+      fields.route.required = true
+      fields.route.onchange = routeChanged
+    }
+    routeChanged()
+  }
+  fields.bank.onchange = bankChanged
+  fields.blz.oninput = resetLogin
+  bankChanged()
 }
-function monitor() {
+function monitor(bankName) {
   show(
-    'DKB-Abruf',
+    bankName + ' · Abruf',
     h`<div id="stage" class="stack">Verbindung wird aufgebaut …</div>${btn('cancelBank', 'Abruf abbrechen', 'secondary full')}`,
   )
   dialog.oncancel = (ev) => {
@@ -262,14 +298,35 @@ function monitor() {
     try {
       const state = await api('status')
       if (!$('#stage')) return
+      if (state.stage === 'tan' || state.stage === 'method') {
+        $('#stage').innerHTML = h`<form class="stack" id="bankStep" autocomplete="off">
+          ${
+            state.stage === 'method'
+              ? select(
+                  'method',
+                  'Freigabeverfahren',
+                  Object.entries(state.choices).map(([id, label]) => [id, label + ' · ' + id]),
+                )
+              : h`${note('Kontrolliere die Anfrage. Bestätige keine Zahlung oder Geräteaktivierung.', 'amber')}
+              <p>${state.challenge}</p>${state.image && h`<img class="tanImage" src="${state.image}" alt="TAN-Code deiner Bank">`}
+              ${field('tan', 'TAN für diesen Abruf', '', 'password', h`required minlength="4" maxlength="16" autocomplete="off"`)}`
+          }
+          ${submit('Weiter')}</form>`
+        form('bankStep', async (v, f) => {
+          if (f.elements.tan) f.elements.tan.value = ''
+          await api('select', v)
+          if (f.isConnected) monitor(bankName)
+        })
+        return
+      }
       if (state.stage === 'selection') {
         $('#stage').innerHTML = h`<form class="stack" id="selectAccounts"><h3>Konten auswählen</h3>
-          ${state.accounts.map((iban) => select(iban, 'DKB ·· ' + iban.slice(-4), [['', 'Nicht importieren'], ...roles], d.accounts.find((x) => x.iban === iban)?.role || ''))}
+          ${state.accounts.map((iban) => select(iban, bankName + ' ·· ' + iban.slice(-4), [['', 'Nicht importieren'], ...roles], d.accounts.find((x) => x.iban === iban)?.role || ''))}
           <small>Zeitraum je Konto bis zu ${info.days} Tage. Die Bank kann diesen Zeitraum begrenzen.</small>
           ${submit('Umsätze abrufen')}</form>`
-        form('selectAccounts', async (v) => {
+        form('selectAccounts', async (v, f) => {
           await api('select', { selected: Object.fromEntries(Object.entries(v).filter((pair) => pair[1])) })
-          monitor()
+          if (f.isConnected) monitor(bankName)
         })
         return
       }
@@ -283,7 +340,9 @@ function monitor() {
       }
       if (state.stage === 'error' || state.stage === 'idle') throw Error(state.message || 'Abruf beendet')
       $('#stage').textContent =
-        state.stage === 'approval' ? 'Bitte jetzt in der DKB-App bestätigen.' : 'Daten werden abgerufen …'
+        state.stage === 'approval'
+          ? 'Bitte in der Banking-App prüfen und nur den Abruf bestätigen.'
+          : 'Daten werden abgerufen …'
       polling = setTimeout(poll, 1600)
     } catch (e) {
       failure(e)

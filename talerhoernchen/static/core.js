@@ -228,7 +228,8 @@ export function failure(e) {
     el.scrollIntoView({ block: 'nearest' })
   } else toast(msg)
 }
-export async function api(path, body = {}, account = '') {
+export const bankOptions = () => Object.entries(info.banks).map(([id, b]) => [id, b.name])
+export async function api(path, body = {}, account = '', bank = 'dkb') {
   const n = generation
   const file = body instanceof Blob
   const response = await fetch('api/' + path, {
@@ -237,11 +238,20 @@ export async function api(path, body = {}, account = '') {
       'X-Talerhoernchen': '1',
       'X-Vault': token,
       ...(file
-        ? { 'Content-Type': 'application/octet-stream', 'X-Account': account }
+        ? { 'Content-Type': 'application/octet-stream', 'X-Account': account, 'X-Bank': bank }
         : { 'Content-Type': 'application/json' }),
     },
     body: file ? body : JSON.stringify(body),
   })
+  if (
+    path === 'vault-backup' &&
+    response.ok &&
+    response.headers.get('Content-Type') === 'application/octet-stream'
+  ) {
+    const blob = await response.blob()
+    if (n !== generation) throw new DOMException('Abgelaufen', 'AbortError')
+    return blob
+  }
   const payload = await response
     .json()
     .catch(() => ({ error: 'Anfrage fehlgeschlagen. Bitte Auswahl und Verbindung prüfen.' }))
@@ -292,13 +302,20 @@ function clear() {
   actions.clear?.()
   render()
 }
-export async function unlock(password, create) {
-  const result = await api('unlock', { password, create })
+export async function unlock(password, create, options = {}) {
+  const result = await api('unlock', { password, create, ...options })
   token = result.token
   info.exists = true
   await reload()
+  info.keyfile = d.vault.keyfile
   ui.setup = d.setup ? 0 : 2
   render()
+}
+export async function rotateVault(options) {
+  const result = await api('vault-rotate', options)
+  info.keyfile = result.keyfile
+  clear()
+  toast('Tresor aktualisiert. Bitte erneut entsperren.')
 }
 export async function init() {
   // Load both local symbol sets once. Re-rendering a screen must never

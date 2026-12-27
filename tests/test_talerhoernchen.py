@@ -304,7 +304,8 @@ class VaultTests(unittest.TestCase):
             self.assertFalse(client.get("/api/info").json["fints"])
             for route in ["sync", "select"]:
                 self.assertEqual(
-                    client.post("/api/" + route, json={}, headers={"X-Talerhoernchen": "1"}).status_code, 403
+                    client.post("/api/" + route, json={}, headers={"X-Talerhoernchen": "1"}).status_code,
+                    403,
                 )
             self.assertEqual(list(Path(root).iterdir()), [])
 

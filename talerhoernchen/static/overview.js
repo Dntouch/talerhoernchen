@@ -201,7 +201,7 @@ pages.home = () => {
   const ranked = ranking().slice(0, 5)
   getMain().innerHTML = h`
     ${title('Übersicht', h`<small class="stamp">${stamp()}</small>${monthPicker()}`)}
-    ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine DKB-Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'DKB-CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
+    ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past && h`<div class="line switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}<small>Die Kontoprognose gilt für den aktuellen Stand.</small></div>`}
     <div class="homegrid">
       <article class="hero"><h2>${past ? 'Geplantes Einkommen' : 'Nettoeinkommen'}</h2><div class="spread amount"><strong>${euro(d.plan.income)}</strong>${icon('wallet', 66)}</div>

@@ -62,6 +62,13 @@ def empty():
     )
 
 
+def bank_logins(data):
+    logins = data.get("logins", {}).copy()
+    if data.get("login"):
+        logins.setdefault("dkb:12030000", data["login"])
+    return logins
+
+
 def checked_date(value):
     try:
         d = date.fromisoformat(value)
@@ -297,7 +304,7 @@ def overview(data, current=None, month=None):
         accounts=list(data["accounts"].values()),
         rules=list(data["rules"].values()),
         setup=data["setup"],
-        login=data["login"],
+        logins=bank_logins(data),
         product=data["product"],
         today=current.isoformat(),
         month=month.isoformat()[:7],
@@ -498,6 +505,7 @@ def change(data, action, fields, current):
                 row.pop("goal")
     elif action == "forget":
         data["login"] = ""
+        data["logins"] = {}
     elif action == "setup":
         data["setup"] = True
     else:

@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.2.0 · experimentell.** Du kannst deinen Haushalt dauerhaft mit DKB-CSV-Dateien führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.3.0 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -34,15 +34,19 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 
 ## Eigener Haushalt ohne Bankabruf
 
-Setze `demo` und `fints` auf `false` und starte die App neu. Richte den Tresor ein und wähle **DKB-CSV importieren**. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
+Setze `demo` und `fints` auf `false` und starte die App neu. Richte den Tresor ein und wähle unter **CSV importieren** die Bank deiner Umsatzliste. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
 
-Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#dkb-umsätze-per-csv)
+Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#umsätze-per-csv)
 
 [Importvorschau auf dem Handy](docs/csv-mobil.png)
 
 ![Importvorschau mit erfundenen Buchungen](docs/csv-import.png)
 
-**Ohne Tresorpasswort gibt es keine Wiederherstellung.** Bitte keine echten Kontodaten, Auszüge, Zugangsdaten, Tresordateien oder privaten Screenshots in Issues, Pull Requests oder Commits teilen.
+## Bestehenden Tresor aktualisieren
+
+Ein Update der App lässt das Tresorformat unverändert. Öffne **Einstellungen → Tresorsicherheit**, lade eine verschlüsselte Sicherung herunter und bestätige bei Bedarf den Wechsel auf Format 2. Dort kannst du auch das Passwort ändern, das Argon2id-Profil wählen und eine Schlüsseldatei einrichten. [Anleitung zu Sicherung und Verschlüsselung](talerhoernchen/DOCS.md#tresor-und-sicherung) · [Ansicht auf dem Handy](docs/tresor-mobil.png)
+
+**Ohne Passwort oder bei Verlust einer eingerichteten Schlüsseldatei gibt es keine Wiederherstellung.** Bitte keine echten Kontodaten, Auszüge, Zugangsdaten, Tresordateien, Schlüsseldateien oder privaten Screenshots in Issues, Pull Requests oder Commits teilen.
 
 ## Lokal entwickeln
 

@@ -1,5 +1,6 @@
-"""One short-lived process per explicitly requested, read-only DKB dialog."""
+"""One short-lived process per explicitly requested, read-only FinTS dialog."""
 
+import base64
 import logging
 import time
 import warnings
@@ -11,10 +12,9 @@ from fints.camt_parser import camt053_to_dict
 from fints.client import FinTS3PinTanClient, NeedTANResponse
 from fints.exceptions import FinTSClientPINError, FinTSClientTemporaryAuthError, FinTSConnectionError
 
+from banks import resolve
 from ledger import today
 
-ENDPOINT = "https://fints.dkb.de/fints"
-BLZ = "12030000"
 APP = "940"
 
 
@@ -55,33 +55,80 @@ def approve(client, result, notify):
     if not isinstance(result, NeedTANResponse):
         return result
     deadline = time.monotonic() + 120
-    notify("approval")
     while isinstance(result, NeedTANResponse):
-        if not result.decoupled:
-            raise BankError("Das Konto verlangt ein anderes Verfahren als die DKB-App.")
         if time.monotonic() >= deadline:
-            raise BankError("Zeit für die DKB-Freigabe abgelaufen.")
-        time.sleep(5)
-        result = client.send_tan(result, "")
+            raise BankError("Zeit für die Freigabe abgelaufen.")
+        if result.decoupled:
+            notify("approval")
+            time.sleep(5)
+            result = client.send_tan(result, "")
+        else:
+            message = {"challenge": text(result.challenge)[:2000]}
+            if result.challenge_matrix:
+                mime, image = result.challenge_matrix
+                if mime not in ("image/png", "image/jpeg") or len(image) > 262144:
+                    raise BankError("Dieses TAN-Bild wird nicht unterstützt.")
+                message["image"] = f"data:{mime};base64," + base64.b64encode(image).decode("ascii")
+            elif result.challenge_hhduc:
+                raise BankError("Für dieses Verfahren wird ein optischer TAN-Generator benötigt.")
+            tan = notify("tan", message)
+            if time.monotonic() >= deadline:
+                raise BankError("Zeit für die TAN-Eingabe abgelaufen.")
+            result = client.send_tan(result, tan)
     notify("loading")
     return result
 
 
 def read_dkb(login, pin, product, days, notify, choose):
-    client = FinTS3PinTanClient(BLZ, login, pin, ENDPOINT, product_id=product, product_version="0.2")
+    return read_bank(resolve({}), login, pin, product, days, notify, choose)
+
+
+def select_method(client, connection, notify):
+    client.fetch_tan_mechanisms()
+    methods = {
+        key: method
+        for key, method in client.get_tan_mechanisms().items()
+        if getattr(method, "tan_process", "2") == "2"
+    }
+    if connection.bank == "dkb" and APP in methods:
+        method = APP
+    elif len(methods) == 1:
+        method = next(iter(methods))
+    elif methods:
+        choices = {key: text(value.name) or str(key) for key, value in methods.items()}
+        method = notify("method", {"choices": choices})
+        if method not in choices:
+            raise BankError("Ungültiges Freigabeverfahren.")
+    elif client.get_current_tan_mechanism() == "999" and (
+        not client.allowed_security_functions or "999" in client.allowed_security_functions
+    ):
+        return
+    else:
+        raise BankError("Kein unterstütztes Freigabeverfahren verfügbar.")
+    client.set_tan_mechanism(method)
+
+
+def read_bank(connection, login, pin, product, days, notify, choose, medium=None, customer=None):
+    client = FinTS3PinTanClient(
+        connection.blz,
+        login,
+        pin,
+        connection.url,
+        product_id=product,
+        product_version="0.3",
+        tan_medium=medium,
+        customer_id=customer,
+    )
     session = client.connection.session
     session.trust_env = False
     session.post = partial(session.post, timeout=(10, 30), allow_redirects=False)
     with session:
-        client.fetch_tan_mechanisms()
-        if APP not in client.get_tan_mechanisms():
-            raise BankError("Die Bank bietet für diesen Zugang keine DKB-App-Freigabe (940) an.")
-        client.set_tan_mechanism(APP)
+        select_method(client, connection, notify)
         with client:
             client.init_tan_response = approve(client, client.init_tan_response, notify)
             accounts = approve(client, client.get_sepa_accounts(), notify)
             if not accounts:
-                raise BankError("Keine Konten im DKB-Zugang gefunden.")
+                raise BankError("Keine Konten im Bankzugang gefunden.")
             selected = choose([a.iban for a in accounts])
             results = []
             for account in accounts:
@@ -96,7 +143,7 @@ def read_dkb(login, pin, product, days, notify, choose):
 def statement(client, account, days, notify):
     balance = approve(client, client.get_balance(account), notify)
     if balance is None:
-        raise BankError("Die DKB hat keinen gebuchten Saldo geliefert.")
+        raise BankError("Die Bank hat keinen gebuchten Saldo geliefert.")
     end = today()
     result = approve(
         client,
@@ -113,26 +160,38 @@ def statement(client, account, days, notify):
     return cents(balance.amount), [convert(r) for r in records]
 
 
-def worker(pipe, login, pin, product, days):
-    def choose(accounts):
-        pipe.send(("selection", accounts))
+def worker(pipe, connection, login, pin, product, days, medium, customer):
+    def notify(stage, payload=None):
+        pipe.send((stage, payload))
+        if stage not in ("selection", "method", "tan"):
+            return
         if not pipe.poll(130):
-            raise BankError("Kontoauswahl abgelaufen.")
+            raise BankError("Zeit für die Eingabe abgelaufen.")
         return pipe.recv()
 
     logging.disable(logging.CRITICAL)
     warnings.simplefilter("ignore")
     try:
         try:
-            result = read_dkb(login, pin, product, days, lambda s: pipe.send((s, None)), choose)
+            result = read_bank(
+                connection,
+                login,
+                pin,
+                product,
+                days,
+                notify,
+                lambda accounts: notify("selection", {"accounts": accounts}),
+                medium,
+                customer,
+            )
         except BankError as error:
             pipe.send(("error", str(error)))
         except (FinTSClientPINError, FinTSClientTemporaryAuthError):
-            pipe.send(("error", "DKB-Anmeldung abgelehnt. Bitte Zugang vor erneutem Versuch prüfen."))
+            pipe.send(("error", "Bankanmeldung abgelehnt. Bitte Zugang vor erneutem Versuch prüfen."))
         except FinTSConnectionError:
-            pipe.send(("error", "Die DKB-Verbindung ist fehlgeschlagen."))
+            pipe.send(("error", "Die Bankverbindung ist fehlgeschlagen."))
         except Exception:
-            pipe.send(("error", "DKB-Abruf fehlgeschlagen. Zugang, Produkt-ID und Freigabe prüfen."))
+            pipe.send(("error", "FinTS-Abruf fehlgeschlagen. Zugang, Produkt-ID und Freigabe prüfen."))
         else:
             pipe.send(("result", result))
     except (BrokenPipeError, OSError):

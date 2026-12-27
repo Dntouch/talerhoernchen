@@ -1564,3 +1564,60 @@ input:invalid:focus {
     font-size: 0.77rem;
   }
 }
+
+.securityOptions summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 620;
+}
+.securityOptions[open] summary {
+  margin-bottom: 14px;
+}
+.vaultStatus {
+  background: linear-gradient(120deg, #003f35, #00634f);
+  color: #fff;
+  border-radius: 16px;
+  padding: 17px 19px;
+  display: grid;
+  gap: 6px;
+}
+.vaultStatus > div:not(:first-child) {
+  color: #cbf7e8;
+  font-size: 0.92rem;
+}
+.pwMeter {
+  display: grid;
+  gap: 4px;
+  margin-top: -7px;
+}
+.pwMeter meter {
+  width: 100%;
+  height: 13px;
+}
+#security input[type='file'],
+#unlock input[type='file'],
+#security select,
+#unlock select {
+  min-width: 0;
+  width: 100%;
+}
+#security .field,
+#unlock .field,
+.auth,
+.securityOptions {
+  min-width: 0;
+}
+#unlock .note {
+  margin: 0;
+}
+
+#bankUrl {
+  overflow-wrap: anywhere;
+}
+#routeChoice:empty {
+  display: none;
+}
+.tanImage {
+  max-width: 100%;
+  margin: auto;
+}

@@ -4,6 +4,7 @@ import argparse
 import json
 import multiprocessing
 import os
+import re
 import secrets
 import sys
 import threading
@@ -11,14 +12,15 @@ import time
 from copy import deepcopy
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from waitress import serve
 
 import bank
+import banks
 import dkb_csv
 import demo as sample
 import ledger
-from vault import Vault, VaultError
+from vault import CIPHERS, PROFILES, Vault, VaultError
 
 IDLE = 15 * 60
 
@@ -65,15 +67,24 @@ class Session:
         if self.demo or self.process is not None:
             abort(409)
         data = self.vault.data
+        connection = banks.resolve(fields)
+        medium, customer = fields.get("medium", ""), fields.get("customer", "")
+        if not all(isinstance(s, str) and len(s) <= 128 for s in (medium, customer)):
+            raise ValueError("Bitte TAN-Medium und Kunden-ID prüfen.")
         login, pin, product = (fields.get(k, "") for k in ("login", "pin", "product"))
         if not all(isinstance(s, str) and 0 < len(s) <= 128 for s in (login, pin, product)):
             raise ValueError("Anmeldename, PIN und Produkt-ID sind erforderlich.")
-        if data["login"] and not fields.get("remember"):
-            self.save(dict(data, login=""))
+        if fields.get("remember") is not True:
+            logins = ledger.bank_logins(data)
+            if connection.key in logins:
+                del logins[connection.key]
+                self.save(dict(data, login="", logins=logins))
         ctx = multiprocessing.get_context("spawn")
         reader, writer = ctx.Pipe()
         process = ctx.Process(
-            target=bank.worker, args=(writer, login, pin, product, self.days), daemon=True
+            target=bank.worker,
+            args=(writer, connection, login, pin, product, self.days, medium or None, customer or None),
+            daemon=True,
         )
         process.start()
         writer.close()
@@ -82,11 +93,23 @@ class Session:
         threading.Thread(
             target=self.monitor,
             daemon=True,
-            args=(process, reader, login if fields.get("remember") is True else "", product),
+            args=(process, reader, connection, login if fields.get("remember") is True else "", product),
         ).start()
 
     def select(self, fields):
-        if self.status["stage"] != "selection":
+        stage = self.status["stage"]
+        if stage in ("tan", "method"):
+            value = fields.get(stage)
+            if stage == "method" and value not in self.status["choices"]:
+                raise ValueError("Bitte ein angebotenes Verfahren auswählen.")
+            if stage == "tan" and (
+                not isinstance(value, str) or not re.fullmatch("[0-9A-Za-z]{4,16}", value)
+            ):
+                raise ValueError("Bitte die TAN prüfen.")
+            self.pipe.send(value)
+            self.status = {"stage": "loading"}
+            return
+        if stage != "selection":
             abort(409)
         selection = {}
         for account, role in fields["selected"].items():
@@ -98,7 +121,7 @@ class Session:
         self.pipe.send(selection)
         self.status = {"stage": "loading"}
 
-    def monitor(self, process, reader, login, product):
+    def monitor(self, process, reader, connection, login, product):
         error = "Der Abruf wurde unterbrochen oder dauerte zu lange."
         deadline = time.monotonic() + 420
         try:
@@ -111,8 +134,8 @@ class Session:
                         if stage == "error":
                             error = payload
                             break
-                        if stage == "selection":
-                            self.status = {"stage": "selection", "accounts": payload}
+                        if stage in ("selection", "method", "tan"):
+                            self.status = {"stage": stage, **payload}
                             self.pipe = reader
                             continue
                         if stage == "result":
@@ -122,10 +145,18 @@ class Session:
                                 old = next(
                                     (a for a in updated["accounts"].values() if a["iban"] == iban), None
                                 )
-                                name = old["name"] if old else "DKB ·· " + iban[-4:]
+                                name = (
+                                    old["name"]
+                                    if old
+                                    else banks.BANKS[connection.bank].name + " ·· " + iban[-4:]
+                                )
                                 key = ledger.add_account(updated, name, role, balance, iban)
+                                updated["accounts"][key]["bank"] = connection.bank
                                 count += ledger.ingest(updated, key, balance, rows, source="fints")
-                            updated.update(login=login, product=product)
+                            logins = ledger.bank_logins(updated)
+                            if login:
+                                logins[connection.key] = login
+                            updated.update(login="", logins=logins, product=product)
                             self.save(updated)
                             self.status = {"stage": "done", "count": count}
                             self.process = None
@@ -187,8 +218,21 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
     @app.get("/api/info")
     def info():
+        exists = not demo and active.vault.path.exists()
+        try:
+            needs_file = exists and active.vault.needs_file()
+        except (OSError, VaultError):
+            needs_file = False
         return jsonify(
-            demo=demo, exists=active.vault.path.exists() and not demo, idle=IDLE, days=days, fints=fints
+            demo=demo,
+            exists=exists,
+            idle=IDLE,
+            days=days,
+            fints=fints,
+            keyfile=needs_file,
+            banks=banks.public(),
+            profiles={k: dict(memory=m // 1024, passes=p) for k, (_, p, m) in PROFILES.items()},
+            ciphers={str(k): name for k, (name, _) in CIPHERS.items()},
         )
 
     @app.post("/api/<action>")
@@ -205,7 +249,13 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         return jsonify(error="Bitte kurz warten und erneut versuchen."), 429
                     active.next_try = time.monotonic() + 1
                     initial = ledger.empty() if fields.get("create") is True else None
-                    active.vault.open(fields.get("password"), initial)
+                    active.vault.open(
+                        fields.get("password"),
+                        initial,
+                        file=fields.get("keyfile"),
+                        profile=fields.get("profile", "standard"),
+                        cipher=fields.get("cipher", 1),
+                    )
                     active.cancel()
                     active.csv = None
                     active.owner = owner
@@ -225,8 +275,36 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 current = sample.DAY if demo else ledger.today()
                 if action == "lock" and not demo:
                     active.lock()
+                elif action == "vault-backup" and not demo:
+                    return Response(
+                        active.vault.backup(),
+                        mimetype="application/octet-stream",
+                        headers={"Content-Disposition": "attachment; filename=konto.vault"},
+                    )
+                elif action == "vault-rotate" and not demo:
+                    if active.process is not None:
+                        return jsonify(error="Bitte den laufenden Bankabruf zuerst beenden."), 409
+                    if time.monotonic() < active.next_try:
+                        return jsonify(error="Bitte kurz warten und erneut versuchen."), 429
+                    active.next_try = time.monotonic() + 1
+                    active.vault.rotate(
+                        fields.get("password"),
+                        profile=fields["profile"],
+                        cipher=fields["cipher"],
+                        new_password=fields.get("newPassword"),
+                        file=fields.get("keyfile"),
+                        file_action=fields.get("fileAction", "keep"),
+                        new_file=fields.get("newKeyfile"),
+                    )
+                    needs_file = active.vault.spec.keyfile
+                    active.lock()
+                    active.next_try = 0
+                    return jsonify(keyfile=needs_file)
                 elif action == "state":
-                    return jsonify(ledger.overview(active.vault.data, current, fields.get("month")))
+                    state = ledger.overview(active.vault.data, current, fields.get("month"))
+                    if not demo:
+                        state["vault"] = active.vault.spec.describe()
+                    return jsonify(state)
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
                 elif action in ("csv-preview", "csv-import", "csv-cancel"):
@@ -239,6 +317,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                             request.get_data(cache=False),
                             request.headers.get("X-Account", ""),
                             current,
+                            request.headers.get("X-Bank", "dkb"),
                         )
                         active.csv = staged
                         return jsonify(staged.summary())

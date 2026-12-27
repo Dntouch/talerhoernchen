@@ -1,4 +1,4 @@
-"""Read German DKB statements in memory. Preview and commit use the same staged entries."""
+"""Read German bank statements in memory, retaining the original DKB import API."""
 
 import csv
 import io
@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import ledger
+from banks import BANKS
 from merchants import decorate, label, number
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -51,12 +52,30 @@ def day(value):
 
 @dataclass
 class Statement:
+    bank: str = "dkb"
     iban: str = ""
-    title: str = "DKB-Girokonto"
+    owner: str = ""
+    savings: bool = False
     balance: int | None = None
     asof: str = ""
     pending: int = 0
     rows: list = field(default_factory=list)
+
+    @property
+    def title(self):
+        return BANKS[self.bank].name + ("-Tagesgeld" if self.savings else "-Girokonto")
+
+    def own_account(self, value):
+        account = value.replace(" ", "").upper()
+        if not account:
+            return
+        if self.owner and self.owner != account:
+            raise ValueError("Bitte pro Datei genau ein Konto importieren.")
+        self.owner = account
+        if IBAN.fullmatch(account):
+            if self.iban and self.iban != account:
+                raise ValueError("Bitte pro Datei genau ein Konto importieren.")
+            self.iban = account
 
     def metadata(self, cells):
         if not cells:
@@ -64,7 +83,7 @@ class Statement:
         text = clean(" ".join(cells))
         first = column(cells[0])
         if "tagesgeld" in text.casefold():
-            self.title = "DKB-Tagesgeld"
+            self.savings = True
         if match := IBAN.search(text):
             iban = re.sub(r"\s+", "", match.group()).upper()
             if self.iban and self.iban != iban:
@@ -83,8 +102,13 @@ class Statement:
 
 
 FIELDS = {
-    "date": {"buchungsdatum", "buchungstag"},
-    "amount": {"betrag", "betrageur", "betragineur"},
+    "date": {"buchungsdatum", "buchungstag", "buchung"},
+    "amount": {"betrag", "betrageur", "betragineur", "umsatzineur", "umsatzineuro", "umsatzeur"},
+    "debit": {"soll", "solleur", "sollbetrag", "belastung"},
+    "credit": {"haben", "habeneur", "habenbetrag", "gutschrift"},
+    "direction": {"sollhaben", "sollhabenkennzeichen", "sh"},
+    "owner": {"auftragskonto", "ibanauftragskonto", "eigeneiban"},
+    "text": {"buchungstext"},
     "status": {"status", "buchungsstatus"},
     "sender": {"zahlungspflichtiger", "zahlungspflichtige", "auftraggeber", "absender"},
     "receiver": {"zahlungsempfaengerin", "zahlungsempfaenger", "empfaenger", "beguenstigter"},
@@ -94,24 +118,82 @@ FIELDS = {
         "auftraggeberempfaenger",
         "zahlungspartner",
         "empfaengerauftraggeber",
+        "empfaengerauftraggebername",
+        "beguenstigterzahlungspflichtiger",
+        "beguenstigterabsender",
+        "beguenstigterabsendername",
+        "namezahlungsbeteiligter",
+        "zahlungsbeteiligter",
+        "empfaengerabsender",
+        "auftraggeberbeguenstigtername",
     },
     "purpose": {"verwendungszweck"},
-    "peer": {"iban", "kontonummer", "ibankontonummer", "kontonummeriban", "gegeniban"},
+    "peer": {
+        "iban",
+        "kontonummer",
+        "ibankontonummer",
+        "kontonummeriban",
+        "gegeniban",
+        "ibanzahlungsbeteiligter",
+        "empfaengerauftraggeberiban",
+    },
     "reference": {"kundenreferenz"},
-    "currency": {"waehrung"},
+    "currency": {"waehrung", "betragwaehrung", "waehrungbetrag", "whrg"},
 }
 
 
-def header(row):
+def header(row, bank):
     mapping = {}
+    currencies = []
+    keys = [column(c) for c in row]
     for i, cell in enumerate(row):
-        key = column(cell)
+        key = keys[i]
+        if key in FIELDS["currency"]:
+            currencies.append(i)
+            continue
+        if bank == "sparkasse" and key == "info":
+            key = "status"
+        if bank == "hvb" and key == "kontonummer" and "beguenstigterabsendername" in keys:
+            key = "auftragskonto"
+        if key == "kontonummer" and "iban" in keys:
+            continue
         for name, aliases in FIELDS.items():
             if key in aliases:
                 if name in mapping:
                     raise ValueError("Spalte mehrfach vorhanden. Bitte den Originalexport verwenden.")
                 mapping[name] = i
+    if len(currencies) == 1:
+        mapping["currency"] = currencies[0]
+    elif currencies:
+        # ING exports may pair each of Saldo and Betrag with a Währung column.
+        if bank != "ing" or "amount" not in mapping or mapping["amount"] + 1 not in currencies:
+            raise ValueError("Währung des Betrags ist nicht eindeutig.")
+        mapping["currency"] = mapping["amount"] + 1
     return mapping
+
+
+def signed_amount(get):
+    debit, credit = get("debit"), get("credit")
+    outgoing, incoming = money(debit or "0"), money(credit or "0")
+    if outgoing and incoming:
+        raise ValueError("Soll und Haben sind beide belegt.")
+    direction = column(get("direction"))
+    sign = {"s": -1, "soll": -1, "h": 1, "haben": 1}.get(direction)
+    if direction and not sign:
+        raise ValueError("Unbekanntes Soll/Haben-Kennzeichen.")
+    if get("amount"):
+        amount = money(get("amount"))
+        if outgoing or incoming:
+            if abs(amount) != abs(outgoing or incoming):
+                raise ValueError("Betrag passt nicht zu Soll und Haben.")
+            sign = sign or (-1 if outgoing else 1)
+    elif debit or credit:
+        amount = -abs(outgoing) if outgoing else incoming
+    else:
+        raise ValueError("Der Betrag fehlt.")
+    if (sign == 1 and (amount < 0 or outgoing)) or (sign == -1 and incoming) or incoming < 0:
+        raise ValueError("Widersprüchliche Vorzeichen für Soll und Haben.")
+    return -abs(amount) if sign == -1 else amount
 
 
 def read_row(statement, mapping, row, current):
@@ -119,19 +201,35 @@ def read_row(statement, mapping, row, current):
         return clean(row[mapping[key]]) if key in mapping else ""
 
     status = column(get("status"))
-    if status in ("vorgemerkt", "ausstehend", "reserviert", "pending", "nichtgebucht"):
+    statement.own_account(get("owner"))
+    if status in (
+        "vorgemerkt",
+        "ausstehend",
+        "reserviert",
+        "pending",
+        "nichtgebucht",
+        "umsatzvorgemerkt",
+        "vorgemerkterumsatz",
+    ):
         statement.pending += 1
         return
-    if "status" in mapping and status not in ("gebucht", "booked"):
+    if "status" in mapping and status not in ("gebucht", "booked", "umsatzgebucht"):
         raise ValueError("Unbekannter Buchungsstatus.")
     when = day(get("date"))
     if when > current.isoformat() or when < "1900-01-01":
         raise ValueError("Das Buchungsdatum liegt außerhalb des zulässigen Zeitraums.")
     if get("currency").upper() not in ("", "EUR", "€"):
         raise ValueError("Nur Buchungen in Euro werden unterstützt.")
-    amount = money(get("amount"))
-    purpose = get("purpose")
+    amount = signed_amount(get)
+    purpose = get("purpose") if "purpose" in mapping else get("text")
     name = get("sender" if amount > 0 else "receiver") or get("partner")
+    if statement.bank == "comdirect" and not name:
+        match = re.search(
+            r"(?:Auftraggeber|Empfänger|Begünstigter):\s*(.+?)(?=\s+(?:Buchungstext|Verwendungszweck|Konto|IBAN):|$)",
+            purpose,
+            re.I,
+        )
+        name = match[1] if match else ""
     peer = get("peer").replace(" ", "").upper()
     reference = get("reference")
     if len(name) > 500 or len(purpose) > 10000 or len(peer) > 80 or len(reference) > 512:
@@ -149,7 +247,9 @@ def read_row(statement, mapping, row, current):
     )
 
 
-def parse(raw, current):
+def parse(raw, current, bank="dkb"):
+    if bank not in BANKS:
+        raise ValueError("Unbekanntes Bankprofil.")
     if not raw or len(raw) > MAX_BYTES:
         raise ValueError("Bitte eine CSV-Datei mit höchstens 4 MiB auswählen.")
     try:
@@ -158,10 +258,10 @@ def parse(raw, current):
         try:
             text = raw.decode("cp1252")
         except UnicodeDecodeError:
-            raise ValueError("Bitte die DKB-Datei als UTF-8 oder Windows-1252 exportieren.") from None
+            raise ValueError("Bitte die Datei als UTF-8 oder Windows-1252 exportieren.") from None
     if "\x00" in text:
-        raise ValueError("Bitte die CSV-Datei direkt aus dem DKB-Banking verwenden.")
-    # Seek the actual header. The number of metadata lines varies between DKB exports.
+        raise ValueError("Bitte die CSV-Datei direkt aus dem Onlinebanking verwenden.")
+    # Seek the actual header after any metadata lines.
     for delimiter in (";", "\t", ","):
         reader = csv.reader(
             io.StringIO(text, newline=""), delimiter=delimiter, strict=True, skipinitialspace=True
@@ -171,7 +271,7 @@ def parse(raw, current):
             for row in reader:
                 if reader.line_num > 40:
                     break
-                if any(column(c) in FIELDS["date"] for c in row):
+                if len(row) >= 3 and any(column(c) in FIELDS["date"] for c in row):
                     break
                 preamble.append(row)
             else:
@@ -180,12 +280,18 @@ def parse(raw, current):
             continue
         if reader.line_num > 40:
             continue
-        mapping = header(row)
-        if not {"date", "amount", "purpose"} <= mapping.keys() or not (
-            "partner" in mapping or {"sender", "receiver"} <= mapping.keys()
+        mapping = header(row, bank)
+        if "amount" not in mapping and not {"debit", "credit"} <= mapping.keys():
+            continue
+        if "purpose" not in mapping and "text" not in mapping:
+            continue
+        if (
+            "partner" not in mapping
+            and not {"sender", "receiver"} <= mapping.keys()
+            and not (bank in ("comdirect", "commerzbank", "consors") and "text" in mapping)
         ):
             continue
-        statement = Statement()
+        statement = Statement(bank=bank)
         for meta in preamble:
             statement.metadata(meta)
         width = len(row)
@@ -212,15 +318,15 @@ def parse(raw, current):
             raise ValueError("Die Datei enthält keine Umsätze.")
         return statement
     raise ValueError(
-        "Kein passender DKB-Export erkannt. Bitte Girokonto oder Tagesgeld als CSV exportieren."
+        f"Kein passender Export für {BANKS[bank].name} erkannt. Bitte Bank und Spalten der Umsatzliste prüfen."
     )
 
 
 class Preview:
     """One-use preview scoped to the current session and invalidated by every write."""
 
-    def __init__(self, data, raw, target, current):
-        statement = parse(raw, current)
+    def __init__(self, data, raw, target, current, bank="dkb"):
+        statement = parse(raw, current, bank)
         self.token = secrets.token_urlsafe(24)
         self.current = current.isoformat()
         self.statement = statement
@@ -248,6 +354,11 @@ class Preview:
         # The staging copy shares unchanged rows only. ingest appends new rows and changes one account.
         self.data = dict(data, entries=data["entries"].copy(), accounts=accounts.copy())
         if existing:
+            if (
+                existing.get("bank", "dkb" if existing.get("csv") or existing.get("iban") else bank)
+                != bank
+            ):
+                raise ValueError("Das Bankprofil passt nicht zum Zielkonto.")
             key = existing["id"]
             self.data["accounts"][key] = existing.copy()
         else:
@@ -256,6 +367,7 @@ class Preview:
                 self.data, title, "reserve" if "Tagesgeld" in title else "budget", 0, statement.iban
             )
         self.account = self.data["accounts"][key]
+        self.account["bank"] = bank
         self.added = []
         ledger.ingest(
             self.data, key, self.account["balance"], statement.rows, source="csv", added=self.added
@@ -277,6 +389,7 @@ class Preview:
             )
         return dict(
             token=self.token,
+            bank=BANKS[s.bank].name,
             existing=bool(self.existing),
             account=self.account["name"],
             role=self.account["role"],

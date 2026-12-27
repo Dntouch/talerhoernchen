@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@zxcvbn-ts/core": "4.3.0",
+    "@zxcvbn-ts/language-common": "4.2.0",
+    "@zxcvbn-ts/language-de": "4.1.2",
+    "esbuild": "0.25.12"
+  }
+}

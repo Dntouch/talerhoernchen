@@ -1,0 +1,154 @@
+"""Vault upgrades exclusively on temporary, synthetic snapshots."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
+import app
+import ledger
+import vault
+
+OLD = "Beispieltresor 2025!"
+NEW = "Eine andere Testphrase für 2026"
+FILE = "THK1:" + os.urandom(32).hex()
+
+
+def legacy(path):
+    data = ledger.empty()
+    ledger.add_account(data, "Testkonto", "budget", 12345)
+    salt = os.urandom(16)
+    header = b"Talerhoernchen\x01" + salt
+    key = Argon2id(salt=salt, length=32, iterations=3, lanes=4, memory_cost=65536).derive(OLD.encode())
+    nonce = os.urandom(12)
+    path.write_bytes(header + nonce + AESGCM(key).encrypt(nonce, json.dumps(data).encode(), header))
+    return data
+
+
+class Migration(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "konto.vault"
+        self.data = legacy(self.path)
+        self.v = vault.Vault(self.path)
+        self.original = self.path.read_bytes()
+        self.v.open(OLD)
+
+    def test_explicit_migration_and_credential_rotation(self):
+        self.assertEqual(self.original, self.v.backup())
+        self.assertTrue(self.v.spec.describe()["upgrade"])
+        self.v.save(self.data)
+        self.assertTrue(self.path.read_bytes().startswith(vault.MAGIC))
+        self.v.rotate(
+            OLD, profile="plus", cipher=2, new_password=NEW, file_action="replace", new_file=FILE
+        )
+        self.assertTrue(self.v.needs_file())
+        self.assertEqual(self.v.spec.describe()["memory"], 128)
+        self.assertNotIn(FILE.encode(), self.v.backup())
+        self.v.lock()
+        for pw, keyfile in [(NEW, None), (OLD, FILE), (NEW, "THK1:" + "0" * 64)]:
+            with self.assertRaises(vault.VaultError):
+                self.v.open(pw, file=keyfile)
+        self.v.open(NEW, file=FILE)
+        self.assertEqual(self.v.data, self.data)
+        self.v.rotate(NEW, file=FILE, profile="standard", cipher=1, file_action="keep")
+        self.v.lock()
+        self.v.open(NEW, file=FILE)
+        self.v.rotate(NEW, file=FILE, profile="standard", cipher=1, file_action="remove")
+        self.assertFalse(self.v.needs_file())
+        self.v.lock()
+        self.v.open(NEW)
+        self.assertEqual(self.v.data, self.data)
+        self.assertFalse(self.v.spec.describe()["upgrade"])
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_interrupted_upgrade(self):
+        for target in ["os.replace", "os.fsync"]:
+            with patch(target, side_effect=OSError), self.assertRaises(OSError):
+                self.v.rotate(OLD, profile="standard", cipher=1)
+            self.assertEqual(self.v.backup(), self.original)
+            self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        with patch.object(vault, "_seal", return_value=b"defect"), self.assertRaises(vault.VaultError):
+            self.v.rotate(OLD, profile="standard", cipher=1)
+        self.assertEqual(self.original, self.v.backup())
+        self.v.lock()
+        self.v.open(OLD)
+        self.assertEqual(self.v.data, self.data)
+
+    def test_wrong_old_password_and_unsupported_profiles(self):
+        for kwargs in [
+            dict(password=NEW),
+            dict(password=OLD, profile="unknown"),
+            dict(password=OLD, cipher=42),
+            dict(password=OLD, new_password="short"),
+            dict(password=OLD, file_action="replace"),
+            dict(password=OLD, file_action="remove"),
+        ]:
+            with self.assertRaises(vault.VaultError):
+                self.v.rotate(**{"profile": "standard", "cipher": 1, **kwargs})
+            self.assertEqual(self.v.backup(), self.original)
+
+    def test_stale_writer_rejected(self):
+        concurrent = vault.Vault(self.path)
+        concurrent.open(OLD)
+        self.v.rotate(OLD, new_password=NEW, profile="standard", cipher=1)
+        with self.assertRaises(vault.VaultError):
+            concurrent.save(concurrent.data)
+        concurrent.open(NEW)
+        self.assertEqual(concurrent.data, self.data)
+
+    def test_unknown_format_and_header_integrity(self):
+        self.v.rotate(OLD, profile="standard", cipher=1)
+        b = self.v.backup()
+        self.v.lock()
+        for index in (
+            len(vault.PREFIX),
+            len(vault.PREFIX) + 1,
+            len(vault.PREFIX) + 2,
+            len(vault.PREFIX) + 7,
+            -1,
+        ):
+            blob = bytearray(b)
+            blob[index] ^= 0x40
+            self.path.write_bytes(blob)
+            with self.assertRaises(vault.VaultError):
+                self.v.open(OLD)
+            self.assertIsNone(self.v.key)
+            self.assertEqual(self.path.read_bytes(), blob)
+
+    def test_api_backup_and_invalidated_token(self):
+        server = app.create_app(self.path.parent, demo=False)
+        client = server.test_client()
+        client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        headers = {"X-Talerhoernchen": "1"}
+
+        def post(url, **kwargs):
+            return client.post("/api/" + url, json=kwargs, headers=headers)
+
+        self.assertEqual(post("vault-backup").status_code, 401)
+        self.assertEqual(post("vault-rotate").status_code, 401)
+        headers["X-Vault"] = post("unlock", password=OLD).json["token"]
+        self.assertTrue(post("state").json["vault"]["upgrade"])
+        self.assertEqual(post("vault-backup").data, self.original)
+        server.extensions["active"].next_try = 0
+        result = post(
+            "vault-rotate",
+            password=OLD,
+            cipher=1,
+            profile="standard",
+            fileAction="replace",
+            newKeyfile=FILE,
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(client.get("/api/info").json["keyfile"])
+        self.assertEqual(post("state").status_code, 401)
+        headers["X-Vault"] = post("unlock", password=OLD, keyfile=FILE).json["token"]
+        self.assertEqual(post("state").json["balance"], 12345)

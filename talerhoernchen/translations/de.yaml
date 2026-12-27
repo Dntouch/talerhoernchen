@@ -7,4 +7,4 @@ configuration:
     description: Die verfügbare Historie hängt von der Bank ab. Vorhandene Buchungen bleiben gespeichert.
   fints:
     name: FinTS-Abruf freischalten
-    description: Nur außerhalb der Demo. Manuelle DKB-Abfrage mit PIN und eigener Produkt-ID. Noch nicht mit einem echten Konto erprobt.
+    description: Nur außerhalb der Demo. Manueller Abruf mit PIN und eigener Produkt-ID. Noch nicht mit einem echten Konto erprobt.

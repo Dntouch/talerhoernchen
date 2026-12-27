@@ -17,16 +17,16 @@
    ```
 
 2. Wähle ein eigenes Tresorpasswort mit mindestens zwölf Zeichen. Verwende dafür auf keinen Fall die Banking-PIN. Sichere das Passwort getrennt vom Gerät.
-3. Wähle **DKB-CSV importieren** oder lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Für CSV brauchst du vorher kein Konto anzulegen.
+3. Wähle **CSV importieren** oder lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Für CSV brauchst du vorher kein Konto anzulegen.
 4. Wähle die Rolle **Haushaltsbudget** für Girokonten, aus denen sich dein Budget zusammensetzt. Separate Rücklagen- und Kinderkonten bleiben außerhalb des verfügbaren Guthabens. Über **Umsätze → Buchung** kannst du auf manuellen Konten Einnahmen und Ausgaben erfassen. Der Kontostand ändert sich um den eingegebenen Betrag.
 5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Ein gespeicherter Monatsplan gilt ab dem ausgewählten Monat bis zum nächsten Plan.
 
-## DKB-Umsätze per CSV
+## Umsätze per CSV
 
 Du kannst deine Konten dauerhaft per CSV pflegen. Lass `fints` ausgeschaltet. Dafür brauchst du keine Zugangsdaten in Talerhörnchen. Der Zeitraum der Datei ist unabhängig von der Einstellung `history_days`.
 
-1. Öffne im DKB-Webbanking die Umsatzübersicht des Giro- oder Tagesgeldkontos. Wähle den gewünschten Zeitraum ohne zusätzliche Filter und exportiere die Umsätze als CSV. Verwende möglichst die unveränderte Datei. Für den Budgetvorschlag helfen mehrere vollständige Monate.
-2. Wähle in der Einrichtung **DKB-CSV importieren** oder später **Umsätze → CSV importieren**. Pro Datei sind ein Konto, bis zu 4 MiB und 10.000 Zeilen mit Umsätzen möglich. Teile größere Exporte in Zeiträume auf.
+1. Öffne im Webbanking die Umsatzübersicht des Kontos. Wähle den gewünschten Zeitraum ohne zusätzliche Filter und exportiere die Umsätze als CSV. Verwende möglichst die unveränderte Datei. Für den Budgetvorschlag helfen mehrere vollständige Monate.
+2. Wähle in der Einrichtung **CSV importieren** oder später **Umsätze → CSV importieren**. Wähle deine Bank und die Datei. Pro Datei sind ein Konto, bis zu 4 MiB und 10.000 Zeilen mit Umsätzen möglich. Teile größere Exporte in Zeiträume auf.
 3. Prüfe in der Vorschau die letzten vier Stellen der Konto-IBAN, die neuen Ein- und Ausgänge und den Zeitraum. **Neue Buchungen ansehen** zeigt bis zu fünf Beispiele mit der vorgeschlagenen Kategorie. Die Summen enthalten nur neue Buchungen. Vorgemerkte Umsätze werden ausgelassen.
 4. Prüfe den gebuchten Saldo vor der Bestätigung. Du kannst einen passenden Saldo aus dem Dateikopf verwenden, den bisherigen behalten oder den aktuellen Saldo eingeben. Ein gefilterter Zeitraum lässt keinen sicheren Rückschluss auf den Kontostand zu. Daher addiert die App die importierten Umsätze nicht zum Saldo. Bei einem neuen Konto ohne Saldoangabe in der Datei ist eine Eingabe nötig.
 5. Bestätige den Import. Erst jetzt landen Buchungen und Kontoinformationen im verschlüsselten Tresor. Eine ungültige Buchungszeile stoppt die gesamte Vorschau. Die App verarbeitet die Datei im Arbeitsspeicher und legt keine Kopie der CSV ab. **Deine ursprüngliche CSV im Downloadordner bleibt unverschlüsselt.** Schütze oder entferne sie nach dem Import. Sende die Datei niemals an GitHub.
@@ -40,6 +40,8 @@ Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag
 Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen. Ein optionaler späterer FinTS-Abruf nutzt dieselbe IBAN. Prüfe in diesem Fall Überschneidungen, weil sich die Buchungstexte beider Quellen unterscheiden können.
 
 ### Unterstützte Dateien
+
+Siehe [Bankprofile und Grenzen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) für alle elf Banken und Bankengruppen. Das Bankprofil wird nach Bestätigung beim Konto gespeichert. Bei späteren Importen über das Konto ist es vorausgewählt. Prüfe bei jedem neuen Format insbesondere das Vorzeichen von Einnahmen und Ausgaben sowie die Zuordnung zum eigenen Konto.
 
 Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buchungsdatum, getrennten Spalten für Zahler und Empfänger oder dem älteren gemeinsamen Partnerfeld. Der Import liest UTF-8 mit oder ohne BOM sowie Windows-1252, deutsche Beträge und zwei- oder vierstellige Jahreszahlen. Als Orientierung dienten [Beispiele zum DKB-Export](https://smartkontoauszug.de/blog/dkb-csv-export) und die [Diskussion zum DKB-Spaltenformat](https://homebanking-hilfe.de/forum/topic.php?t=27998). Getestet wurde mit erfundenen Buchungen. Kreditkartenabrechnungen, PDF und Excel-Arbeitsmappen werden nicht unterstützt.
 
@@ -78,15 +80,27 @@ Die Statistik zeigt Einzahlungen abzüglich Entnahmen aus Sparzielen und Sparpl�
 
 ## Tresor und Sicherung
 
-- Die App schreibt Konten, Buchungen, Regeln, eigene Logos, Sparpläne und optional den Anmeldenamen gemeinsam in `/data/konto.vault`. Die Datei ist mit AES-256-GCM verschlüsselt. Den Schlüssel leitet die App mit Argon2id aus deinem Passwort ab. Die allgemeinen Schalter und der Abrufzeitraum stehen in den Home-Assistant-Optionen.
+- Die App schreibt Konten, Buchungen, Regeln, eigene Logos, Sparpläne und optional die Anmeldenamen gemeinsam in `/data/konto.vault`. Neue Tresore nutzen Format 2 mit AES-256-GCM als Voreinstellung. Alternativ ist ChaCha20-Poly1305 wählbar. Im Klartext stehen technische Angaben wie Formatversion, Verfahren, Parameter, Zufallswerte und die Angabe, ob eine Schlüsseldatei nötig ist. Die allgemeinen Schalter und der Abrufzeitraum stehen in den Home-Assistant-Optionen.
+- Argon2id leitet den Schlüssel aus dem Passwort und gegebenenfalls dem zusätzlichen Geheimnis der Schlüsseldatei ab. Voreingestellt sind 64 MiB mit drei Durchläufen. Du kannst 128 MiB mit drei oder 256 MiB mit vier Durchläufen wählen. Prüfe den freien Arbeitsspeicher auf dem Home-Assistant-Gerät. Die lokale Einschätzung der Passwortstärke im Browser dient zur Orientierung. Es gibt keinen externen Passwortdienst.
 - Es gibt einen Tresor und jeweils eine aktive Sitzung. Sperre ihn mit dem Schloss. Nach 15 Minuten ohne Aktivität wird die Sitzung gesperrt. Während der Nutzung sind entschlüsselte Daten im Speicher von App und Browser vorhanden. Verwende einen vertrauenswürdigen Zugang zu Home Assistant über HTTPS.
-- **Bei verlorenem Passwort gibt es keine Wiederherstellung.** Sichere vor Updates und vor der Deinstallation die App-Daten samt Tresordatei. Auch eine Sicherung erfordert das ursprüngliche Passwort.
-- Keine Zugangsdaten, echten Buchungen oder Tresordateien an GitHub senden. Prüfe vor dem Teilen von Screenshots, ob die Demo aktiv ist.
+- **Ohne Passwort oder bei Verlust einer eingerichteten Schlüsseldatei gibt es keine Wiederherstellung.** Sichere die Schlüsseldatei separat vom Tresor. Lade niemals Auszüge, Zugangsdaten, Schlüsseldateien oder Sicherungen bei GitHub hoch.
 
-## Optionaler DKB-Abruf
+### Bestehenden Tresor aktualisieren
+
+1. Entsperre den Tresor und öffne **Einstellungen → Tresorsicherheit**. Format 1 aus 0.1 und 0.2 bleibt beim Öffnen und normalen Speichern erhalten. Ein App-Update allein ändert die Verschlüsselung nicht.
+2. Lade die **verschlüsselte Sicherung** herunter. Auch nach einer späteren Änderung bleiben alte Sicherungen mit dem damals gültigen Passwort und der damals benötigten Schlüsseldatei lesbar. Ein Wechsel schützt nur die neu geschriebene Datei.
+3. Wähle die gewünschten Einstellungen. Du kannst das Passwort beibehalten oder es ändern. Wenn du eine Schlüsseldatei hinzufügst oder ersetzt, erzeugt der Browser 32 zufällige Bytes. Speichere die Datei und wähle genau diesen Download zur Kontrolle erneut aus. Die App hinterlegt keine Kopie der Schlüsseldatei im Tresor.
+4. Bestätige mit dem bisherigen Passwort und, falls bereits eingerichtet, der bisherigen Schlüsseldatei. Die App schreibt zuerst eine verschlüsselte temporäre Datei und prüft sie durch erneutes Entschlüsseln. Erst nach bestandener Prüfung ersetzt sie den bisherigen Tresor. Bei erfolgreichem Wechsel endet die Sitzung.
+5. Öffne den Tresor erneut und prüfe deine Konten. Ältere App-Versionen können Format 2 nicht öffnen. Erstelle eine neue Sicherung und entscheide, welche früheren Sicherungen samt zugehörigen Zugangsdaten du noch benötigst.
+
+Der Download ist eine Kopie der Tresordatei. Es gibt keinen Importknopf für Sicherungen. Für eine manuelle Wiederherstellung muss die App gestoppt sein. Bewahre die bisherige Datei separat auf. Lege die Sicherung unter dem Dateinamen `konto.vault` im Datenverzeichnis einer kompatiblen Version ab. Lokal ist das `.local`, im App-Container `/data`. Sichere in Home Assistant vor einem Update oder einer Deinstallation zusätzlich die App-Daten.
+
+## Optionaler FinTS-Abruf
 
 **Dieser Teil ist experimentell und wurde nur mit einem simulierten Bankclient geprüft.** Lass `fints` für die erste Erprobung ausgeschaltet. Weder Demo noch lokale Entwicklungsstarts erlauben einen Abruf.
 
 Für eine spätere reale Abfrage sind `demo: false`, `fints: true` und eine passende [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung) erforderlich. Eine Produkt-ID ist nicht mitgeliefert. `history_days` erlaubt 1 bis 730 Tage pro Abruf, voreingestellt sind 90. Der tatsächlich verfügbare Zeitraum hängt von der Bank ab.
 
-Der vorgesehene Ablauf beginnt manuell über **Umsätze aktualisieren → DKB per FinTS abrufen**. Gib bei jedem Abruf die PIN neu ein, bestätige bei Aufforderung in der DKB-App und wähle die Konten. Der Adapter fordert nur Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Die Produkt-ID und auf Wunsch der Anmeldename werden nach erfolgreichem Abruf im Tresor hinterlegt. PIN und Bankdialog werden nicht zur Wiederverwendung gespeichert. Den gemerkten Namen kannst du in den Einstellungen entfernen.
+Starte den Abruf manuell über **Umsätze aktualisieren → Per FinTS abrufen**. Wähle die Bank und prüfe BLZ und Server anhand der Informationen deiner Bank. Falls die Bank eine abweichende Kunden-ID oder die Bezeichnung des TAN-Mediums verlangt, trage sie unter **Optionale Angaben der Bank** ein. Gib die PIN bei jedem Abruf neu ein. Wähle gegebenenfalls das Verfahren und anschließend die Konten. Bestätige ausschließlich die selbst angeforderte Abfrage. Brich bei unerwarteten Zahlungs- oder Gerätefreigaben ab.
+
+Die App fordert nur Konten, Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Die Produkt-ID und auf Wunsch der Anmeldename je Bank und BLZ werden nach erfolgreichem Abruf im Tresor hinterlegt. PIN, TAN, Kunden-ID, TAN-Medium und Bankdialog werden nicht zur Wiederverwendung gespeichert. Unter **Einstellungen** kannst du alle gemerkten Anmeldenamen entfernen.
