@@ -85,10 +85,7 @@ function ledgerTotals() {
   const fixed = rows.filter(
     (x) => x.status === 'confirmed' && x.cents < 0 && ['week', 'month'].includes(x.period),
   )
-  const income = sum(
-    rows.filter((x) => x.category !== 'Umbuchung' && x.cents > 0),
-    (x) => x.cents,
-  )
+  const income = d.stats.at(-1).income
   return { fixed, paid: -sum(fixed, (x) => x.cents), income }
 }
 const statusIcon = (done) =>
@@ -204,7 +201,8 @@ pages.home = () => {
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past && h`<div class="line switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}<small>Die Kontoprognose gilt für den aktuellen Stand.</small></div>`}
     <div class="homegrid">
-      <article class="hero"><h2>${past ? 'Geplantes Einkommen' : 'Nettoeinkommen'}</h2><div class="spread amount"><strong>${euro(d.plan.income)}</strong>${icon('wallet', 66)}</div>
+      <article class="hero">${btn('go', h`<h2>${past ? 'Geplantes Einkommen' : 'Nettoeinkommen'}</h2>${icon('chevron-right')}`, 'incomeLink', 'income', 'Einnahmen anzeigen')}<div class="spread amount"><strong>${euro(d.plan.income)}</strong>${icon('wallet', 66)}</div>
+        ${!past && d.income.raises.length > 0 && btn('go', h`${icon('chart-line', 18)} Gehaltserhöhung prüfen ${icon('chevron-right', 16)}`, 'raiseLink', 'income')}
         <div class="pair"><span>Verplant<b>${euro(total(d.plan))}</b></span><span>Freier Puffer<b>${euro(planned())}</b></span></div>
       </article>
       ${
@@ -288,6 +286,9 @@ pages.budget = () => {
     <form id="budget" class="grid planGrid"><article>${header('Monatsplan', !ui.setup && btn('suggest', 'Vorschlag ansehen', 'secondary'))}
     <div class="budgetRows">
       <div class="row">${glyph('Einkommen')}<b class="grow">Nettoeinkommen</b>${cash('income', '', p.income)}</div>
+      <div class="incomeBudget">${!ui.setup && btn('go', h`${icon('chart-line', 17)} Einnahmen prüfen ${icon('chevron-right', 16)}`, 'textbtn', 'income')}
+      ${d.income.monthly > 0 && btn('incomeSuggestion', euro(d.income.monthly) + ' einsetzen', 'textbtn')}
+      <small>${d.income.sources.length ? 'Aus regelmäßigen Einnahmen · ohne Sonderzahlungen und Erstattungen' : 'Noch keine Serie erkannt. Du kannst dein Einkommen selbst eintragen.'}</small></div>
       ${split.map(([name, key, how]) => h`<div class="row">${glyph(name)}<div class="grow"><b>${name}</b><small>${how}</small></div>${cash(key, '', p[key])}</div>`)}
       <div id="limitRows"></div>
       ${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
@@ -332,6 +333,10 @@ pages.budget = () => {
   function draw() {
     $('#limitRows').innerHTML =
       h`${Object.entries(limits).map(([key, v]) => h`<div class="row">${glyph(key)}<div class="grow"><b>${key}</b><small>${key in d.suggested.medians ? 'Median ' + euro(d.suggested.medians[key]) : 'Eigenes Limit'}</small></div>${cash(key, '', v)}${ib('delLimit', 'x', 'Limit entfernen', key)}</div>`)}`
+    update()
+  }
+  actions.incomeSuggestion = () => {
+    f.elements.income.value = (d.income.monthly / 100).toFixed(2).replace('.', ',')
     update()
   }
   actions.delLimit = (k) => {

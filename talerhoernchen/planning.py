@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 
+import income as earnings
 from ledger import ART, checked_date, distance, label, number, shift, uid
 from merchants import normalize
 
@@ -82,7 +83,7 @@ def bucket(row, keys):
     return DAILY if DAILY in keys else "Sonstiges"
 
 
-def suggest(rows, current):
+def suggest(rows, current, monthly_income=0):
     start = current.replace(day=1)
     totals = defaultdict(Counter)
     first = start
@@ -92,8 +93,8 @@ def suggest(rows, current):
         first = min(first, date.fromisoformat(row["date"]))
         part = totals[row["date"][:7]]
         if row["cents"] > 0:
-            part["income"] += row["cents"]
-        elif variable(row):
+            continue
+        if variable(row):
             part[bucket(row, DEFAULTS)] -= row["cents"]
         elif row["period"] in ("week", "month"):
             part["housing" if row["category"] == "Wohnen" else "fixed"] -= row["cents"]
@@ -110,7 +111,7 @@ def suggest(rows, current):
 
     values = {key: typical(key) for key in DEFAULTS}
     return dict(
-        income=typical("income"),
+        income=monthly_income,
         housing=typical("housing"),
         fixed=typical("fixed"),
         limits={k: ((v + 4999) // 5000) * 5000 for k, v in values.items()},
@@ -177,6 +178,11 @@ def schedule(rows, series, start, end):
         anchor = date.fromisoformat(by_id[group["id"]]["date"])
         period = group["period"]
         due = date.fromisoformat(group["due"])
+        if "payDay" in group:
+            # Use a month with 31 days so February never moves all later paydays.
+            anchor = date(due.year, 1, group["payDay"])
+        if "expected" in group:
+            row = dict(row, cents=group["expected"])
         n = distance(due, anchor, period)
         if due < start:
             # One overdue obligation stays visible until reconciled.
@@ -271,7 +277,8 @@ def forecast(rows, series, goals, current, balance, plan):
 def report(data, rows, series, current, month):
     moves = payments(data, rows)
     goals = goals_at(data, rows, moves, current)
-    proposed = suggest(rows, current)
+    earnings_view = earnings.summarize(data, rows, series, current)
+    proposed = suggest(rows, current, earnings_view["monthly"])
 
     def plan_for(m):
         prior = max((key for key in data["budgets"] if key <= month_of(m)), default=None)
@@ -279,6 +286,7 @@ def report(data, rows, series, current, month):
 
     plan = plan_for(month)
     actual = plan_for(current)
+    earnings_view["budget"] = actual["income"]
     balance = sum(a["balance"] for a in data["accounts"].values() if a["role"] == "budget")
     projection = forecast(rows, series, goals, current, balance, actual)
     selected = month_of(month)
@@ -291,18 +299,31 @@ def report(data, rows, series, current, month):
     stats = []
     for back in range(35, -1, -1):
         m = month_of(shift(month, "month", -back))
-        income = sum(
-            r["cents"]
-            for r in rows
-            if r["date"][:7] == m and r["household"] and r["cents"] > 0 and r["category"] != "Umbuchung"
-        )
+        incoming = Counter()
+        for r in rows:
+            if r["date"][:7] == m and r.get("incomeType"):
+                incoming[r["incomeGroup"]] += earnings.base_amount(r)
+                incoming["special"] += r.get("incomeExtra", 0)
+        income = incoming["regular"] + incoming["special"] + incoming["other"]
         totals = Counter()
         for movement in moves:
             if movement["date"][:7] == m:
                 totals[data["goals"][movement["goal"]]["kind"]] += movement["cents"]
-        stats.append(dict(month=m, income=income, total=totals["plan"] + totals["goal"], **totals))
+        stats.append(
+            dict(
+                month=m,
+                income=income,
+                regular=incoming["regular"],
+                special=incoming["special"],
+                other=incoming["other"],
+                excluded=incoming["excluded"],
+                total=totals["plan"] + totals["goal"],
+                **totals,
+            )
+        )
     return dict(
         plan=plan,
+        income=earnings_view,
         suggested=proposed,
         spending=spending,
         goals=goals,

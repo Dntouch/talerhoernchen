@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import income
 from merchants import CATEGORIES, LOGOS, decorate, label, normalize, number, rule_matches, validate_rule
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -168,10 +169,12 @@ def matches(row, anchor, period):
 
 def series_for(data, rows, current):
     groups = defaultdict(list)
-    result = []
+    result = income.monthly_series(data, rows, current)
     for row in rows:
+        if "series" in row or row.get("incomeGroup") in ("transfer", "excluded", "special"):
+            continue
         if row["category"] != "Umbuchung" and not row.get("goal"):
-            group = (row["account"], normalize(row["shop"]), row["cents"] > 0)
+            group = (row["account"], normalize(row["shop"]), row["cents"] > 0, row.get("incomeType"))
             groups[group].append(row)
 
     def mark(anchor, period, state, candidates):
@@ -270,6 +273,7 @@ def classified(data, current):
         row = decorate(entry, eligible, own)
         row.pop("prior", None)
         row["household"] = data["accounts"][entry["account"]]["role"] == "budget"
+        income.classify(row, own)
         # Only count the outgoing side of a transfer towards a goal.
         if row["household"] and row["cents"] < 0 and "goal" not in row:
             for goal in data["goals"].values():
@@ -285,6 +289,7 @@ def classified(data, current):
                     break
         rows.append(row)
     rows.sort(key=lambda t: (t["date"], t["seq"]), reverse=True)
+    income.split_combined(rows)
     return rows, series_for(data, rows, current)
 
 
@@ -323,6 +328,17 @@ def edit(data, key, change):
     if key not in data["entries"]:
         raise ValueError("Buchung nicht gefunden.")
     row = data["entries"][key]
+    if "incomeKind" in change:
+        kind = change["incomeKind"]
+        if row["cents"] <= 0 or (kind is not None and kind not in income.TYPES):
+            raise ValueError("Bitte eine gültige Einnahmeart wählen.")
+        row.pop("incomeExtra", None)
+        if kind == "salary" and change.get("incomeExtra") is not None:
+            row["incomeExtra"] = number(change["incomeExtra"], 0, row["cents"] - 1)
+        if kind is None:
+            row.pop("incomeKind", None)
+        else:
+            row["incomeKind"] = kind
     if "category" in change:
         if change["category"] is None:
             row.pop("category", None)
@@ -349,7 +365,12 @@ def edit(data, key, change):
         if anchor != key:
             if anchor not in data["entries"] or data["entries"][anchor]["account"] != row["account"]:
                 raise ValueError("Unbekannte Serie.")
-        data["series"][anchor] = dict(period=period, status=status)
+        settings = dict(period=period, status=status)
+        if "expected" in change and change["expected"] is not None:
+            if row["cents"] <= 0 or status != "confirmed":
+                raise ValueError("Nur bestätigte Einnahmen haben einen Planwert.")
+            settings["expected"] = number(change["expected"], 1)
+        data["series"][anchor] = settings
 
 
 def preview(data, fields):
@@ -407,6 +428,8 @@ def change(data, action, fields, current):
                     ],
                 ),
             )
+    elif action == "income-decision":
+        income.decide(data, fields, current)
     elif action == "rule":
         save_rule(data, fields)
     elif action == "delete-rule":

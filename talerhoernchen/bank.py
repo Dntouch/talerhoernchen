@@ -115,7 +115,7 @@ def read_bank(connection, login, pin, product, days, notify, choose, medium=None
         pin,
         connection.url,
         product_id=product,
-        product_version="0.3",
+        product_version="0.4",
         tan_medium=medium,
         customer_id=customer,
     )

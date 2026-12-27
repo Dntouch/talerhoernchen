@@ -70,7 +70,12 @@ def example():
                 rows.append((when.isoformat(), name, purpose, value * 100, ""))
 
         for line in fixed:
-            regular(*line)
+            if line[2] == "Gehalt" and back < 3:
+                regular(*line[:3], 5182)
+            else:
+                regular(*line)
+        if not back:
+            regular(12, "Nordlicht Studio", "Weihnachtsgeld", 750)
         for actual, amount in (
             ("Kinderkonto Mia", 100),
             ("Kinderkonto Leo", 100),

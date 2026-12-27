@@ -57,10 +57,11 @@ def test_views(page, url):
             "rules",
             "top",
             "forecast",
+            "income",
         ]:
             if tab == "rules":
                 click(page, "go", "rules")
-            elif tab in ("top", "forecast"):
+            elif tab in ("top", "forecast", "income"):
                 click(page, "go", "home")
                 click(page, "go", tab)
             else:
@@ -129,6 +130,31 @@ def test_views(page, url):
             click(page, "step", str(n + 1))
     page.click("#budget button[type=submit]")
     page.wait_for_selector(".forecast")
+    click(page, "go", "income")
+    page.wait_for_selector(".raiseCard:has-text('5.182')")
+    click(page, "incomeSpan", "12")
+    assert page.locator(".incomeColumn").count() == 12
+    click(page, "raiseReview")
+    assert page.locator("#raiseReview [name=income]").input_value() == "5700,00"
+    page.click("#raiseReview button[type=submit]")
+    page.wait_for_selector(".raiseCard", state="detached")
+    page.wait_for_selector(".incomeDetails:has-text('5.700')")
+    click(page, "editIncome")
+    page.check("#sourceEdit [name=custom]")
+    page.fill("#sourceEdit [name=expected]", "5100")
+    page.click("#sourceEdit button[type=submit]")
+    page.wait_for_selector(".incomeSource:has-text('5.100')")
+    page.locator("button:has-text('Weihnachtsgeld')").first.click()
+    page.select_option("#edit [name=incomeKind]", "refund")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector(".incomeDivider:has-text('Erstattungen')")
+    page.locator(".incomeDetails [data-act=bookingEdit]:has-text('Gehalt')").first.click()
+    page.fill("#edit [name=incomeExtra]", "100,00")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector(".incomeDetails :text('Sonderanteil aus Gehalt')")
+    click(page, "go", "budget")
+    click(page, "incomeSuggestion")
+    assert page.locator("#budget [name=income]").input_value() == "5618,00"
     click(page, "go", "entries")
     click(page, "csv")
     page.wait_for_selector("#dialog:has-text('persönlichen Tresor')")

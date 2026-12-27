@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.3.0 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.4.0 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -31,6 +31,14 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 - **Einstellungen → Händler & Zuordnungsregeln** zeigt die lokalen Regeln. Prüfe Treffer, bevor du eine Regel auf frühere Buchungen anwendest.
 - **Sparen** trennt Rücklagen für Rechnungen, Sparziele mit Zielbetrag und fortlaufende Sparpläne. Für ein Kinderkonto reicht bei Bedarf die ausgehende Buchung des Haushaltskontos.
 - **Demo** öffnet die Ersteinrichtung oder setzt alle Beispiele zurück. Änderungen gehen beim Neustart verloren. Bitte ausschließlich Beispieldaten verwenden.
+
+## Gehalt, Kindergeld und Sonderzahlungen
+
+Öffne **Übersicht → Nettoeinkommen** oder **Budget → Einnahmen prüfen**. In der Demo ist das Gehalt seit Oktober von 4.982 € auf 5.182 € gestiegen. Zusammen mit 518 € Kindergeld stehen regelmäßig 5.700 € zur Verfügung. 750 € Weihnachtsgeld bringen den Dezember auf 6.450 €. Das gespeicherte Budget bleibt bei 5.500 €, bis du die Anpassung bestätigst.
+
+[Einnahmen auf dem Handy](docs/einnahmen-mobil.png) · [So entsteht der Vorschlag](talerhoernchen/DOCS.md#einnahmen-prüfen)
+
+![Einnahmen mit Monatsverlauf und Vorschlag zur Gehaltserhöhung](docs/einnahmen.png)
 
 ## Eigener Haushalt ohne Bankabruf
 

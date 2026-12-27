@@ -64,7 +64,7 @@ function booking(r) {
     h`${logo(r)}<div class="grow"><b>${r.shop}</b>
     <small>${short(r.date)} · ${r.purpose || r.name}</small></div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
-    <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.category || 'Zuordnen'}</span>
+    <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon('chevron-right', 16)}`,
     'row booking',
     r.id,
@@ -121,7 +121,11 @@ pages.entries = () => {
       if (filter === 'fixed' && (r.status !== 'confirmed' || r.cents > 0)) return false
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
-      if (filter === 'income' && (r.cents <= 0 || r.category === 'Umbuchung')) return false
+      if (
+        filter === 'income' &&
+        (r.cents <= 0 || r.category === 'Umbuchung' || ['transfer', 'excluded'].includes(r.incomeGroup))
+      )
+        return false
       return [r.shop, r.name, r.purpose, r.peer].join(' ').toLowerCase().includes(term.toLowerCase())
     })
     $('#bookings').innerHTML =
@@ -197,6 +201,14 @@ actions.bookingEdit = (id) => {
     <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
     <div>${r.name !== r.shop && h`<b>${r.name}</b>`}<small class="wrap">${r.purpose} ${r.peer}</small></div>
     ${select('cat', 'Kategorie', choices, chosen)}
+    ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...Object.entries(d.income.types)], r.incomeKind || '')}
+    ${
+      r.incomeType &&
+      h`<div id="salaryExtra">${cash('incomeExtra', 'Davon einmalige Sonderzahlung in €', r.incomeExtra || 0)}
+    <small>Nur ausfüllen, wenn ein Bonus im selben Gehaltseingang enthalten ist.</small></div>`
+    }
+    ${r.incomeMixed && note(r.incomeExtra ? 'Aufteilung anhand der letzten drei Gehälter geschätzt. Prüfe den Sonderanteil.' : 'Mögliche Sammelzahlung. Wähle Gehalt, um den Sonderanteil selbst anzugeben.', 'amber')}
+    ${r.incomeType && h`<small>Die Auswahl gilt für diese Buchung. Sonderzahlungen und Erstattungen bleiben außerhalb der monatlichen Planung.</small>`}
     <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
     ${check('remember', 'Für diesen Zahlungspartner künftig merken')}
     ${btn('merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.shop)}
@@ -217,6 +229,16 @@ actions.bookingEdit = (id) => {
     if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
     if (params.remember && !params.category) throw Error('Zum Merken bitte eine konkrete Kategorie wählen.')
     if (canSave) params.goal = v.goal === '*' ? null : v.goal
+    if (r.incomeType) params.incomeKind = v.incomeKind || null
+    if (v.incomeExtra !== undefined) {
+      const extra = cents(v.incomeExtra)
+      if (extra < 0 || extra >= r.cents)
+        throw Error('Der Sonderanteil muss kleiner als der Eingang und mindestens null sein.')
+      if (extra !== (r.incomeExtra || 0) || v.incomeKind === 'salary') {
+        params.incomeKind = 'salary'
+        params.incomeExtra = extra
+      }
+    }
     if (v.period && (!recurring || v.period !== r.period)) {
       if (params.goal || params.category === 'Umbuchung')
         throw Error('Sparraten und Umbuchungen sind keine Fixkosten.')
@@ -228,6 +250,17 @@ actions.bookingEdit = (id) => {
   })
   f.elements.cat.onchange = () => {
     $('#newCat').hidden = f.elements.cat.value !== '+'
+  }
+  if (r.incomeType) {
+    const sync = () => {
+      const kind = f.elements.incomeKind.value || (!r.incomeKind && r.incomeType)
+      f.elements.period.disabled = ['tax', 'refund', 'special', 'holiday', 'bonus', 'christmas'].includes(
+        kind,
+      )
+      $('#salaryExtra').hidden = f.elements.incomeExtra.disabled = kind !== 'salary'
+    }
+    f.elements.incomeKind.onchange = sync
+    sync()
   }
 }
 actions.deleteBooking = (id) =>
@@ -261,7 +294,7 @@ pages.fixed = () => {
       ${btn(
         'bookingEdit',
         h`${logo(row)}<div class="grow"><b>${row.shop}</b><small>${periodName(s.period)} · ${long(s.due)}</small></div>
-        <b class="${row.cents > 0 ? 'plus' : ''}">${euro(row.cents)}</b>${icon('chevron-right', 16)}`,
+        <b class="${row.cents > 0 ? 'plus' : ''}">${euro(s.expected ?? row.cents)}</b>${icon('chevron-right', 16)}`,
         'row',
         row.id,
       )}
@@ -281,6 +314,6 @@ pages.fixed = () => {
     <div class="stack"><article>${header('Vorschläge', suggestions.length)}
       ${suggestions.map(card)}${!suggestions.length && empty('Keine offenen Vorschläge.')}
       ${note('Ähnlicher Betrag, gleicher Zahlungspartner und mindestens drei passende Termine. Bei jährlichen Zahlungen genügen zwei. Nur bestätigte Serien fließen in die Prognose ein.')}</article>
-      <article>${header('Regelmäßige Einnahmen')}${confirmed.filter((s) => entry(s.last).cents > 0).map(card)}</article>
+      <article>${header('Regelmäßige Einnahmen', btn('go', 'Details', 'textbtn', 'income'))}${confirmed.filter((s) => entry(s.last).cents > 0).map(card)}</article>
     </div></div>`
 }

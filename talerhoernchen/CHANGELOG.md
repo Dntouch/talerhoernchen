@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.4.0
+
+- Eigener Bereich **Einnahmen** mit Monatsaufteilung, Verlauf über sechs oder zwölf Monate und Planwerten je Einnahmequelle.
+- Gehalt, Kindergeld, Unterhalt, Rente und Miete werden lokal zugeordnet. Einmalige Boni und Erstattungen erhöhen den regulären Budgetvorschlag nicht. Bei einer gemeinsamen Überweisung von Gehalt und Bonus lässt sich der Sonderanteil korrigieren.
+- Mögliche Gehaltserhöhungen nach drei stabilen höheren Zahlungen mit Vergleich zum bisherigen Niveau. Der neue Gesamtbetrag für den Haushalt wird vor der Übernahme angezeigt.
+- Bereits gespeicherte Budgets bleiben bestehen. Die Auswertung nutzt auch vorhandene Buchungen. Kein erneuter Import und keine Änderung des Tresorformats erforderlich.
+
 ## 0.3.0
 
 - Zehn weitere Bankprofile neben der DKB. Die CSV-Vorschau berücksichtigt unter anderem getrennte Soll- und Habenbeträge, mehrere Währungsspalten und eigene Konten in den Buchungszeilen.

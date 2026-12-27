@@ -48,6 +48,7 @@ import './bookings.js'
 import './savings.js'
 import './rules.js'
 import { csvStatus } from './csv.js'
+import { sourceRow } from './income.js'
 
 const nav = [
   ['home', 'layout-dashboard', 'Übersicht'],
@@ -166,7 +167,9 @@ pages.wizard = () => {
     pages.budget()
     return
   }
-  const recurring = d.series.filter((g) => g.status === 'suggested' && entry(g.last).household)
+  const recurring = d.series.filter(
+    (g) => g.status === 'suggested' && entry(g.last).household && entry(g.last).cents < 0,
+  )
   const bills = d.series.filter(
     (g) =>
       g.status === 'confirmed' &&
@@ -204,6 +207,21 @@ pages.wizard = () => {
       ${btn('step', 'Umsätze auswerten', 'primary full', '4')}`,
     4: h`<h1>Vorschläge prüfen</h1>
       ${note(d.entries.length + ' Buchungen · ' + d.suggested.samples + ' vollständige Monate in der Auswertung')}
+      ${
+        (d.income.sources.length > 0 || d.income.candidates.length > 0) &&
+        h`<div>${header('Einnahmen', euro(d.income.monthly) + ' / Monat')}
+        ${d.income.sources.map(sourceRow)}
+        ${d.income.candidates.map((key) => {
+          const r = entry(key)
+          return btn(
+            'bookingEdit',
+            h`${dot('banknote')}<span class="grow"><b>${d.income.types[r.incomeType]} · ${r.shop}</b><small>Wiederholung festlegen</small></span><b>${euro(r.cents)}</b>${icon('chevron-right', 16)}`,
+            'row',
+            key,
+          )
+        })}
+        <small>Bestätige die Einnahmen für deine Kontoprognose. Sonderzahlungen und Erstattungen werden nicht fest eingeplant.</small></div>`
+      }
       ${multiple.slice(0, 2).map((x) => btn('merchant', h`${logo(x)}<span class="grow"><b>${x.shop}</b><small>Händlernamen prüfen</small></span>${icon('chevron-right')}`, 'row', x.shop))}
       ${recurring.slice(0, 6).map((g) => btn('bookingEdit', h`${logo(entry(g.last))}<span class="grow"><b>${entry(g.last).shop}</b><small>${periodName(g.period)} · ${g.count} Buchungen</small></span>${icon('chevron-right')}`, 'row', g.last))}
       ${bills.map((g) => btn('reserveFrom', h`${dot('shield', 'purple')}<span class="grow"><b>Rücklage für ${entry(g.last).shop}</b><small>${euro(-entry(g.last).cents)} · ${periodName(g.period)} · ${long(g.due)}</small></span>${icon('plus')}`, 'row', g.id))}

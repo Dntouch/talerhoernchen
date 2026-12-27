@@ -54,9 +54,35 @@ Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buc
 - Unter **Fixkosten** erscheinen Vorschläge für regelmäßige Ausgaben und Einnahmen. Bei jährlichen Zahlungen genügen zwei ähnliche Termine, sonst werden mindestens drei gesucht. Du kannst schon für eine einzelne Buchung eine Wiederholung festlegen. Prüfe vor allem Gehalt, Miete und größere Rechnungen. Nur bestätigte Serien fließen als wiederkehrende Zahlungen in die Prognose ein.
 - Unter **Top-Zahlungsempfänger** siehst du Ausgänge eines, dreier oder zwölf Monate mit Vergleich zum vorherigen Zeitraum. Eigene Umbuchungen und zugeordnete Sparraten fallen heraus. Erstattungen werden nicht mit den Ausgängen verrechnet.
 
+## Einnahmen prüfen
+
+Tippe auf **Nettoeinkommen** in der Übersicht oder auf **Einnahmen prüfen** im Budget. Wähle den Monat für die gebuchten Eingänge und den Verlauf über sechs oder zwölf Monate. Ein Balken öffnet die zugehörigen Buchungen. **Monatlich planbar** zeigt immer den aktuellen Vorschlag für die Haushaltskonten. CSV, FinTS und manuell erfasste Buchungen werden gleich ausgewertet. Für vorhandene Umsätze reicht das Öffnen des Tresors nach dem Update.
+
+| Zahlung | Auswirkung auf die Planung |
+| --- | --- |
+| Gehalt, Kindergeld, Rente, Unterhalt, Miete | Monatliche Serien gehen in den Budgetvorschlag ein. Die Kontoprognose verwendet erst bestätigte Termine. |
+| Weihnachtsgeld, Urlaubsgeld, Bonus und andere Sonderzahlungen | Zählen zum tatsächlichen Einkommen des Buchungsmonats. Sie erhöhen das regelmäßig eingeplante Einkommen nicht. |
+| Steuererstattungen und Rückerstattungen | Erscheinen separat. Sie bleiben bei Einkommen und Sparquote außen vor. |
+| Eigene Umbuchungen und Eingänge außerhalb der Haushaltskonten | Bleiben bei der Berechnung des Haushaltseinkommens außen vor. |
+| Weitere Eingänge | Einmalige Gutschriften zählen im Eingangsmonat. Erst wiederkehrende Zahlungen kommen für den Monatsplan infrage. |
+
+Die Erkennung nutzt den Zahlungspartner, den Buchungstext, die Kategorie und das zeitliche Muster. Als monatliche Serie kommen typischerweise drei aufeinanderfolgende Monate mit ähnlichem Buchungstag infrage. Bei kürzerer Historie kannst du eine einzelne Buchung öffnen und **Wiederholung → Monatlich** wählen. Prüfe Vorschläge besonders bei mehreren Zahlungen desselben Arbeitgebers auf dasselbe Konto, unklaren Buchungstexten und fehlenden Monaten.
+
+Öffne eine Einnahmequelle, um den nächsten Termin und die zugehörigen Buchungen zu prüfen. Bei schwankenden monatlichen Zahlungen verwendet die App einen niedrigen Vergleichswert, zum Beispiel den zweitkleinsten der letzten sechs Beträge. Bei drei identischen jüngsten Werten verwendet sie in der Regel diesen Betrag. Wöchentliche Serien werden mit 52 Zahlungen pro Jahr auf einen Monatswert umgerechnet. Seltenere Zahlungen können nach Bestätigung zum Fälligkeitstag in der Prognose erscheinen. Über **Eigenen Planwert festlegen** kannst du den Betrag pro Eingang ändern. Der Monatsplan lässt sich im Budget gesondert übernehmen oder von Hand ändern.
+
+### Gehaltserhöhung
+
+Talerhörnchen sucht je Gehaltsserie mindestens drei ähnlich hohe Zahlungen gefolgt von mindestens drei höheren, ebenfalls stabilen Monatszahlungen ohne Lücke. Als stabil gilt eine Abweichung vom jeweiligen Median von höchstens 0,5 % oder 1 €, je nachdem, was größer ist. Die Erhöhung muss mindestens 1 % und mindestens 10 € betragen. Der letzte Gehaltseingang darf höchstens 45 Tage zurückliegen. Das sind Erkennungsregeln, keine Bestätigung der Ursache.
+
+Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget ab dem aktuellen Monat bis zum nächsten bereits gespeicherten Plan. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
+
+### Zuordnung korrigieren
+
+Öffne einen gebuchten Eingang und ändere **Art des Eingangs**. Mit **Automatisch** verwendest du wieder die lokale Erkennung. Enthält eine Überweisung Gehalt und Bonus, wähle **Gehalt** und gib den einmaligen Anteil in Euro an. Die App schätzt diesen Anteil nur, wenn der Verwendungszweck auf beides hinweist, es nur einen solchen Eingang im Monat gibt und die drei vorangegangenen Monatsgehälter gleich hoch waren. Kontrolliere die Aufteilung anhand der Abrechnung. Die Originalbuchung und der Kontostand bleiben unverändert.
+
 ## Budget und Prognose lesen
 
-Der Vorschlag verwendet den Median aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet. Bestätigte wöchentliche und monatliche Ausgaben zählen zu den Fixkosten. Für längere Intervalle kannst du eine Rücklage bilden.
+Der Ausgabenvorschlag verwendet den Median aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet. Bestätigte wöchentliche und monatliche Ausgaben zählen zu den Fixkosten. Für längere Intervalle kannst du eine Rücklage bilden.
 
 Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen. Der **Tagesbetrag** verteilt das verbleibende Alltagsbudget auf die Tage einschließlich heute. Anstehende Zahlungen und virtuelle Reservierungen können ihn begrenzen. Die Kontoprognose startet beim zuletzt erfassten Saldo der Haushaltskonten. Sie berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
 
