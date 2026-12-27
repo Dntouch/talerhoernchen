@@ -32,7 +32,7 @@ PATTERNS = [
     ),
     (
         "refund",
-        r"rückerstattung|rueckerstattung|erstattung|kostenerstattung|rückzahlung|rueckzahlung|retoure|rückgabe|rückbuchung|rueckbuchung|storno|stornierung|refund|cashback|auslagenerstattung|reisekosten",
+        r"rückerstattung|rueckerstattung|erstattung|kostenerstattung|rückzahlung|rueckzahlung|retoure|rückgabe|rückbuchung|rueckbuchung|storno|stornierung|refund|cashback|auslagenerstattung|reisekosten(?:erstattung)?",
     ),
     ("christmas", r"weihnachtsgeld|weihnachtsgratifikation|13 (?:monats)?gehalt"),
     ("holiday", r"urlaubsgeld"),
@@ -41,7 +41,9 @@ PATTERNS = [
     ("child", r"kindergeld|familienkasse|kindergeldzahlung"),
     (
         "salary",
-        r"sala|lohn|gehalt|monatsgehalt|gehaltszahlung|gehaltsabrechnung|arbeitslohn|lohnzahlung|lohnabrechnung|arbeitsentgelt|bezüge|besoldung|vergütung|salary|payroll",
+        r"sala|lohn|gehalt|monatsgehalt|nettogehalt|nettolohn|monatslohn|arbeitslohn|"
+        r"(?:gehalts?|lohn)(?:zahlung|abrechnung|gutschrift|eingang|überweisung|ueberweisung)|"
+        r"arbeitsentgelt|dienstbezüge|dienstbezuege|bezüge|bezuege|besoldung|vergütung|verguetung|salary|payroll",
     ),
     ("support", r"unterhalt|kindesunterhalt|unterhaltszahlung|unterhaltsvorschuss"),
     ("rent", r"miete|kaltmiete|warmmiete|mieteinnahmen|mietzahlung|wohnungsmiete"),
@@ -51,16 +53,26 @@ MATCHERS = [(kind, re.compile(r"\b(?:" + pattern + r")\b")) for kind, pattern in
 SALARY_PATTERN = dict(MATCHERS)["salary"]
 
 
+def salary_label(value):
+    """Only use unambiguous bank labels as a fallback for an unmarked credit."""
+    label = normalize(value)
+    return bool(SALARY_PATTERN.search(label)) and not any(
+        pattern.search(label) for kind, pattern in MATCHERS if kind != "salary"
+    )
+
+
 def classify(row, own):
     if row["cents"] <= 0 or not row["household"]:
         return
     if row["category"] == "Umbuchung" or row.get("peer") in own:
         row["incomeGroup"] = "transfer"
         return
-    text = normalize(" ".join((row["purpose"], row["name"], row["shop"], row["category"])))
     kind = row.get("incomeKind")
     if not kind:
+        text = normalize(" ".join((row["purpose"], row["name"], row["shop"], row["category"])))
         kind = next((k for k, pattern in MATCHERS if pattern.search(text)), "other")
+        if kind == "other" and row.get("salaryHint"):
+            kind = "salary"
         if kind in SPECIAL and SALARY_PATTERN.search(normalize(row["purpose"])):
             row["incomeMixed"] = True
     row["incomeType"] = kind

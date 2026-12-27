@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.5.3
+
+- Wenn nach einem CSV-Import beim Entsperren „Bitte die Eingaben prüfen“ erschien, konnte eine Buchung über 0,00 € die Übersicht blockieren. Aktualisiere die bestehende App und öffne den Tresor wie gewohnt. Beide Importe bleiben erhalten. Ein erneuter Import ist dafür nicht nötig.
+- Vor dem Speichern eines CSV-Imports berechnet die App die Übersicht mit den neuen Buchungen. Scheitert die Auswertung, bleibt der bisherige Tresor unverändert.
+- Wenn die Übersicht nach erfolgreichem Entsperren nicht lädt, kannst du sie erneut laden, eine verschlüsselte Sicherung herunterladen oder den Tresor wieder sperren.
+
+## 0.5.2
+
+- **Umsätze** öffnet nach dem CSV-Import alle Monate und zeigt den tatsächlichen Buchungszeitraum samt Jahr. Bei einem leeren Monat führt ein Klick zu Treffern in anderen Monaten. Die Importvorschau weist auf ältere Dateien hin.
+- **Gehalt** ist als eigener Filter verfügbar. Fehlt eine laufende Gehaltsserie, zeigt **Einnahmen** das letzte erkannte Gehalt mit einem Link zu den Buchungen. Für neue CSV-Umsätze werden auch eindeutige Gehaltshinweise in separaten Bankspalten ausgewertet.
+- Umsatzzeilen mit 0,00 € bleiben sichtbar und blockieren die Budgetauswertung nicht mehr.
+
+## 0.5.1
+
+- In der Seitenleiste von Home Assistant zeigt Talerhörnchen jetzt eine Hand mit einer Münze (`mdi:hand-coin-outline`). Das Eichhörnchen bleibt das App-Symbol.
+
 ## 0.5.0
 
 - Die Übersicht zeigt den letzten gebuchten Kontostand, das geplante Einkommen, das verfügbare Alltagsbudget und die Monatsendprognose. Ein Klick öffnet alle Konten mit Quelle, Stichtag und Aktualisierung. Fehlende Zeitangaben in bestehenden Tresoren bleiben als unbekannt gekennzeichnet.

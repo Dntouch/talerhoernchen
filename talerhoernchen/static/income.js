@@ -322,6 +322,8 @@ pages.income = () => {
   const x = d.income,
     month = d.stats.at(-1)
   const bonuses = x.bonuses || []
+  const lastSalary = d.entries.find((r) => r.incomeType === 'salary')
+  const noSalarySeries = lastSalary && !x.sources.some((s) => s.kind === 'salary')
   $('#main').innerHTML = h`${title('Einnahmen', monthPicker(), 'home')}
     <div class="grid two incomeGrid">
       <article class="hero">${header('Eingegangen im ' + monthName(d.month))}
@@ -339,7 +341,14 @@ pages.income = () => {
       <article>${header('Monatlich planbar', h`<strong>${euro(x.monthly)}</strong>`)}
       <small>Aktueller Vorschlag · im Budget für ${monthName(current())} stehen ${euro(x.budget)}.</small>
       ${x.sources.map(sourceRow)}
-      ${!x.sources.length && empty('Noch keine regelmäßigen Einnahmen. Öffne eine Buchung und lege die Wiederholung fest.')}
+      ${
+        noSalarySeries &&
+        h`<div class="incomeHint">
+        ${note('Letztes erkanntes Gehalt am ' + long(lastSalary.date) + '. Für die aktuelle Planung gibt es keine Gehaltsserie. Prüfe den Buchungszeitraum und die Wiederholung.')}
+        ${btn('showEntries', 'Gehaltseingänge ansehen', 'textbtn', 'salary')}
+      </div>`
+      }
+      ${!x.sources.length && !lastSalary && empty('Noch keine regelmäßigen Einnahmen. Öffne eine Buchung und lege die Wiederholung fest.')}
       ${btn('go', 'Monatsbudget öffnen', 'secondary full', 'budget')}
       <small class="incomeHint">Nur bestätigte Serien fließen in die Prognose ein. Für schwankende Beträge verwenden wir einen vorsichtigen Wert aus bis zu sechs Zahlungen. Sonderzahlungen und Erstattungen bleiben außerhalb des Monatsplans.</small>
       </article></div>
@@ -347,7 +356,7 @@ pages.income = () => {
         ${groups.map(([k, label]) => month[k] > 0 && h`<div class="spread incomeDivider"><b>${label}</b><b>${euro(month[k])}</b></div>${incomingRows(k)}`)}
         ${!month.income && !month.excluded && empty('Keine Eingänge auf den Haushaltskonten in diesem Monat.')}
         <small class="incomeHint">Tippe einen Eingang an, um die Zuordnung zu korrigieren. Erstattungen zählen weder zum Einkommen noch zur Sparquote.</small>
-        ${btn('go', 'Alle Umsätze', 'secondary full', 'entries')}
+        ${btn('showEntries', 'Alle Umsätze', 'secondary full', 'all')}
       </article>
     </div>`
   $('.incomeBars').scrollLeft = $('.incomeBars').scrollWidth

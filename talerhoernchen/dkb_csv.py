@@ -7,6 +7,7 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+import income
 import ledger
 from banks import BANKS
 from merchants import decorate, label, number
@@ -147,6 +148,9 @@ def header(row, bank):
     keys = [column(c) for c in row]
     for i, cell in enumerate(row):
         key = keys[i]
+        if key in ("umsatztyp", "umsatzart", "vorgang"):
+            mapping.setdefault("kind", i)
+            continue
         if key in FIELDS["currency"]:
             currencies.append(i)
             continue
@@ -221,6 +225,11 @@ def read_row(statement, mapping, row, current):
         raise ValueError("Nur Buchungen in Euro werden unterstützt.")
     amount = signed_amount(get)
     purpose = get("purpose") if "purpose" in mapping else get("text")
+    # The bank may put SALA only in the transaction type or a separate booking text.
+    # Keep the original purpose intact for duplicate matching with earlier imports.
+    salary_hint = amount > 0 and income.salary_label(
+        get("kind") + " " + (get("text") if "purpose" in mapping else "")
+    )
     name = get("sender" if amount > 0 else "receiver") or get("partner")
     if statement.bank == "comdirect" and not name:
         match = re.search(
@@ -242,6 +251,7 @@ def read_row(statement, mapping, row, current):
             amount,
             "csv|" + peer + "|" + reference,
             peer,
+            salary_hint,
         )
     )
 

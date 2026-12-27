@@ -243,6 +243,12 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             ciphers={str(k): name for k, (name, _) in CIPHERS.items()},
         )
 
+    def state_for(data, current, month):
+        state = ledger.overview(data, current, month)
+        if not demo:
+            state["vault"] = active.vault.spec.describe()
+        return state
+
     @app.post("/api/<action>")
     def api(action):
         fields = {} if action == "csv-preview" else request.get_json()
@@ -309,10 +315,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     active.next_try = 0
                     return jsonify(keyfile=needs_file)
                 elif action == "state":
-                    state = ledger.overview(active.vault.data, current, fields.get("month"))
-                    if not demo:
-                        state["vault"] = active.vault.spec.describe()
-                    return jsonify(state)
+                    return jsonify(state_for(active.vault.data, current, fields.get("month")))
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
                 elif action in ("csv-preview", "csv-import", "csv-cancel"):
@@ -338,8 +341,21 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         active.csv = None
                     else:
                         updated = staged.confirm(fields)
+                        # Exercise the same read path as the next unlock before replacing the vault.
+                        # Reuse the result in the UI so large statements only need one evaluation.
+                        try:
+                            response = jsonify(
+                                count=len(staged.added),
+                                account=staged.account["id"],
+                                state=state_for(updated, current, fields.get("month")),
+                            )
+                        except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
+                            return jsonify(
+                                error="Die neuen Umsätze konnten nicht ausgewertet werden. "
+                                "Der Import wurde nicht gespeichert."
+                            ), 422
                         active.save(updated)
-                        return jsonify(count=len(staged.added), account=staged.account["id"])
+                        return response
                 elif action in ("sync", "select"):
                     if not fints:
                         return jsonify(error="FinTS ist ausgeschaltet."), 403
@@ -361,6 +377,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     active.save(updated)
                 return jsonify(ok=True)
             except (TypeError, KeyError, AttributeError, IndexError):
+                if action == "state":
+                    return jsonify(error="Die Übersicht konnte nicht berechnet werden."), 500
                 return jsonify(error="Bitte die Eingaben prüfen."), 400
             except (VaultError, ValueError) as error:
                 return jsonify(error=str(error)), 400

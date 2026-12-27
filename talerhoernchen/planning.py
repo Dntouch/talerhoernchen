@@ -88,7 +88,7 @@ def suggest(rows, current, monthly_income=0):
     totals = defaultdict(Counter)
     first = start
     for row in rows:
-        if not row["household"] or row.get("goal") or row["category"] == "Umbuchung":
+        if not row["cents"] or not row["household"] or row.get("goal") or row["category"] == "Umbuchung":
             continue
         first = min(first, date.fromisoformat(row["date"]))
         part = totals[row["date"][:7]]

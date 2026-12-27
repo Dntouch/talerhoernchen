@@ -31,6 +31,18 @@ Du kannst deine Konten dauerhaft per CSV pflegen. Lass `fints` ausgeschaltet. Da
 4. Prüfe den gebuchten Saldo vor der Bestätigung. Du kannst einen passenden Saldo aus dem Dateikopf verwenden, den bisherigen behalten oder den aktuellen Saldo eingeben. Ein gefilterter Zeitraum lässt keinen sicheren Rückschluss auf den Kontostand zu. Daher addiert die App die importierten Umsätze nicht zum Saldo. Bei einem neuen Konto ohne Saldoangabe in der Datei ist eine Eingabe nötig.
 5. Bestätige den Import. Erst jetzt landen Buchungen und Kontoinformationen im verschlüsselten Tresor. Eine ungültige Buchungszeile stoppt die gesamte Vorschau. Die App verarbeitet die Datei im Arbeitsspeicher und legt keine Kopie der CSV ab. **Deine ursprüngliche CSV im Downloadordner bleibt unverschlüsselt.** Schütze oder entferne sie nach dem Import. Sende die Datei niemals an GitHub.
 
+### Wenn die Übersicht nach einem Import nicht lädt
+
+Bei älteren Versionen konnte eine Buchung über 0,00 € beim Öffnen die Meldung „Bitte die Eingaben prüfen“ auslösen. Sichere die App-Daten in Home Assistant und aktualisiere die bestehende Installation auf 0.5.3 oder neuer. Öffne den vorhandenen Tresor mit deinem bisherigen Passwort und gegebenenfalls deiner Schlüsseldatei. Prüfe unter **Umsätze → Alle Monate**, welche Buchungen gespeichert sind. Bei diesem Fehler ist kein erneuter Import nötig.
+
+Die App prüft jetzt vor dem Speichern, ob sich die neuen Buchungen auswerten lassen. Schlägt diese Prüfung fehl, bleibt der alte Stand erhalten. Falls nach dem Entsperren die Übersicht nicht lädt, kannst du über **Verschlüsselte Sicherung herunterladen** den aktuellen Tresor sichern. **Übersicht erneut laden** wiederholt nur den Lesevorgang.
+
+### Wenn der aktuelle Monat leer bleibt
+
+Nach einem Import zeigt **Umsätze** zunächst **Alle Monate**. Über den Buchungen stehen der erste und der letzte Buchungstag der Auswahl. Die Daten stammen aus den gebuchten Umsätzen. Das Enddatum deiner Suche im Onlinebanking und der Stichtag des Kontostands können davon abweichen. Endet die Datei vor dem Vormonat, weist die Vorschau darauf hin.
+
+Bei einem leeren Monat öffnet **Alle Monate anzeigen** die passenden Buchungen aus anderen Monaten. Die übrigen Filter und die Suche bleiben erhalten. Mit **Alle Umsätze → Gehalt** findest du als Gehalt erkannte Eingänge auf Haushaltskonten. Fehlt ein Zeitraum, importiere die ergänzende Datei für dasselbe Konto. Kontrolliere vor der Bestätigung den ersten und letzten Buchungstag, die Anzahl neuer Buchungen und den Saldo.
+
 ### Weitere Umsätze einlesen
 
 Öffne **Umsätze aktualisieren** in der Kopfzeile und tippe auf dein Konto. Du siehst den letzten Import, den Zeitraum der letzten Datei und den Stichtag des Saldos. Exportiere am besten ab dem letzten enthaltenen Buchungstag oder einige Tage davor. Bei einer passenden IBAN und einem neueren datierten Saldo schlägt die Vorschau den neuen Wert vor. Ein älterer datierter Saldo ist gesperrt. Du kannst auch ausschließlich den Saldo aktualisieren.
@@ -84,6 +96,8 @@ Tippe auf **Monatseinkommen** in der Übersicht (mobil **Einkommen**) oder auf *
 | Weitere Eingänge | Einmalige Gutschriften zählen im Eingangsmonat. Erst wiederkehrende Zahlungen kommen für den Monatsplan infrage. |
 
 Die Erkennung nutzt den Zahlungspartner, den Buchungstext, die Kategorie und das zeitliche Muster. Als monatliche Serie kommen typischerweise drei aufeinanderfolgende Monate mit ähnlichem Buchungstag infrage. Bei kürzerer Historie kannst du eine einzelne Buchung öffnen und **Wiederholung → Monatlich** wählen. Prüfe Vorschläge besonders bei mehreren Zahlungen desselben Arbeitgebers auf dasselbe Konto, unklaren Buchungstexten und fehlenden Monaten.
+
+Die App kann ein früheres Gehalt erkennen, auch wenn sie dafür keine laufende Serie vorschlägt. Unter **Monatlich planbar** siehst du dann das Datum des letzten erkannten Gehalts. **Gehaltseingänge ansehen** öffnet die passenden Buchungen über alle Monate. Bei neuen CSV-Buchungen berücksichtigt die Erkennung auch eindeutige Gehaltshinweise wie „SALA“ in einer separaten Spalte für Umsatztyp oder Buchungstext. Ältere Buchungen werden aus den gespeicherten Angaben neu ausgewertet. Fehlende Hinweise aus einer früher verworfenen Spalte kannst du über **Art des Eingangs → Gehalt** ergänzen.
 
 Öffne eine Einnahmequelle, um den nächsten Termin und die zugehörigen Buchungen zu prüfen. Bei schwankenden monatlichen Zahlungen verwendet die App einen niedrigen Vergleichswert, zum Beispiel den zweitkleinsten der letzten sechs Beträge. Bei drei identischen jüngsten Werten verwendet sie in der Regel diesen Betrag. Wöchentliche Serien werden mit 52 Zahlungen pro Jahr auf einen Monatswert umgerechnet. Seltenere Zahlungen können nach Bestätigung zum Fälligkeitstag in der Prognose erscheinen. Über **Eigenen Planwert festlegen** kannst du den Betrag pro Eingang ändern. Der Monatsplan lässt sich im Budget gesondert übernehmen oder von Hand ändern.
 

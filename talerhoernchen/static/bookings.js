@@ -13,6 +13,7 @@ import {
   note,
   empty,
   current,
+  monthName,
   monthRows,
   monthPicker,
   entry,
@@ -41,21 +42,26 @@ let account = '',
   filter = '',
   category = '',
   term = '',
-  range = 'month',
+  range = '',
   bucket = '',
   limit = 60
-actions.resetEntries = () => {
+actions.resetEntries = (period = '') => {
   account = filter = category = term = bucket = ''
-  range = 'month'
+  range = period
   limit = 60
 }
+actions.showEntries = (key) => {
+  actions.resetEntries(key === 'month' ? 'month' : 'all')
+  if (key === 'salary') filter = 'salary'
+  go('entries')
+}
 actions.bucket = (key) => {
-  actions.resetEntries()
+  actions.resetEntries('month')
   bucket = key
   go('entries')
 }
 actions.openEntries = () => {
-  actions.resetEntries()
+  actions.resetEntries('month')
   filter = 'open'
   go('entries')
 }
@@ -63,12 +69,33 @@ function booking(r) {
   return btn(
     'bookingEdit',
     h`${logo(r)}<div class="grow"><b>${r.shop}</b>
-    <small>${short(r.date)} · ${r.purpose || r.name}</small></div>
+    <small>${long(r.date)} · ${r.purpose || r.name}</small></div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon('chevron-right', 16)}`,
     'row booking',
     r.id,
+  )
+}
+function bookingSummary(rows, withDates = false) {
+  const count = rows.length === 1 ? '1 Buchung' : rows.length + ' Buchungen'
+  if (!withDates || !rows.length) return count
+  const first = rows.at(-1).date
+  const last = rows[0].date
+  return count + ' · ' + (first === last ? long(first) : long(first) + ' – ' + long(last))
+}
+function emptyList(matches) {
+  if (!d.entries.length)
+    return empty('Noch keine Buchungen gespeichert. Importiere eine CSV-Datei oder erfasse eine Buchung.')
+  const otherMonths = range === 'month' ? d.entries.filter(matches) : []
+  if (otherMonths.length)
+    return empty(h`<div class="stack">
+      <b>Keine Treffer im ${monthName(d.month)}</b>
+      <span>${bookingSummary(otherMonths, true)}</span>
+      <div>${btn('allMonths', 'Alle Monate anzeigen', 'secondary')}</div>
+    </div>`)
+  return empty(
+    h`Keine Buchungen in dieser Auswahl.<div>${btn('resetFilter', 'Filter zurücksetzen', 'textbtn')}</div>`,
   )
 }
 actions.matches = (rows) =>
@@ -78,6 +105,8 @@ actions.matches = (rows) =>
     true,
   )
 pages.entries = () => {
+  // Only choose a default on first opening. Respect deliberate month changes.
+  if (!range) range = d.entries.length && !monthRows().length ? 'all' : 'month'
   $('#main').innerHTML =
     h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
   <article>
@@ -100,6 +129,7 @@ pages.entries = () => {
           ['open', 'Zu prüfen'],
           ['expense', 'Ausgaben'],
           ['income', 'Einnahmen'],
+          ['salary', 'Gehalt'],
           ['fixed', 'Fixkosten'],
           ['saving', 'Sparraten'],
         ],
@@ -111,7 +141,8 @@ pages.entries = () => {
     <div id="bookings"></div>
   </article>`
   function list() {
-    const rows = (range === 'month' ? monthRows() : d.entries).filter((r) => {
+    const query = term.trim().toLowerCase()
+    const matches = (r) => {
       if (
         (account && r.account !== account) ||
         (category && r.category !== category) ||
@@ -121,19 +152,27 @@ pages.entries = () => {
       if (filter === 'open' && (r.category || r.goal || !r.household)) return false
       if (filter === 'fixed' && (r.status !== 'confirmed' || r.cents > 0)) return false
       if (filter === 'saving' && !r.goal) return false
+      if (filter === 'salary' && r.incomeType !== 'salary') return false
       if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
       if (
         filter === 'income' &&
         (r.cents <= 0 || r.category === 'Umbuchung' || ['transfer', 'excluded'].includes(r.incomeGroup))
       )
         return false
-      return [r.shop, r.name, r.purpose, r.peer].join(' ').toLowerCase().includes(term.toLowerCase())
-    })
+      return (
+        !query ||
+        [r.shop, r.name, r.purpose, r.peer, d.income.types[r.incomeType]]
+          .join(' ')
+          .toLowerCase()
+          .includes(query)
+      )
+    }
+    const rows = (range === 'month' ? monthRows() : d.entries).filter(matches)
     $('#bookings').innerHTML =
-      h`<div class="spread smalltitle"><span>${rows.length} Buchungen</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
+      h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range === 'all')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
       ${rows.slice(0, limit).map(booking)}
       ${rows.length > limit && btn('more', 'Weitere anzeigen', 'secondary full')}
-      ${!rows.length && empty('Keine Buchungen in dieser Auswahl.')}`
+      ${!rows.length && emptyList(matches)}`
   }
   actions.more = () => {
     limit += 60
@@ -141,6 +180,7 @@ pages.entries = () => {
   }
   $('#query').oninput = (e) => {
     term = e.target.value
+    limit = 60
     list()
   }
   $('.filter').onchange = (e) => {
@@ -154,8 +194,13 @@ pages.entries = () => {
   }
   list()
 }
+actions.allMonths = () => {
+  range = 'all'
+  limit = 60
+  render()
+}
 actions.resetFilter = () => {
-  actions.resetEntries()
+  actions.resetEntries(range)
   render()
 }
 actions.newBooking = () => {

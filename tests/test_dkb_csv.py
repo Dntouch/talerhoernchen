@@ -65,6 +65,78 @@ class CSVTests(unittest.TestCase):
             -3000,
         )
 
+    def test_historical_salary_and_follow_up_year(self):
+        def statement(year):
+            return (
+                PREFIX
+                + HEADER
+                + "".join(
+                    INCOME.replace(".12.26", f".{month:02}.{year}").replace(
+                        ";Gehalt;Eingang;", f";Abrechnung {month};Lohn/Gehalt;"
+                    )
+                    for month in range(1, 13)
+                )
+            ).encode()
+
+        self.data = self.preview(statement(25)).confirm(dict(mode="file", name="Giro", role="budget"))
+        view = ledger.overview(self.data, NOW)
+        self.assertEqual(view["entries"][0]["date"], "2025-12-18")
+        self.assertEqual(len(view["entries"]), 12)
+        self.assertTrue(all(r["incomeType"] == "salary" for r in view["entries"]))
+        self.assertEqual(view["entries"][0]["purpose"], "Abrechnung 12")
+        self.assertFalse(view["income"]["sources"])
+        self.assertEqual(view["income"]["monthly"], 0)
+        self.assertEqual(view["stats"][-1]["income"], 0)
+
+        self.data = self.preview(statement(26)).confirm(dict(mode="keep"))
+        view = ledger.overview(self.data, NOW)
+        self.assertEqual(len(view["accounts"]), 1)
+        self.assertEqual(len(view["entries"]), 24)
+        (salary,) = view["income"]["sources"]
+        self.assertEqual(
+            (salary["kind"], salary["count"], salary["status"]), ("salary", 24, "suggested")
+        )
+        self.assertEqual(view["income"]["monthly"], 180000)
+        self.assertEqual(view["stats"][-1]["income"], 180000)
+        self.assertFalse(view["forecast"]["events"])
+        self.assertEqual(self.preview(statement(26)).summary()["duplicates"], 12)
+
+    def test_zero_amount_statement_line_stays_visible_without_affecting_plan(self):
+        zero = INCOME.replace("Gehalt", "Abschluss").replace("1.800,00", "0,00")
+        p = self.preview((PREFIX + HEADER + INCOME + zero).encode())
+        data = p.confirm(dict(mode="file", name="Giro", role="budget"))
+        view = ledger.overview(data, NOW)
+        self.assertEqual(len(view["entries"]), 2)
+        self.assertEqual(view["stats"][-1]["income"], 180000)
+        self.assertFalse(view["series"])
+        self.assertFalse(view["spending"])
+
+    def test_additional_salary_text_does_not_override_kind_or_identity(self):
+        header = "Buchungstag;Buchungstext;Auftraggeber / Begünstigter;Verwendungszweck;Betrag (EUR)\n"
+        rows = [
+            ("Gehaltsgutschrift", "Abrechnung", "salary"),
+            ("SALA", "Reisekostenerstattung", "refund"),
+            ("Lohn/Gehalt", "Weihnachtsgeld", "christmas"),
+            ("Lohn/Gehalt/Rente", "Überweisung", "other"),
+            ("Eingang", "Gehaltsüberweisung", "salary"),
+        ]
+        raw = (
+            header
+            + "".join(
+                f"{day}.12.26;{label};Büro;{purpose};1800,00\n"
+                for day, (label, purpose, _) in enumerate(rows, 1)
+            )
+        ).encode()
+        p = self.preview(raw)
+        self.data = p.confirm(dict(mode="manual", balance=0, role="budget", name="Giro"))
+        view = ledger.overview(self.data, NOW)
+        self.assertEqual([r["incomeType"] for r in reversed(view["entries"])], [r[2] for r in rows])
+        first = view["entries"][-1]["id"]
+        ledger.edit(self.data, first, dict(incomeKind="other"))
+        self.assertEqual(ledger.overview(self.data, NOW)["entries"][-1]["incomeType"], "other")
+        repeat = self.preview(raw.replace(b"Gehaltsgutschrift", b"Eingang"), p.account["id"])
+        self.assertEqual(repeat.summary()["duplicates"], len(rows))
+
     def test_keep_does_not_refresh_balance_and_undated_file_stays_undated(self):
         self.data = self.preview().confirm(dict(mode="file", name="Giro", role="budget"))
         first = next(iter(self.data["accounts"].values()))
@@ -246,6 +318,53 @@ class CSVApiTests(unittest.TestCase):
         self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test", create=True).json[
             "token"
         ]
+
+    def test_second_import_and_reopen_with_zero_amount(self):
+        self.unlock()
+        self.post("setup")
+        first = self.post(
+            "csv-import", token=self.upload().json["token"], mode="file", name="Giro", role="budget"
+        ).json["state"]
+        zero = INCOME.replace("Gehalt", "Abschluss").replace("1.800,00", "0,00")
+        second = self.upload(ORIGINAL + zero.encode()).json
+        self.assertEqual((second["added"], second["duplicates"]), (1, 2))
+        imported = self.post("csv-import", token=second["token"], mode="keep", month="2026-11").json[
+            "state"
+        ]
+        self.assertEqual(imported, self.post("state", month="2026-11").json)
+        snapshot = self.post("vault-backup").data
+        self.post("lock")
+
+        # A fresh app must read the persisted entries without needing either CSV again.
+        self.client = app.create_app(self.root, demo=False).test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test").json["token"]
+        reopened = self.post("state").json
+        self.assertEqual(len(reopened["entries"]), 3)
+        (zero_row,) = [row for row in reopened["entries"] if not row["cents"]]
+        self.assertEqual(zero_row["purpose"], "Abschluss")
+        self.assertNotIn("series", zero_row)
+        for key in ("balance", "plan", "stats", "spending", "forecast", "series"):
+            self.assertEqual(reopened[key], first[key], key)
+        self.assertEqual(self.post("vault-backup").data, snapshot)
+
+    def test_failed_csv_evaluation_leaves_previous_vault_usable(self):
+        self.unlock()
+        self.post(
+            "csv-import", token=self.upload().json["token"], mode="file", name="Giro", role="budget"
+        )
+        snapshot = self.post("vault-backup").data
+        before = self.post("state").json
+        preview = self.upload(ORIGINAL + BUY.encode()).json
+        with patch("planning.suggest", side_effect=KeyError("private booking text")):
+            response = self.post("csv-import", token=preview["token"], mode="manual", balance=123)
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("nicht gespeichert", response.json["error"])
+            self.assertNotIn("private booking text", response.json["error"])
+            self.assertEqual(self.post("state").status_code, 500)
+            self.assertEqual(self.post("vault-backup").data, snapshot)
+        self.assertEqual(self.post("state").json, before)
+        self.assertEqual((self.root / "konto.vault").read_bytes(), snapshot)
 
     def test_protected_and_one_use(self):
         self.assertEqual(self.upload().status_code, 401)

@@ -27,6 +27,8 @@ import {
   cents,
   euro,
   long,
+  current,
+  monthMove,
 } from './core.js'
 
 export const csvStatus = (
@@ -115,6 +117,7 @@ function preview(p) {
       ].map(([n, txt]) => h`<div><b>${n}</b><small>${txt}</small></div>`)}</div>
       ${p.added > 0 && h`<div class="spread wrap"><span>Eingänge <b>${euro(p.incoming)}</b></span><span>Ausgänge <b>${euro(p.outgoing)}</b></span></div>`}
     </div>
+    ${p.last && p.last.slice(0, 7) < monthMove(current(), -1) && note('Die letzte Buchung in dieser Datei ist vom ' + long(p.last) + '. Prüfe, ob der Export den gewünschten Zeitraum abdeckt.', 'amber')}
     ${!p.suffix && note('Die Datei enthält keine vollständige Konto-IBAN. Prüfe bitte das Zielkonto.', 'amber')}
     ${p.added === 0 && note(canSave ? 'Alle gebuchten Umsätze sind bereits vorhanden.' : 'Es gibt keine gebuchten Umsätze. Vorgemerkte Zahlungen werden ausgelassen.')}
     ${
@@ -165,6 +168,7 @@ function preview(p) {
     if (!canSave || (!p.added && v.mode === 'keep')) return close()
     const result = await api('csv-import', {
       token: p.token,
+      month: ui.month,
       name: v.name,
       role: v.role,
       mode: v.mode,
@@ -172,9 +176,8 @@ function preview(p) {
     })
     done = true
     close()
-    actions.resetEntries()
-    if (!ui.setup && result.count) ui.month = p.sample[0].date.slice(0, 7)
-    await reload()
+    actions.resetEntries('all')
+    await reload(result.state)
     if (ui.setup) {
       ui.setup = 3
       render()

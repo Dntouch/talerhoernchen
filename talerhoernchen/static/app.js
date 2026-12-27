@@ -112,6 +112,16 @@ pages.lock = () => {
     ${submit(create ? 'Tresor erstellen' : 'Entsperren', create ? 'lock' : 'key-round')}</form>`)
   bindUnlock(create)
 }
+pages.overviewError = () => {
+  app.innerHTML = top(h`${brand}
+    <h1>Tresor entsperrt</h1>
+    <p role="alert">Die Übersicht konnte nicht geladen werden. Du kannst es erneut versuchen oder deinen Tresor verschlüsselt sichern.</p>
+    <div class="stack">
+      ${btn('retryOverview', 'Übersicht erneut laden', 'primary')}
+      ${btn('backup', h`${icon('file-down')} Verschlüsselte Sicherung herunterladen`, 'secondary')}
+      ${btn('lock', h`${icon('lock')} Tresor sperren`, 'secondary')}
+    </div>`)
+}
 pages.settings = () => {
   $('#main').innerHTML = h`${title('Einstellungen', '', 'home')}<div class="grid two">
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
@@ -215,6 +225,7 @@ pages.wizard = () => {
       ${btn('step', 'Umsätze auswerten', 'primary full', '4')}`,
     4: h`<h1>Vorschläge prüfen</h1>
       ${note(d.entries.length + ' Buchungen · ' + d.suggested.samples + ' vollständige Monate in der Auswertung')}
+      ${d.entries.length > 0 && h`<small>Buchungszeitraum von ${long(d.entries.at(-1).date)} bis ${long(d.entries[0].date)}</small>`}
       ${
         (d.income.sources.length > 0 || d.income.candidates.length > 0) &&
         h`<div>${header('Einnahmen', euro(d.income.monthly) + ' / Monat')}

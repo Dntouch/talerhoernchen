@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 from waitress import create_server
@@ -15,7 +16,7 @@ from werkzeug.exceptions import NotFound
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
-from test_dkb_csv import ORIGINAL, BUY
+from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
 from test_vault import legacy, OLD, NEW
 
 logging.getLogger("waitress.queue").setLevel(logging.ERROR)
@@ -226,9 +227,26 @@ def test_offline(page, url):
     page.fill("[name=password]", "Falsches Passwort")
     page.click("#unlock button[type=submit]")
     page.wait_for_selector('#toast:has-text("Passwort falsch")')
+    assert not page.locator('[data-act="backup"]').count()
     time.sleep(1.05)
+    # Even if the first state request fails, an authenticated session can back up and retry.
+    page.route(
+        "**/offline/api/state",
+        lambda r: r.fulfill(status=400, json={"error": "Bitte die Eingaben prüfen."}),
+        times=1,
+    )
     page.fill("[name=password]", password)
     page.click("#unlock button[type=submit]")
+    page.wait_for_selector("h1:has-text('Tresor entsperrt')")
+    assert not page.locator("#toast").is_visible()
+    assert not page.locator("#unlock").count()
+    assert "EDEKA" not in page.content()
+    assert page.locator('[data-act="lock"]').is_visible()
+    capture(page, "overview-error")
+    with page.expect_download() as downloaded:
+        click(page, "backup")
+    assert downloaded.value.path().read_bytes().startswith(b"Talerhoernchen")
+    click(page, "retryOverview")
     page.wait_for_selector('.forecast:has-text("1.986,25")')
     click(page, "go", "entries")
     assert page.locator(".booking .tag").inner_text() == "Lebensmittel"
@@ -248,6 +266,78 @@ def test_offline(page, url):
     page.wait_for_selector('.savingGroup.picked:has-text("Sparen Lea")')
     page.locator(".savingGroup.picked [data-act=goalDetail]").first.click()
     page.wait_for_selector('#dialog:has-text("Externes Konto")')
+
+
+def test_csv_history(page, url):
+    page.goto(url + "history/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    password = "Historischer Testexport"
+    for field in ("password", "again"):
+        page.fill("#unlock [name=" + field + "]", password)
+    page.click("#unlock button[type=submit]")
+    click(page, "csv")
+    raw = ORIGINAL.replace(b"2026", b"2025").replace(b".12.26", b".12.25")
+    raw = raw.replace(b"Gehalt;Eingang", b"Abrechnung;SALA")
+    page.set_input_files(
+        "#csvFile input[type=file]", {"name": "historie.csv", "mimeType": "text/csv", "buffer": raw}
+    )
+    page.click("#csvFile button[type=submit]")
+    page.wait_for_selector("#csvReview .amber:has-text('22.12.2025')")
+    page.click("#csvReview button[type=submit]")
+    click(page, "step", "4")
+    assert "18.12.2025 bis 22.12.2025" in page.locator("#app").inner_text()
+    click(page, "exitSetup")
+    click(page, "go", "entries")
+    assert page.locator("[name=range]").input_value() == "all"
+    assert "2 Buchungen · 18.12.2025 – 22.12.2025" in page.locator("#bookings").inner_text()
+    assert "22.12.2025" in page.locator(".booking").first.inner_text()
+    capture(page, "entries-history")
+    page.select_option("[name=range]", "month")
+    page.wait_for_selector("#bookings:has-text('Dezember 2026')")
+    assert page.locator(".booking").count() == 0
+    page.fill("#query", "Gehalt")
+    assert "1 Buchung · 18.12.2025" in page.locator("#bookings .empty").inner_text()
+    capture(page, "empty-month")
+    click(page, "allMonths")
+    assert page.locator("#query").input_value() == "Gehalt"
+    assert page.locator(".booking .tag").inner_text() == "Gehalt"
+    click(page, "go", "home")
+    click(page, "go", "income")
+    page.wait_for_selector(".incomeHint:has-text('Letztes erkanntes Gehalt am 18.12.2025')")
+    assert not page.locator(".incomeSource").count()
+    capture(page, "salary-history")
+    click(page, "showEntries", "salary")
+    assert page.locator("[name=type]").input_value() == "salary"
+    assert page.locator("#query").input_value() == ""
+    assert page.locator(".booking").count() == 1
+    click(page, "lock")
+    page.wait_for_selector("#unlock")
+    # Session throttling applies to the second unlock as well.
+    time.sleep(1.05)
+    page.fill("#unlock [name=password]", password)
+    page.click("#unlock button[type=submit]")
+    click(page, "go", "entries")
+    assert page.locator("[name=range]").input_value() == "all"
+    assert page.locator(".booking").count() == 2
+    click(page, "sync")
+    page.locator("#dialog .row[data-act=csv]").first.click()
+    current = ORIGINAL + b"".join(INCOME.replace(".12.26", f".{m}.26").encode() for m in (10, 11))
+    page.set_input_files(
+        "#csvFile input[type=file]", {"name": "aktuell.csv", "mimeType": "text/csv", "buffer": current}
+    )
+    page.click("#csvFile button[type=submit]")
+    page.wait_for_selector("#csvReview")
+    assert not page.locator("#csvReview .amber").count()
+    page.click("#csvReview button[type=submit]")
+    page.wait_for_selector("#bookings:has-text('6 Buchungen')")
+    assert page.locator("[name=account] option").count() == 2  # one account plus "Alle Konten"
+    page.select_option("[name=range]", "month")
+    assert page.locator(".booking").count() == 2
+    click(page, "go", "home")
+    click(page, "go", "income")
+    page.wait_for_selector(".incomeSource:has-text('Gehalt')")
+    assert not page.locator("[data-act=showEntries][data-key=salary]").count()
+    click(page, "lock")
 
 
 def test_csv(page, url):
@@ -294,13 +384,19 @@ def test_csv(page, url):
     page.click("#csvReview button[type=submit]")
     click(page, "go", "entries")
     click(page, "csv")
-    select_file(ORIGINAL.replace(b"23.12.2026", b"24.12.2026") + BUY.replace("22.12", "24.12").encode())
-    assert page.locator(".csvCounts b").all_inner_texts() == ["1", "2", "1"]
+    zero = INCOME.replace("Gehalt", "Abschluss").replace("1.800,00", "0,00")
+    select_file(
+        ORIGINAL.replace(b"23.12.2026", b"24.12.2026")
+        + BUY.replace("22.12", "24.12").encode()
+        + zero.encode()
+    )
+    assert page.locator(".csvCounts b").all_inner_texts() == ["2", "2", "1"]
     assert page.locator("#csvReview [name=mode]").input_value() == "file"
     page.select_option("#csvReview [name=mode]", value="manual")
     page.fill("#csvBalance input", "1.999,01")
     page.click("#csvReview button[type=submit]")
-    page.wait_for_selector("#bookings:has-text('3 Buchungen')")
+    page.wait_for_selector("#bookings:has-text('4 Buchungen')")
+    assert page.locator('button.booking:has-text("Abschluss")').count() == 1
     click(page, "go", "settings")
     page.wait_for_selector('button.row:has-text("1.999,01")')
     click(page, "csv")
@@ -356,6 +452,7 @@ def test_csv(page, url):
     assert not page.locator("[data-act=bonusReview]").count()
     click(page, "go", "entries")
     page.select_option("[name=range]", "all")
+    assert page.locator('button.booking:has-text("Abschluss")').count() == 1
     page.locator('button.booking:has-text("Studio"):has-text("3.900")').first.click()
     assert page.locator("#edit [name=incomeExtraKind]").input_value() == "bonus"
     assert page.locator("#edit [name=incomeExtra]").input_value() == "850,50"
@@ -393,6 +490,8 @@ def test_security(page, url):
     page.wait_for_selector("#pwLabel:has-text('Lokale Schätzung')", state="visible")
     page.wait_for_selector("#pwMeter:not([value='0'])")
     page.fill("#security [name=password]", OLD)
+    # Vault rotation shares the one-second throttle with the preceding unlock.
+    time.sleep(1.05)
     page.click("#security button[type=submit]")
     page.wait_for_selector("#unlock [name=keyfile]")
     page.reload()
@@ -458,9 +557,15 @@ def test_bank_steps(page, url):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        sync_playwright() as pw,
+        patch("ledger.today", return_value=NOW),
+    ):
         csv_root = Path(folder) / "csv"
         csv_root.mkdir()
+        history_root = Path(folder) / "history"
+        history_root.mkdir()
         old_root = Path(folder) / "legacy"
         old_root.mkdir()
         legacy(old_root / "konto.vault")
@@ -470,6 +575,7 @@ if __name__ == "__main__":
                 "/demo": create_app(folder, True, True),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
+                "/history": create_app(history_root, False, True),
                 "/legacy": create_app(old_root, False, True),
             },
         )
@@ -492,6 +598,7 @@ if __name__ == "__main__":
         try:
             test_views(page, url)
             test_offline(page, url)
+            test_csv_history(page, url)
             test_csv(page, url)
             test_security(page, url)
             test_bank_steps(page, url)

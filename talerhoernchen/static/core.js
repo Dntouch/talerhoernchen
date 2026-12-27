@@ -259,12 +259,12 @@ export async function api(path, body = {}, account = '', bank = 'dkb') {
   if (response.status === 401) clear()
   if (file && response.status === 413)
     throw Error('Die Datei ist zu groß. Bitte exportiere einen kürzeren Zeitraum.')
-  if (!response.ok) throw Error(payload.error)
+  if (!response.ok || payload.error) throw Error(payload.error)
   if (path !== 'status') expires = Date.now() + info.idle * 1000
   return payload
 }
-export async function reload() {
-  d = await api('state', { month: ui.month })
+export async function reload(state) {
+  d = state ?? (await api('state', { month: ui.month }))
   ui.month = d.month
 }
 export async function save(action, body, message = 'Gespeichert', page = '') {
@@ -306,10 +306,22 @@ export async function unlock(password, create, options = {}) {
   const result = await api('unlock', { password, create, ...options })
   token = result.token
   info.exists = true
-  await reload()
-  info.keyfile = d.vault.keyfile
-  ui.setup = d.setup ? 0 : 2
-  render()
+  $('#toast').hidden = true
+  await actions.retryOverview()
+}
+actions.retryOverview = async () => {
+  try {
+    await reload()
+    info.keyfile = d.vault.keyfile
+    ui.setup = d.setup ? 0 : 2
+    render()
+  } catch (e) {
+    // A previous session may have expired or been locked during the request.
+    if (!token || e.name === 'AbortError') return
+    d = null
+    ui.month = ''
+    pages.overviewError()
+  }
 }
 export async function rotateVault(options) {
   const result = await api('vault-rotate', options)

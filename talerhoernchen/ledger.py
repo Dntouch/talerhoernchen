@@ -123,7 +123,7 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
                 continue
             other[(r["date"], r["cents"], normalize(r["name"]), normalize(r["purpose"]))] += 1
     for row in rows:
-        day, name, purpose, cents, reference, *peer = row
+        day, name, purpose, cents, reference, *details = row
         # The ordinal keeps genuinely identical payments within a complete statement.
         signature = hashlib.sha256(
             json.dumps([account, day, cents, name, purpose, reference]).encode()
@@ -145,11 +145,13 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
             purpose=purpose,
             account=account,
             cents=number(cents, -(10**12)),
-            peer=peer[0] if peer else "",
+            peer=details[0] if details else "",
             seq=data["sequence"],
         )
         if source:
             entries[key]["source"] = source
+        if source == "csv" and len(details) > 1 and details[1]:
+            entries[key]["salaryHint"] = True
         if added is not None:
             added.append(entries[key])
     data["updated"] = datetime.now(BERLIN).isoformat()
@@ -187,7 +189,11 @@ def series_for(data, rows, current):
     groups = defaultdict(list)
     result = income.monthly_series(data, rows, current)
     for row in rows:
-        if "series" in row or row.get("incomeGroup") in ("transfer", "excluded", "special"):
+        if (
+            not row["cents"]
+            or "series" in row
+            or row.get("incomeGroup") in ("transfer", "excluded", "special")
+        ):
             continue
         if row["category"] != "Umbuchung" and not row.get("goal"):
             group = (row["account"], normalize(row["shop"]), row["cents"] > 0, row.get("incomeType"))

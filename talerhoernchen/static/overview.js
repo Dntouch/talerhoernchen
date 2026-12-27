@@ -251,7 +251,7 @@ pages.home = () => {
       }
       ${
         past
-          ? h`<article class="forecast">${header('Monatsvergleich', btn('go', 'Umsätze', 'secondary', 'entries'))}
+          ? h`<article class="forecast">${header('Monatsvergleich', btn('showEntries', 'Umsätze', 'secondary', 'month'))}
           ${[
             ['Einnahmen', ledgerTotals().income],
             ['Fixkosten', ledgerTotals().paid],
