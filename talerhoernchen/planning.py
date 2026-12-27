@@ -284,7 +284,39 @@ def goals_at(data, rows, moves, asof):
     return goals
 
 
-def schedule(rows, series, start, end, *, estimates=False):
+PAYDAY_MODES = ("auto", "next", "month")
+
+
+def salary_series(row):
+    if (
+        row.get("incomeType") == "salary"
+        and row.get("period") in ("month", "week")
+        and row.get("status") in ("confirmed", "suggested")
+    ):
+        return row["series"]
+
+
+def set_payday(data, choice, current):
+    from ledger import classified
+
+    if choice not in PAYDAY_MODES:
+        rows, _ = classified(data, current)
+        if not any(r["id"] == choice and salary_series(r) == choice for r in rows):
+            raise ValueError("Bitte eine aktuelle Gehaltsserie auswählen.")
+    data["paydayChoice"] = choice
+
+
+def payday_choice(data, rows):
+    choice = data.get("paydayChoice", "auto")
+    if choice in PAYDAY_MODES:
+        return choice
+    # A suggested series gets a new ID with each import. Follow the selected
+    # booking into its current series without confirming it for other forecasts.
+    row = next((r for r in rows if r["id"] == choice), None)
+    return (salary_series(row) if row else None) or "missing"
+
+
+def schedule(rows, series, start, end, *, estimates=None):
     by_id = {r["id"]: r for r in rows}
     out = []
     for group in series:
@@ -292,11 +324,14 @@ def schedule(rows, series, start, end, *, estimates=False):
         if not row["household"]:
             continue
         if group["status"] != "confirmed":
-            # Only the payday estimate includes detected bills and child benefit.
-            if not (
-                estimates
-                and group["status"] == "suggested"
-                and (row["cents"] < 0 or row.get("incomeType") == "child")
+            if not estimates or group["status"] != "suggested":
+                continue
+            # The calendar month includes all detected regular credits.
+            if (
+                estimates != "month"
+                and row["cents"] > 0
+                and row.get("incomeType") != "child"
+                and not salary_series(row)
             ):
                 continue
         anchor = date.fromisoformat(by_id[group["id"]]["date"])
@@ -326,7 +361,7 @@ def schedule(rows, series, start, end, *, estimates=False):
     return sorted(out, key=lambda x: x[0])
 
 
-def planned_payments(rows, series, goals, current, end, *, estimates=False):
+def planned_payments(rows, series, goals, current, end, *, estimates=None):
     """Scheduled cash flows before any estimate of discretionary spending."""
     calendar_days = defaultdict(Counter)
     events = []
@@ -436,23 +471,34 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
     )
 
 
-def until_payday(rows, series, goals, current, balance, sources):
-    """Spendable cash through the day before the next household salary."""
-    salary = min(
-        (s for s in sources if s["kind"] == "salary" and s["period"] in ("month", "week")),
-        key=lambda s: s["due"],
-        default=None,
-    )
-    if not salary:
-        return None
-    due = date.fromisoformat(salary["due"])
+def until_payday(rows, series, goals, current, balance, sources, choice):
+    """Spendable cash up to, but excluding, the next cycle's first day."""
+    if choice == "month":
+        due = shift(current.replace(day=1), "month")
+        source = None
+    else:
+        salaries = [s for s in sources if s["kind"] == "salary" and s["period"] in ("month", "week")]
+        if choice == "auto":
+            # A shifted payday must not break a tie between equal monthly amounts.
+            salary = min(
+                salaries, key=lambda s: (-s["monthly"], s["name"].casefold(), s["account"]), default=None
+            )
+        elif choice == "next":
+            salary = min(salaries, key=lambda s: s["due"], default=None)
+        else:
+            salary = next((s for s in salaries if s["id"] == choice), None)
+        if not salary:
+            return None
+        due = date.fromisoformat(salary["due"])
+        source = salary["id"]
     days = (due - current).days
-    result = dict(source=salary["id"], date=salary["due"], days=days)
+    result = dict(source=source, date=due.isoformat(), days=days)
     # Never assume a missing salary has arrived or roll straight into another cycle.
     if days <= 0:
         return result
     flows, events, reserved, releases, _ = planned_payments(
-        rows, series, goals, current, due - timedelta(days=1), estimates=True
+        rows, series, goals, current, due - timedelta(days=1),
+        estimates="month" if choice == "month" else "salary",
     )
     # An already booked salary funds this cycle even before the calendar month changes.
     cash = balance - reserved
@@ -497,6 +543,7 @@ def report(data, rows, series, current, month):
     moves = payments(data, rows)
     goals = goals_at(data, rows, moves, current)
     earnings_view = earnings.summarize(data, rows, series, current)
+    choice = payday_choice(data, rows)
     assignments = data.get("categoryAssignments", {})
     proposed = suggest(rows, series, current, earnings_view["monthly"], assignments)
 
@@ -551,7 +598,8 @@ def report(data, rows, series, current, month):
         income=earnings_view,
         suggested=proposed,
         spending=spending,
-        payday=until_payday(rows, series, goals, current, balance, earnings_view["sources"]),
+        paydayChoice=choice,
+        payday=until_payday(rows, series, goals, current, balance, earnings_view["sources"], choice),
         allowance=allowance(plan, spending, projection, balance, current, month),
         categoryAssignments=assignments,
         categoryDefaults={

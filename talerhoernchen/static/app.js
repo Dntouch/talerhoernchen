@@ -131,6 +131,7 @@ pages.settings = () => {
     ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
     ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary full')}</article>
     <article>${header('Zuordnungen & Zugriff')}
+    ${btn('paydaySettings', h`${dot('calendar-days')}<span class="grow"><b>Zeitraum für Ausgaben</b><small>Hauptgehalt oder Kalendermonat wählen</small></span>${icon('chevron-right')}`, 'row')}
     ${btn('categoryBudget', h`${dot('tags', 'blue')}<b class="grow">Kategorien zuordnen</b>${icon('chevron-right')}`, 'row')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
     ${btn('watches', h`${dot('bell', 'orange')}<span class="grow"><b>Umsatzwarnungen</b><small>Beobachtungsliste verwalten</small></span>${icon('chevron-right')}`, 'row')}

@@ -140,9 +140,18 @@ Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen 
 
 ## Bis zum nächsten Gehalt
 
-Auf der **Übersicht** im laufenden Monat siehst du, wie viel vom aktuellen Haushaltsguthaben bis zum Tag vor dem nächsten Gehalt übrig bleibt. Tippe auf **Bis zum nächsten Gehalt**, um die einzelnen Beträge und Termine zu prüfen. Das nächste Gehalt selbst gehört schon zum neuen Zeitraum.
+Auf der **Übersicht** im laufenden Monat siehst du, wie viel vom aktuellen Haushaltsguthaben bis zum nächsten Hauptgehalt oder bis Monatsende übrig bleibt. Tippe auf den Betrag, um die einzelnen Zahlungen zu prüfen. Über **Zeitraum ändern** oder **Einstellungen → Zeitraum für Ausgaben** speicherst du deine Auswahl für den Haushalt.
 
-Talerhörnchen erkennt monatliche Gehälter je Konto und Arbeitgeber normalerweise nach drei aufeinanderfolgenden Eingängen. Es verwendet bis zu sechs Buchungstage. Passt eine Vorziehung auf den Freitag vor einem Wochenende besser zu den bisherigen Zahlungen, berücksichtigt die App dieses Muster. Feiertage können den Termin zusätzlich verschieben. Sobald ein früheres Gehalt gebucht und eingelesen ist, rechnet die App bis zum nächsten Termin weiter. Bei mehreren Gehältern zählt der früheste Termin einer monatlichen oder wöchentlichen Serie.
+| Auswahl | So rechnet die App |
+| --- | --- |
+| Automatisch · höchstes Gehalt | Standard. Das höchste regelmäßige Gehalt bestimmt das Ende des Zeitraums. Für den Vergleich zählt der Monatswert ohne erkannte Sonderzahlungen. Bei Gleichstand entscheidet zuerst der Arbeitgebername in alphabetischer Reihenfolge. |
+| Bestimmter Arbeitgeber | Wähle eine Gehaltsserie anhand von Arbeitgeber, Konto und Betrag aus. Die Auswahl bleibt auch bei neuen Buchungen und einer Änderung der Gehaltshöhe erhalten. Fehlt die Serie, fordert die App dich zur erneuten Auswahl auf. |
+| Jeweils nächstes Gehalt | Der früheste anstehende Gehaltstermin zählt, unabhängig vom Betrag. |
+| Vom 1. bis zum 1. | Die App rechnet ab heute bis einschließlich Monatsende. Alle erwarteten regelmäßigen Eingänge zählen mit, auch ein spätes Gehalt, das im Monatsplan für den Folgemonat reserviert ist. Die Buchungen am nächsten Ersten gehören zum neuen Zeitraum. Diese Auswahl funktioniert auch ohne Gehaltsserie. |
+
+Bei einem Gehaltszeitraum endet die Rechnung am Vortag des gewählten Zahltags. Bekommt ihr zum Beispiel 1.200 € am 10. und 3.500 € am 28., rechnet die Automatik bis einschließlich 27. Das kleinere Gehalt und das Kindergeld zählen am erwarteten Zahlungstag. Bereits gebuchte Eingänge stecken im Kontostand und werden nur einmal berücksichtigt.
+
+Talerhörnchen erkennt monatliche Gehälter je Konto und Arbeitgeber normalerweise nach drei aufeinanderfolgenden Eingängen. Es verwendet bis zu sechs Buchungstage. Passt eine Vorziehung auf den Freitag vor einem Wochenende besser zu den bisherigen Zahlungen, berücksichtigt die App dieses Muster. Feiertage können den Termin zusätzlich verschieben. Sobald das maßgebliche Gehalt gebucht und eingelesen ist, rechnet die App bis zum nächsten Termin weiter. Auch wöchentliche Gehälter sind wählbar.
 
 Für diese Schätzung zählen bestätigte Zahlungen, automatisch erkannte regelmäßige Abbuchungen und Kindergeld, offene externe Sparraten und virtuell reserviertes Geld. Unbestätigte Zahlungen sind als **Automatisch erkannt** markiert. Du kannst sie unter **Fixkosten** prüfen und falsche Wiederholungen ablehnen. Überfällige Eingänge zählen erst nach der Buchung. Prüfe deshalb auch den Stand der Haushaltskonten. Fehlt noch eine Gehaltsserie, kannst du weitere Monate importieren oder bei einem Gehalt **Wiederholung → Monatlich** wählen.
 

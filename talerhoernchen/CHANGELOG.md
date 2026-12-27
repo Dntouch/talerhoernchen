@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.9
+
+- Bei mehreren Gehältern bestimmt automatisch das höchste regelmäßige Monatsgehalt den Zeitraum. Weitere Gehälter und Kindergeld zählen am erwarteten Zahlungstag. Bereits gebuchte Eingänge sind im Kontostand enthalten und zählen nur einmal.
+- Unter **Einstellungen → Zeitraum für Ausgaben** oder direkt in der Übersicht über **Zeitraum ändern** kannst du auch ein bestimmtes Gehalt, den jeweils nächsten Gehaltseingang oder den Kalendermonat wählen. Die App speichert die Auswahl für deinen Haushalt.
+- Mit **Vom 1. bis zum 1.** zählen alle erwarteten Eingänge bis einschließlich Monatsende, auch ein spätes Gehalt. Diese Option funktioniert auch ohne Gehaltsserie. Der separate Monatsplan bleibt unverändert.
+
 ## 0.5.8
 
 - **Bis zum nächsten Gehalt** zeigt in der Übersicht, wie viel du insgesamt, heute und pro Tag ausgeben kannst. Die Rechnung berücksichtigt auch über den Monatswechsel hinweg Kindergeld, regelmäßige Abbuchungen, offene Sparraten und virtuell reserviertes Geld.

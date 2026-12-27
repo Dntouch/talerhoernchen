@@ -116,7 +116,81 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual([e["cents"] for e in p["events"]], [-30000])
         self.assertEqual((p["reserved"], p["available"], p["total"]), (0, 93400, 93400))
 
+    def test_payday_uses_highest_regular_salary_and_includes_other_credits_once(self):
+        for m in (8, 9, 10, 11):
+            main = self.book(m, 350000, day=28)
+            self.book(m, 420000 if m == 11 else 120000, name="Werkstatt", day=10)
+            self.book(m, 51800, "Kindergeld", "Familienkasse", day=15)
+            self.book(m, -100000, "Miete", "Hausverwaltung", day=22)
+        day = date(2026, 12, 5)
+        before = self.view(day)
+        self.assertEqual(before["paydayChoice"], "auto")
+        p = before["payday"]
+        self.assertEqual((p["source"], p["date"]), (main, "2026-12-28"))
+        self.assertEqual([e["cents"] for e in p["events"]], [120000, 51800, -100000])
+        self.assertTrue(all(e["suggested"] for e in p["events"]))
+        self.assertEqual((p["total"], p["available"]), (195200, 123400))
+        self.assertFalse(before["forecast"]["events"])
+        self.book(12, 120000, name="Werkstatt", day=10)
+        self.data["accounts"][self.key]["balance"] = 243400
+        after = self.view(date(2026, 12, 10))["payday"]
+        self.assertEqual((after["date"], after["total"]), (p["date"], p["total"]))
+        self.assertEqual([e["cents"] for e in after["events"]], [51800, -100000])
+
+    def test_payday_fixed_salary_follows_new_imports_without_confirming_series(self):
+        for m in (9, 10, 11):
+            main = self.book(m, 350000, day=28)
+            second = self.book(m, 120000, name="Werkstatt", day=10)
+        day = date(2026, 12, 5)
+        ledger.change(self.data, "payday", dict(choice=second), day)
+        self.assertEqual(self.view(day)["payday"]["date"], "2026-12-10")
+        latest = self.book(12, 120000, name="Werkstatt", day=9)
+        day = date(2026, 12, 9)
+        v = self.view(day)
+        self.assertEqual(v["paydayChoice"], latest)
+        self.assertEqual(v["payday"]["date"], "2027-01-10")
+        self.assertEqual([e["cents"] for e in v["payday"]["events"]], [350000])
+        self.assertFalse(self.data["series"])
+        self.assertFalse(v["forecast"]["events"])
+        ledger.edit(self.data, latest, dict(period="month", status="ignored"))
+        self.assertEqual(self.view(day)["paydayChoice"], "missing")
+        self.assertIsNone(self.view(day)["payday"])
+        ledger.change(self.data, "payday", dict(choice="auto"), day)
+        self.assertEqual(self.view(day)["payday"]["source"], main)
+
+    def test_payday_calendar_includes_late_salary_and_stops_before_first(self):
+        for m in (9, 10, 11):
+            self.book(m, 350000, day=28)
+            child = self.book(m, 51800, "Kindergeld", "Familienkasse", day=15)
+            self.book(m, 12500, "Unterhalt", "Familie", day=29)
+        bill = self.book(12, -90000, "Miete", "Hausverwaltung", day=1)
+        ledger.edit(self.data, bill, dict(period="month"))
+        for invalid in ("unknown", child, bill, None):
+            with self.assertRaises(ValueError):
+                ledger.change(self.data, "payday", dict(choice=invalid), NOW)
+        ledger.change(self.data, "payday", dict(choice="month"), NOW)
+        p = self.view()["payday"]
+        self.assertEqual((p["date"], p["days"]), ("2027-01-01", 5))
+        self.assertEqual([e["cents"] for e in p["events"]], [350000, 12500])
+        self.assertEqual(p["total"], 485900)
+        self.book(12, 350000, day=28)
+        self.data["accounts"][self.key]["balance"] = 473400
+        v = self.view(date(2026, 12, 28))
+        self.assertEqual(v["income"]["salaryHeld"], 350000)
+        self.assertEqual(v["payday"]["total"], p["total"])
+        self.assertEqual([e["cents"] for e in v["payday"]["events"]], [12500])
+        january = self.view(date(2027, 1, 1))["payday"]
+        self.assertEqual((january["date"], january["days"]), ("2027-02-01", 31))
+        self.assertEqual(january["events"][0]["cents"], -90000)
+
+    def test_payday_calendar_without_salary_in_leap_year(self):
+        day = date(2028, 2, 29)
+        ledger.change(self.data, "payday", dict(choice="month"), day)
+        p = self.view(day)["payday"]
+        self.assertEqual((p["date"], p["days"], p["daily"]), ("2028-03-01", 1, 123400))
+
     def test_payday_needs_a_salary_and_stops_at_first_unbooked_payday(self):
+        ledger.change(self.data, "payday", dict(choice="next"), NOW)
         for m in (9, 10, 11):
             self.book(m, 51800, "Kindergeld", "Familienkasse", day=28)
         self.assertIsNone(self.view()["payday"])

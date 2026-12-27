@@ -532,7 +532,7 @@ def save_choices(data, row, fields):
 
 
 def change(data, action, fields, current):
-    from planning import assign_category, assign_cost, save_goal
+    from planning import assign_category, assign_cost, save_goal, set_payday
 
     key = fields.get("id", "")
     if not isinstance(key, str):
@@ -556,6 +556,8 @@ def change(data, action, fields, current):
         assign_cost(data, fields, current)
     elif action == "assign-category":
         assign_category(data, fields)
+    elif action == "payday":
+        set_payday(data, fields["choice"], current)
     elif action == "income-decision":
         income.decide(data, fields, current)
     elif action == "bonus-decision":
