@@ -248,8 +248,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             ciphers={str(k): name for k, (name, _) in CIPHERS.items()},
         )
 
-    def state_for(data, current, month):
-        state = ledger.overview(data, current, month)
+    def state_for(data, current, fields):
+        state = ledger.overview(data, current, fields.get("month"), fields.get("budgetOffset"))
         if not demo:
             state["vault"] = active.vault.spec.describe()
         return state
@@ -320,7 +320,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     active.next_try = 0
                     return jsonify(keyfile=needs_file)
                 elif action == "state":
-                    return jsonify(state_for(active.vault.data, current, fields.get("month")))
+                    return jsonify(state_for(active.vault.data, current, fields))
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
                 elif action in ("csv-preview", "csv-import", "csv-cancel"):
@@ -352,7 +352,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                             response = jsonify(
                                 count=len(staged.added),
                                 account=staged.account["id"],
-                                state=state_for(updated, current, fields.get("month")),
+                                state=state_for(updated, current, fields),
                             )
                         except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
                             return jsonify(

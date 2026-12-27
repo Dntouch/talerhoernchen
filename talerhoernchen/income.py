@@ -488,9 +488,11 @@ def decide_bonus(data, fields, current):
 
 
 def apply_raise(data, fields, current, view, amount, series):
+    from planning import saved_plan
+
     source = next(s for s in view["income"]["sources"] if s["id"] == series)
     month = source.get("budgetFrom", current.isoformat()[:7])
-    plan = data["budgets"].get(month, view["plan"])
+    plan = saved_plan(data, month, view["suggested"])
     if fields.get("previous") != plan["income"] or fields.get("amount") != amount:
         raise ValueError("Die Beträge haben sich geändert. Bitte neu laden.")
     data["budgets"][month] = dict(

@@ -1,6 +1,7 @@
 """Budget, saving and cash flow views from one set of booked payments."""
 
 import calendar
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
@@ -203,7 +204,12 @@ def bucket(row, keys):
     return next((k for k in bucket_choices(row["category"]) if k in keys), "Sonstiges")
 
 
-def suggest(rows, series, current, monthly_income, assignments):
+def saved_plan(data, month, fallback):
+    prior = max((key for key in data["budgets"] if key <= month), default=None)
+    return data["budgets"][prior] if prior else fallback
+
+
+def suggest(rows, series, current, monthly_income, assignments, paydays=()):
     costs = monthly_costs(rows, series, assignments)
     limits = suggested_limits(assignments)
     start = current.replace(day=1)
@@ -213,15 +219,29 @@ def suggest(rows, series, current, monthly_income, assignments):
         if not row["cents"] or not row["household"] or row.get("goal") or row["category"] == "Umbuchung":
             continue
         first = min(first, date.fromisoformat(row["date"]))
-        part = totals[row["date"][:7]]
+        if paydays:
+            i = bisect_right(paydays, row["date"])
+            if not i:
+                continue
+            part = totals[paydays[i - 1]]
+        else:
+            part = totals[row["date"][:7]]
         if variable(row):
             part[bucket(row, limits)] -= row["cents"]
     # A partial first month and the current month should not skew the estimate.
-    months = [
-        month_of(shift(start, "month", -n))
-        for n in range(1, 13)
-        if shift(start, "month", -n) >= first and month_of(shift(start, "month", -n)) in totals
-    ]
+    if paydays:
+        # A gap in imported salary history is not one long budget month.
+        months = [
+            a
+            for a, b in zip(paydays, paydays[1:])
+            if distance(date.fromisoformat(b), date.fromisoformat(a), "month") == 1
+        ][-12:]
+    else:
+        months = [
+            month_of(shift(start, "month", -n))
+            for n in range(1, 13)
+            if shift(start, "month", -n) >= first and month_of(shift(start, "month", -n)) in totals
+        ]
     sample = months or sorted(totals, reverse=True)[:1]
 
     def typical(key):
@@ -235,6 +255,7 @@ def suggest(rows, series, current, monthly_income, assignments):
         limits={k: ((v + 4999) // 5000) * 5000 for k, v in values.items()},
         medians=values,
         samples=len(months),
+        salaryPeriods=bool(paydays),
     )
 
 
@@ -412,7 +433,7 @@ def planned_payments(rows, series, goals, current, end, *, estimates=None):
             if goal["kind"] == "goal":
                 rate = min(rate, remaining)
                 remaining -= rate
-            event(when, -rate, "saving", goal["name"])
+            event(when, -rate, "saving", goal["name"], goal=goal["id"])
 
     events.sort(key=lambda x: x["date"])
     return calendar_days, events, reserved, releases, salaries
@@ -471,28 +492,41 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
     )
 
 
-def until_payday(rows, series, goals, current, balance, sources, choice):
+def salary_cycle(rows, sources, choice, current):
+    """Use actual booking dates for the start, even when payday moves."""
+    salaries = [s for s in sources if s["kind"] == "salary" and s["period"] in ("month", "week")]
+    if choice == "auto":
+        # A shifted payday must not break a tie between equal monthly amounts.
+        salaries.sort(key=lambda s: (-s["monthly"], s["name"].casefold(), s["account"]))
+        salaries = salaries[:1]
+    elif choice == "next":
+        salaries.sort(key=lambda s: s["due"])
+    else:
+        salaries = [s for s in salaries if s["id"] == choice]
+    if not salaries:
+        return [], []
+    # In "next" mode the previous and upcoming pay can come from different employers.
+    eligible = {s["id"] for s in salaries}
+    today = current.isoformat()
+    dates = sorted({r["date"] for r in rows if r.get("series") in eligible and r["date"] <= today})
+    return salaries, dates
+
+
+def until_payday(rows, series, goals, current, balance, salaries, dates, choice):
     """Spendable cash up to, but excluding, the next cycle's first day."""
     if choice == "month":
-        due = shift(current.replace(day=1), "month")
+        first = current.replace(day=1)
+        start = first.isoformat()
+        due = shift(first, "month")
         source = None
+    elif dates:
+        start = dates[-1]
+        due = date.fromisoformat(salaries[0]["due"])
+        source = salaries[0]["id"]
     else:
-        salaries = [s for s in sources if s["kind"] == "salary" and s["period"] in ("month", "week")]
-        if choice == "auto":
-            # A shifted payday must not break a tie between equal monthly amounts.
-            salary = min(
-                salaries, key=lambda s: (-s["monthly"], s["name"].casefold(), s["account"]), default=None
-            )
-        elif choice == "next":
-            salary = min(salaries, key=lambda s: s["due"], default=None)
-        else:
-            salary = next((s for s in salaries if s["id"] == choice), None)
-        if not salary:
-            return None
-        due = date.fromisoformat(salary["due"])
-        source = salary["id"]
+        return None
     days = (due - current).days
-    result = dict(source=source, date=due.isoformat(), days=days)
+    result = dict(source=source, start=start, date=due.isoformat(), days=days)
     # Never assume a missing salary has arrived or roll straight into another cycle.
     if days <= 0:
         return result
@@ -523,10 +557,90 @@ def until_payday(rows, series, goals, current, balance, sources, choice):
     )
 
 
-def allowance(plan, spending, projection, balance, current, month):
-    left = sum(plan["limits"].values()) - sum(spending.values())
-    if month_of(month) != month_of(current):
+def budget_period(rows, current, month, offset, payday, salaries, dates, monthly):
+    """Navigate actual pay periods independently of calendar reports."""
+    start = end = None
+    first = date.fromisoformat(dates[-1]).replace(day=1) if dates else current.replace(day=1)
+    following = monthly and salaries[0]["forNextMonth"]
+    active_month = shift(first, "month") if following else first
+    if offset is None:
+        offset = 0 if month_of(month) == month_of(current) else distance(month, active_month, "month")
+    plan_month = shift(active_month, "month", offset)
+    if dates:
+        if not offset:
+            start = payday["start"]
+            end = payday["date"] if payday["days"] > 0 else None
+        elif offset > 0 and payday["days"] > 0:
+            # Use the same calendar, including weekend shifts, as the cash projection.
+            until = shift(current, "month", offset + 2)
+            events = schedule(rows, salaries, current, until, estimates="salary")
+            future = sorted({day.isoformat() for day, _, _ in events})
+            if len(future) > offset:
+                start, end = future[offset - 1], future[offset]
+        elif offset < 0 and monthly:
+            by_month = {day[:7]: day for day in dates}
+            start = by_month.get(month_of(shift(first, "month", offset)))
+            end = by_month.get(month_of(shift(first, "month", offset + 1)))
+        elif -len(dates) < offset < 0:
+            # There can be several pay periods in one calendar month.
+            start, end = dates[offset - 1], dates[offset]
+        elif offset < 0:
+            earliest = date.fromisoformat(dates[0]).replace(day=1)
+            plan_month = shift(earliest, "month", len(dates) + offset - 1)
+    salary = bool(start and (end or not offset))
+    if salary:
+        plan_month = date.fromisoformat(start).replace(day=1)
+        if following:
+            plan_month = shift(plan_month, "month")
+    else:
+        start = plan_month.isoformat()
+        end = shift(plan_month, "month").isoformat()
+    last = (date.fromisoformat(end) - timedelta(days=1)).isoformat() if end else None
+    return dict(
+        month=month_of(plan_month),
+        offset=offset,
+        start=start,
+        through=min(last or current.isoformat(), current.isoformat()),
+        end=last,
+        salary=salary,
+        prorated=salary and not monthly,
+    )
+
+
+def period_limits(data, plan, proposed, period):
+    if not period["prorated"]:
+        return plan["limits"]
+    # Subtract cumulative cent amounts at each boundary. Adjacent periods
+    # then add up to the exact monthly limit, even across a plan change.
+    start = date.fromisoformat(period["start"])
+    end = date.fromisoformat(period["end"] or period["through"])
+    limits = Counter()
+    while start <= end:
+        month = start.replace(day=1)
+        following = shift(month, "month")
+        days = (following - month).days
+        last = min(end, following - timedelta(days=1))
+        monthly = saved_plan(data, month_of(month), proposed)
+        for key, amount in monthly["limits"].items():
+            limits[key] += amount * last.day // days - amount * (start.day - 1) // days
+        start = following
+    return dict(limits)
+
+
+def allowance(limits, spending, projection, balance, current, period, payday):
+    left = sum(limits.values()) - sum(spending.values())
+    if period["offset"]:
         return dict(left=left)
+    if payday:
+        days = payday["days"]
+        if days <= 0:
+            # No new budget until a salary is actually booked.
+            return dict(left=left, days=0)
+        ceiling = -payday["shortfall"] if payday["shortfall"] else payday["total"]
+        usable = max(0, min(left, ceiling))
+        daily = min(usable // days, payday["daily"])
+        return dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=daily)
+    # Without a known pay period retain the calendar's confirmed-only forecast.
     days = calendar.monthrange(current.year, current.month)[1] - current.day + 1
     # Future credits cannot fund an earlier shortfall. Ignore estimated everyday
     # spending here, since this is the amount we are calculating.
@@ -539,31 +653,33 @@ def allowance(plan, spending, projection, balance, current, month):
     return dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=usable // days)
 
 
-def report(data, rows, series, current, month):
+def report(data, rows, series, current, month, budget_offset):
     moves = payments(data, rows)
     goals = goals_at(data, rows, moves, current)
     earnings_view = earnings.summarize(data, rows, series, current)
     choice = payday_choice(data, rows)
     assignments = data.get("categoryAssignments", {})
-    proposed = suggest(rows, series, current, earnings_view["monthly"], assignments)
-
-    def plan_for(m):
-        prior = max((key for key in data["budgets"] if key <= month_of(m)), default=None)
-        return data["budgets"][prior] if prior else proposed
-
-    plan = plan_for(month)
-    actual = plan_for(current)
-    earnings_view["budget"] = actual["income"]
-    earnings_view["nextBudget"] = plan_for(shift(current, "month"))["income"]
+    salaries, dates = salary_cycle(rows, earnings_view["sources"], choice, current)
+    monthly = len(salaries) == 1 and salaries[0]["period"] == "month"
+    proposed = suggest(
+        rows, series, current, earnings_view["monthly"], assignments, dates if monthly else ()
+    )
     balance = sum(a["balance"] for a in data["accounts"].values() if a["role"] == "budget")
+    payday = until_payday(rows, series, goals, current, balance, salaries, dates, choice)
+    period = budget_period(rows, current, month, budget_offset, payday, salaries, dates, monthly)
+
+    plan = saved_plan(data, period["month"], proposed)
+    actual = saved_plan(data, month_of(current), proposed)
+    earnings_view["budget"] = actual["income"]
+    earnings_view["nextBudget"] = saved_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(rows, series, goals, current, balance, actual, earnings_view["salaryHeld"])
-    selected = month_of(month)
+    limits = period_limits(data, plan, proposed, period)
     spending = Counter()
     choices = {}
     for row in rows:
         if variable(row):
-            row["bucket"] = bucket(row, plan["limits"])
-            if row["date"][:7] == selected:
+            row["bucket"] = bucket(row, limits)
+            if period["start"] <= row["date"] <= period["through"]:
                 choices[row["category"]] = bucket_choices(row["category"])
                 spending[row["bucket"]] -= row["cents"]
     stats = []
@@ -599,8 +715,10 @@ def report(data, rows, series, current, month):
         suggested=proposed,
         spending=spending,
         paydayChoice=choice,
-        payday=until_payday(rows, series, goals, current, balance, earnings_view["sources"], choice),
-        allowance=allowance(plan, spending, projection, balance, current, month),
+        payday=payday,
+        budgetPeriod=period,
+        budgetLimits=limits,
+        allowance=allowance(limits, spending, projection, balance, current, period, payday),
         categoryAssignments=assignments,
         categoryDefaults={
             name: dict(single=bucket_choices(name), recurring=default_cost(name))

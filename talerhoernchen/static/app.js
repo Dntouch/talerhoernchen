@@ -73,6 +73,7 @@ actions.reset = () =>
   confirmAction('Alle Änderungen an der Demo verwerfen?', async () => {
     actions.clear()
     ui.month = ''
+    ui.budgetOffset = 0
     await save('reset-demo', {}, 'Demo zurückgesetzt', 'home')
   })
 actions.walk = () => {
@@ -228,7 +229,7 @@ pages.wizard = () => {
       ${!info.demo && btn('csv', 'Weitere CSV importieren', 'secondary full')}
       ${btn('step', 'Umsätze auswerten', 'primary full', '4')}`,
     4: h`<h1>Vorschläge prüfen</h1>
-      ${note(d.entries.length + ' Buchungen · ' + d.suggested.samples + ' vollständige Monate in der Auswertung')}
+      ${note(d.entries.length + ' Buchungen · ' + d.suggested.samples + ' vollständige Zeiträume in der Auswertung')}
       ${d.entries.length > 0 && h`<small>Buchungszeitraum von ${long(d.entries.at(-1).date)} bis ${long(d.entries[0].date)}</small>`}
       ${
         (d.income.sources.length > 0 || d.income.candidates.length > 0) &&

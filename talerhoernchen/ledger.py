@@ -343,11 +343,13 @@ def classified(data, current):
     return rows, series_for(data, rows, current)
 
 
-def overview(data, current=None, month=None):
+def overview(data, current=None, month=None, budget_offset=None):
     from planning import report
 
     current = current or today()
     month = date.fromisoformat(checked_date(month + "-01")) if month else current.replace(day=1)
+    if budget_offset is not None:
+        budget_offset = number(budget_offset, -3600, 3600)
     rows, series = classified(data, current)
     watchlist = watches.Watchlist(data)
     if watchlist.items:
@@ -370,7 +372,7 @@ def overview(data, current=None, month=None):
         product=data["product"],
         today=current.isoformat(),
         month=month.isoformat()[:7],
-        **report(data, rows, series, current, month),
+        **report(data, rows, series, current, month, budget_offset),
     )
 
 

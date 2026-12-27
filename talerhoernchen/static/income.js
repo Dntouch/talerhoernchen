@@ -246,7 +246,7 @@ actions.editIncome = (id) => {
         ],
         s.salaryMonth,
       )}
-    <small>Bei einem üblichen Zahltag ab dem ${d.income.nextMonthPayday}. reserviert die Automatik das Gehalt bis zum Ersten des Folgemonats. Sonderzahlungen bleiben davon ausgenommen.</small>`
+    <small>Liegt der übliche Zahltag am ${d.income.nextMonthPayday}. oder später, wählt die Automatik den Folgemonat. Bestimmt dieses Gehalt den Ausgabenzeitraum, beginnt der Plan bereits am Buchungstag. Die Kontoprognose reserviert das reguläre Gehalt für den Puffervergleich bis zum Ersten.</small>`
     }
     ${check('custom', 'Eigenen Planwert festlegen', s.manual)}
     <div id="sourceAmount">${cash('expected', 'Betrag pro Zahlung in €', s.expected)}</div>

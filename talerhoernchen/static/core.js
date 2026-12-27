@@ -25,7 +25,7 @@ export const app = $('#app'),
 export const actions = {},
   pages = {}
 export let info, d
-export const ui = { page: 'home', month: '', sub: '', setup: 0, busy: false }
+export const ui = { page: 'home', month: '', budgetOffset: 0, sub: '', setup: 0, busy: false }
 let token = '',
   expires = 0,
   lastActive = 0,
@@ -172,8 +172,8 @@ export const periods = [
   ['year', 'Jährlich'],
 ]
 export const periodName = (key) => periods.find((x) => x[0] === key)?.[1]
-export const monthPicker = () =>
-  h`<div class="picker">${ib('month', 'chevron-left', 'Vormonat', '-1')}<span>${monthName(d.month)}</span>${ib('month', 'chevron-right', 'Folgemonat', '1')}</div>`
+export const monthPicker = (label = monthName(d.month), action = 'month') =>
+  h`<div class="picker">${ib(action, 'chevron-left', 'Vorheriger Zeitraum', '-1')}<span>${label}</span>${ib(action, 'chevron-right', 'Nächster Zeitraum', '1')}</div>`
 
 export function toast(text) {
   const el = $('#toast')
@@ -276,8 +276,8 @@ export async function api(path, body = {}, account = '', bank = 'dkb') {
   return payload
 }
 export async function reload(state) {
-  d = state ?? (await api('state', { month: ui.month }))
-  ui.month = d.month
+  d = state ?? (await api('state', { month: ui.month, budgetOffset: ui.budgetOffset }))
+  ui.month = d.month === current() ? '' : d.month
 }
 export async function save(action, body, message = 'Gespeichert', page = '') {
   await api(action, body)
@@ -306,6 +306,7 @@ function clear() {
   token = ''
   d = null
   ui.month = ''
+  ui.budgetOffset = 0
   ui.page = 'home'
   ui.setup = 0
   ui.sub = ''

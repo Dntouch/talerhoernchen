@@ -605,6 +605,13 @@ img.brand {
   flex-direction: column;
   gap: 4px;
 }
+.budgetDates {
+  display: block;
+  margin-bottom: 6px;
+}
+.budgetPeriod .textbtn {
+  min-height: 28px;
+}
 .allowance {
   align-items: baseline;
   flex-wrap: wrap;
@@ -953,6 +960,9 @@ body:has(dialog[open]) {
 .filter input {
   flex: 2;
   min-width: 185px;
+}
+.filter .field:has([name=range], [name=period]) {
+  min-width: min(100%, 188px);
 }
 .smalltitle {
   margin-block: 15px 7px;
@@ -1975,18 +1985,44 @@ input:invalid:focus {
 }
 .paydayInfo {
   display: grid;
-  grid-template-columns: 2fr 2fr 1.5fr;
+  grid-template-columns: 1fr 1.2fr 1.3fr;
   align-items: center;
-  gap: 6px 16px;
+  gap: 11px 20px;
 }
 .paydayInfo strong {
-  font-size: 1.65rem;
+  font-size: 1.8rem;
 }
 .paydayInfo b {
   font-size: 1.08rem;
 }
 .payday small {
   color: inherit;
+}
+.paydayAmount > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 3px;
+}
+.paydayAmount > span > span {
+  font-weight: 650;
+}
+.paydayIncluded {
+  padding-left: 18px;
+  border-left: 1px solid #00584236;
+}
+.paydayIncluded small {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.paydayIncluded .icon {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.paydayIncluded small + small {
+  margin-top: 4px;
 }
 @media (max-width: 700px) {
   .payday {
@@ -1996,14 +2032,10 @@ input:invalid:focus {
   .paydayInfo {
     grid-template-columns: 1fr;
   }
-  .paydayInfo > span:last-child {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 12px;
-  }
-  .paydayInfo > span:last-child b {
-    font-size: 0.96rem;
+  .paydayIncluded {
+    border-left: 0;
+    border-top: 1px solid #00584236;
+    padding: 9px 0 0;
   }
 }
 

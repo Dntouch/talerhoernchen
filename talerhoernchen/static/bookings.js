@@ -56,18 +56,27 @@ actions.resetEntries = (period = '') => {
   account = filter = category = term = dateFrom = dateTo = bucket = ''
   range = period
 }
+function budgetFilter() {
+  const { start, end } = d.budgetPeriod
+  if (!d.budgetPeriod.offset && d.payday?.start) return actions.resetEntries('payday')
+  if (!d.budgetPeriod.salary && d.budgetPeriod.month === d.month) return actions.resetEntries('month')
+  actions.resetEntries('custom')
+  dateFrom = start
+  dateTo = end
+}
 actions.showEntries = (key) => {
-  actions.resetEntries(key === 'month' ? 'month' : 'all')
+  if (key === 'budget') budgetFilter()
+  else actions.resetEntries(['month', 'payday'].includes(key) ? key : 'all')
   if (key === 'salary' || key === 'alerts') filter = key
   go('entries')
 }
 actions.bucket = (key) => {
-  actions.resetEntries('month')
+  budgetFilter()
   bucket = key
   go('entries')
 }
 actions.openEntries = () => {
-  actions.resetEntries('month')
+  budgetFilter()
   filter = 'open'
   go('entries')
 }
@@ -92,9 +101,28 @@ function bookingSummary(rows, withDates = false) {
 }
 function periodRows() {
   if (range === 'month') return monthRows()
+  if (range === 'payday')
+    return d.entries.filter((r) => r.date >= d.payday.start && r.date <= d.today)
   if (range === 'custom')
     return d.entries.filter((r) => (!dateFrom || r.date >= dateFrom) && (!dateTo || r.date <= dateTo))
   return d.entries
+}
+function paydayRange() {
+  const start = d.payday?.start
+  const change = btn('paydaySettings', 'Zeitraum ändern', 'textbtn')
+  if (!start)
+    return h`<div class="spread wrap alert" id="paydayRange">
+      <span>${d.paydayChoice === 'missing' ? 'Das gewählte Gehalt ist nicht mehr verfügbar.' : 'Kein regelmäßiger Gehaltseingang für diesen Zeitraum gefunden.'}</span>${change}
+    </div>`
+  const employer = d.income.sources.find((s) => s.id === d.payday.source)?.name
+  const label = d.paydayChoice === 'month'
+    ? 'Seit Monatsbeginn'
+    : d.paydayChoice === 'next'
+      ? 'Seit dem letzten Gehalt'
+      : (d.paydayChoice === 'auto' ? 'Seit dem letzten Hauptgehalt' : 'Seit dem gewählten Gehalt') + ' · ' + employer
+  return h`<div class="spread wrap callout" id="paydayRange">
+    <span><b>${label}</b><small>${start === d.today ? '' : long(start) + ' – '}Heute, ${long(d.today)}</small></span>${change}
+  </div>`
 }
 function emptyList(matches) {
   if (!d.entries.length)
@@ -129,6 +157,7 @@ pages.entries = () => {
         '',
         [
           ['month', 'Monat'],
+          ['payday', 'Ausgabenzeitraum'],
           ['all', 'Alle Monate'],
           ['custom', 'Zeitraum'],
         ],
@@ -155,6 +184,7 @@ pages.entries = () => {
       )}
       ${select('category', '', [['', 'Alle Kategorien'], ...categoryOptions()], category)}
     </div>
+    ${range === 'payday' && paydayRange()}
     ${range === 'custom' && h`<div id="bookingDates" class="line" role="group" aria-label="Buchungszeitraum">
       ${field('from', 'Von', dateFrom, 'date', dateBounds)}
       ${field('to', 'Bis', dateTo, 'date', dateBounds)}
@@ -164,6 +194,7 @@ pages.entries = () => {
   </article>`
   const dates = $('#bookingDates')
   function list() {
+    if (range === 'payday' && !d.payday?.start) return
     if (dates) {
       const invalid = dates.querySelector(':invalid')
       if (invalid || (dateFrom && dateTo && dateFrom > dateTo)) {
@@ -182,7 +213,7 @@ pages.entries = () => {
         (bucket && r.bucket !== bucket)
       )
         return false
-      if (filter === 'open' && (r.category || r.goal || !r.household)) return false
+      if (filter === 'open' && (r.category || r.goal || !r.household || r.cents >= 0)) return false
       if (filter === 'fixed' && ((!r.costKey && r.status !== 'confirmed') || r.cents > 0)) return false
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'noted' && !r.note) return false
@@ -206,7 +237,7 @@ pages.entries = () => {
     }
     const rows = periodRows().filter(matches)
     $('#bookings').innerHTML =
-      h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range !== 'month')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
+      h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range === 'all' || range === 'custom')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
       ${rows.map((r) => booking(r))}
       ${!rows.length && emptyList(matches)}`
   }

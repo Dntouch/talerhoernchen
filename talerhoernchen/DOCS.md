@@ -45,7 +45,15 @@ Die App prüft jetzt vor dem Speichern, ob sich die neuen Buchungen auswerten la
 
 ### Umsätze nach Zeitraum filtern
 
-Öffne unter **Umsätze** die Monatsauswahl und wähle **Zeitraum**. Trage unter **Von** und **Bis** den ersten und letzten Buchungstag ein. Beide Tage zählen mit. Lass ein Feld leer, um alle Umsätze ab oder bis zu einem bestimmten Tag zu sehen.
+Wähle unter **Umsätze** in der Monatsauswahl **Ausgabenzeitraum**. Die Liste übernimmt den [eingestellten Zeitraum der Übersicht](#bis-zum-nächsten-gehalt) und zeigt die Buchungen vom ersten Tag bis einschließlich heute. Aus der Berechnung in der Übersicht kommst du über **Umsätze im Ausgabenzeitraum** direkt dorthin.
+
+- Bei **Automatisch · höchstes Gehalt** beginnt die Liste am tatsächlichen Buchungstag des letzten Hauptgehalts. Hast du einen Arbeitgeber gewählt, zählt dessen letzter Gehaltseingang.
+- Bei **Jeweils nächstes Gehalt** zählt der jüngste Gehaltseingang aller regelmäßigen Gehaltsserien, auch wenn als Nächstes ein anderer Arbeitgeber zahlt.
+- Bei **Vom 1. bis zum 1.** beginnt die Liste am Ersten des laufenden Monats.
+
+Der Starttag zählt mit, einschließlich des Gehalts selbst. Wähle zusätzlich **Ausgaben**, um nur die Ausgaben dieses Zeitraums zu summieren. **Zeitraum ändern** speichert deine Auswahl auch für die Übersicht und das Budget.
+
+Für einen frei gewählten Zeitraum wähle **Zeitraum**. Trage unter **Von** und **Bis** den ersten und letzten Buchungstag ein. Beide Tage zählen mit. Lass ein Feld leer, um alle Umsätze ab oder bis zu einem bestimmten Tag zu sehen.
 
 Die Liste zeigt sofort alle gespeicherten Buchungen, die zum gewählten Zeitraum, deiner Suche und den übrigen Filtern passen. Die Anzahl und die Summe beziehen sich auf die gesamte Liste.
 
@@ -142,12 +150,14 @@ Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen 
 
 Auf der **Übersicht** im laufenden Monat siehst du, wie viel vom aktuellen Haushaltsguthaben bis zum nächsten Hauptgehalt oder bis Monatsende übrig bleibt. Tippe auf den Betrag, um die einzelnen Zahlungen zu prüfen. Über **Zeitraum ändern** oder **Einstellungen → Zeitraum für Ausgaben** speicherst du deine Auswahl für den Haushalt.
 
+**Frei verfügbar** ist der geschätzte Betrag für den Alltag im gesamten verbleibenden Zeitraum. Die Karte zeigt, welche offenen Fixkosten und Sparbeträge schon abgezogen sind und welche Eingänge, etwa Kindergeld, bereits mitgezählt wurden. **Pro Tag** zeigt, wie viel du gleichmäßig ausgeben kannst, ohne vor einem späteren Eingang ins Minus zu geraten. In den Details siehst du bei Bedarf, welcher Teil der Gesamtsumme schon heute verfügbar ist.
+
 | Auswahl | So rechnet die App |
 | --- | --- |
 | Automatisch · höchstes Gehalt | Standard. Das höchste regelmäßige Gehalt bestimmt das Ende des Zeitraums. Für den Vergleich zählt der Monatswert ohne erkannte Sonderzahlungen. Bei Gleichstand entscheidet zuerst der Arbeitgebername in alphabetischer Reihenfolge. |
 | Bestimmter Arbeitgeber | Wähle eine Gehaltsserie anhand von Arbeitgeber, Konto und Betrag aus. Die Auswahl bleibt auch bei neuen Buchungen und einer Änderung der Gehaltshöhe erhalten. Fehlt die Serie, fordert die App dich zur erneuten Auswahl auf. |
 | Jeweils nächstes Gehalt | Der früheste anstehende Gehaltstermin zählt, unabhängig vom Betrag. |
-| Vom 1. bis zum 1. | Die App rechnet ab heute bis einschließlich Monatsende. Alle erwarteten regelmäßigen Eingänge zählen mit, auch ein spätes Gehalt, das im Monatsplan für den Folgemonat reserviert ist. Die Buchungen am nächsten Ersten gehören zum neuen Zeitraum. Diese Auswahl funktioniert auch ohne Gehaltsserie. |
+| Vom 1. bis zum 1. | Die App rechnet ab heute bis einschließlich Monatsende. Alle erwarteten regelmäßigen Eingänge zählen mit, auch ein spätes Gehalt, das der Kontoprognose zufolge für den Folgemonat vorgesehen ist. Die Buchungen am nächsten Ersten gehören zum neuen Zeitraum. Diese Auswahl funktioniert auch ohne Gehaltsserie. |
 
 Bei einem Gehaltszeitraum endet die Rechnung am Vortag des gewählten Zahltags. Bekommt ihr zum Beispiel 1.200 € am 10. und 3.500 € am 28., rechnet die Automatik bis einschließlich 27. Das kleinere Gehalt und das Kindergeld zählen am erwarteten Zahlungstag. Bereits gebuchte Eingänge stecken im Kontostand und werden nur einmal berücksichtigt.
 
@@ -157,7 +167,7 @@ Für diese Schätzung zählen bestätigte Zahlungen, automatisch erkannte regelm
 
 Beispiel für den 10. eines Monats mit Gehalt am 23. Auf dem Konto liegen 1.000 €. Am 12. gehen 900 € Miete ab, am 15. kommen 500 € Kindergeld und am 20. gehen 74 € fürs Telefon ab. Damit bleiben **526 € insgesamt**. Bis zum Kindergeld kannst du davon **100 €** ausgeben. Für die ersten fünf Tage sind das höchstens **20 € pro Tag**. Nach dem Eingang berechnet die App den Tagesbetrag neu. Droht schon ohne weitere Ausgaben ein Engpass, zeigt sie Datum und Fehlbetrag.
 
-**Alltag im Monatsplan** berücksichtigt zusätzlich die Kategorienlimits und reserviert spätes Gehalt gegebenenfalls für den Folgemonat. **Bis zum nächsten Gehalt** rechnet mit dem bereits gebuchten Gehalt auch über den Monatswechsel hinweg und kann den freien Puffer enthalten.
+**Alltag im Monatsplan** verwendet denselben Zeitraum und berücksichtigt zusätzlich deine [Kategorienlimits](#budgetzeitraum-und-alltagsbudget). **Frei verfügbar** kann auch den freien Puffer enthalten. Die beiden Beträge gehören zum selben Guthaben.
 
 ## Einnahmen prüfen
 
@@ -181,7 +191,7 @@ Die App kann ein früheres Gehalt erkennen, auch wenn sie dafür keine laufende 
 
 Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie. Grundlage ist der gerundete Median von bis zu sechs Buchungstagen mit einer möglichen Korrektur für [vorgezogene Zahlungen am Wochenende](#bis-zum-nächsten-gehalt). Ab dem 25. zählt das reguläre Gehalt für den Folgemonat. So kann auch eine vor Weihnachten vorgezogene Überweisung für Januar reserviert bleiben.
 
-Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Die App reserviert den regulären Anteil für den Folgemonat nur rechnerisch. Am Ersten entfällt die Reservierung automatisch. Die App erzeugt keine weitere Buchung. Ausgewiesene und zur Prüfung vorgeschlagene Sonderanteile, Kindergeld und Erstattungen werden dafür nicht reserviert.
+Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Für den Vergleich mit dem Puffer in der Kontoprognose reserviert die App den regulären Anteil für den Folgemonat nur rechnerisch. Am Ersten entfällt die Reservierung automatisch. Die App erzeugt keine weitere Buchung. Ausgewiesene und zur Prüfung vorgeschlagene Sonderanteile, Kindergeld und Erstattungen werden dafür nicht reserviert.
 
 Die Automatik berücksichtigt bereits gebuchte Gehälter aus erkannten und bestätigten Monatsserien. Für die Prognose künftiger Zahlungen musst du die Serie bestätigen. Fehlt die Serie, öffne einen Gehaltseingang und wähle **Wiederholung → Monatlich**. Ist ein bekannter Saldo-Stichtag älter als die Buchung, wird das Gehalt erst nach Aktualisierung des Saldos abgezogen. Bei unbekanntem Stichtag geht die App davon aus, dass der Saldo den Eingang enthält.
 
@@ -213,7 +223,7 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 Öffne **Budget → Kategorien zuordnen** oder **Einstellungen → Kategorien zuordnen**. Wähle eine Ausgabenkategorie und lege getrennt fest, wohin Einzelbuchungen und wöchentliche oder monatliche Zahlungen zählen. Mit **Zuordnung speichern** gilt die Wahl für alle Monate und Haushaltskonten. Unter **Eigene Zuordnungen** kannst du sie ändern oder mit **Auto** zurücksetzen.
 
-Wenn zum Beispiel ein Möbelkauf der Kategorie „Wohnen“ unter „Freizeit & Alltag“ erscheint, wähle für **Wohnen → Einzelbuchungen** den Posten **Wohnen & Nebenkosten**. Dort erscheint der Kauf im Buchungsmonat unter **Einzelbuchungen**. Er belastet das Alltagsbudget nicht mehr und erzeugt keine künftigen Zahlungen. Der laufende Monatsbetrag für die Miete bleibt gleich.
+Wenn zum Beispiel ein Möbelkauf der Kategorie „Wohnen“ unter „Freizeit & Alltag“ erscheint, wähle für **Wohnen → Einzelbuchungen** den Posten **Wohnen & Nebenkosten**. Dort erscheint der Kauf im passenden Budgetzeitraum unter **Einzelbuchungen**. Er belastet das Alltagsbudget nicht mehr und erzeugt keine künftigen Zahlungen. Der laufende Monatsbetrag für die Miete bleibt gleich.
 
 Für Einzelbuchungen stehen auch die variablen Monatslimits zur Auswahl. Eine eigene Zuordnung hat Vorrang vor der automatischen Verteilung. Für regelmäßige Zahlungen wählst du zwischen **Wohnen & Nebenkosten** und **Sonstige Fixkosten**. Die manuelle Zuordnung einer bestimmten Serie hat Vorrang. Gespeicherte Planbeträge bleiben bestehen, bis du ein geändertes Budget übernimmst.
 
@@ -231,13 +241,23 @@ Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder be
 
 Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
 
-Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Monat zu sehen. Bei automatischer Zuordnung haben eigene Limits schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
+Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Zeitraum zu sehen. Bei automatischer Zuordnung haben eigene Limits schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
 
-Für den Vorschlag verwendet Talerhörnchen den Median der variablen Ausgaben aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet.
+### Budgetzeitraum und Alltagsbudget
 
-Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Der Monatsplan läuft vom Ersten bis zum letzten Kalendertag. Von der Summe der Monatslimits gehen die bisherigen variablen Ausgaben ab. Zusätzlich prüft die App für jeden verbleibenden Tag, wie viel vom Kontostand nach bestätigten Zahlungen, offenen externen Sparraten, virtuellen Reservierungen und [Gehalt für den Folgemonat](#gehalt-am-monatsende) gedeckt bleibt. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Der kleinere Restbetrag ist verfügbar, mindestens 0 €. Der **Tagesbetrag** verteilt ihn auf die Tage einschließlich heute und rundet auf volle Cent ab.
+**Übersicht**, **Budget** und der Umsatzfilter **Ausgabenzeitraum** folgen der Auswahl unter **Einstellungen → Zeitraum für Ausgaben**. Der Datumsbereich im Budget umfasst den ganzen Zeitraum. Die Umsatzliste zeigt die Buchungen ab dem Starttag bis einschließlich heute.
 
-Beispiel für den 27. Dezember mit fünf verbleibenden Tagen und ohne weitere Verpflichtungen. Von 600 € Monatslimits sind 400 € ausgegeben. Im Plan bleiben 200 €. Von 3.030 € Kontostand sind 3.000 € Gehalt für Januar reserviert. Damit sind noch **30 € verfügbar**, also **6 € pro Tag**.
+- **Hauptgehalt oder gewählter Arbeitgeber** – Bei monatlichem Gehalt gilt das volle Limit vom tatsächlichen Gehaltseingang bis zum Tag vor dem nächsten Eingang. Ein vorgezogenes Gehalt startet den neuen Zeitraum sofort. Welcher gespeicherte Plan gilt, richtet sich nach dem [Budgetmonat für das Gehalt](#gehalt-am-monatsende). Ist das Dezembergehalt für Januar bestimmt und kommt am 22. Dezember an, läuft ab diesem Tag der Januarplan. Am 1. Januar bleiben die bisherigen Ausgaben angerechnet.
+- **Jeweils nächstes Gehalt** – Bei mehreren Gehältern verteilen sich die Kategorienlimits nach Kalendertagen auf die kürzeren Zeiträume. Für den 22. Dezember bis 9. Januar zählen zehn Dezembertage und neun Januartage. Jeder Monat bringt seinen eigenen Planwert ein. Über alle Teilzeiträume eines Monats bleibt jeder Cent erhalten. Das gilt auch bei wöchentlichem Gehalt. Die Eingabefelder im Budget enthalten weiterhin die vollen Monatsbeträge.
+- **Vom 1. bis zum 1.** – Die Limits gelten vom Ersten bis einschließlich Monatsende. Spätes Gehalt zählt wie alle anderen erwarteten regelmäßigen Eingänge mit.
+
+Über die Pfeile blätterst du durch die Zeiträume. Für frühere Zeiträume zählen die tatsächlichen Gehaltstage. Fehlen die nötigen Buchungen, zeigt die App den Kalendermonat. Zukünftige Gehaltstage sind Schätzungen. Steht ein fälliges Gehalt noch aus, bleibt der laufende Zeitraum offen. Aktualisiere die Umsätze, um die neue Buchung zu übernehmen.
+
+Für den Vorschlag wertet Talerhörnchen bei einem maßgeblichen Monatsgehalt bis zu zwölf vollständige Gehaltszeiträume aus. Bei kürzeren Zeiträumen oder Kalendermonaten bilden die Monatsausgaben die Grundlage für die Monatslimits. Fehlt Historie, dient der jüngste erfasste Zeitraum als Ausgangspunkt. Die App rundet den Median auf die nächsten 50 € auf.
+
+Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Von den Kategorienlimits gehen die seit Beginn gebuchten variablen Ausgaben ab. Zusätzlich begrenzt das [frei verfügbare Geld](#bis-zum-nächsten-gehalt) das Alltagsbudget. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Ohne erkannten Gehaltstermin verwendet der automatische Modus vorläufig den Kalendermonat mit bestätigten Zahlungen.
+
+Beispiel für den 27. Dezember mit Gehalt am 22. Dezember und dem nächsten erwarteten Gehalt am 27. Januar. Von 600 € Kategorienlimits sind seit dem 22. Dezember 400 € ausgegeben. Im Plan bleiben **200 €**. Reicht das Geld nach Abzügen aus, ergibt das für die 31 verbleibenden Tage einschließlich heute **6,45 € pro Tag**.
 
 Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplanten Beträgen. Für den Vergleich mit diesem Puffer zieht die App das Gehalt für den Folgemonat vom prognostizierten Saldo ab. Die **Kontoprognose** selbst zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
 

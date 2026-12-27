@@ -171,6 +171,7 @@ function preview(p) {
     const result = await api('csv-import', {
       token: p.token,
       month: ui.month,
+      budgetOffset: ui.budgetOffset,
       name: v.name,
       role: v.role,
       mode: v.mode,

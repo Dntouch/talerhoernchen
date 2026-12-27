@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.10
+
+- **Monatsbudget** und **Alltagsbudget** folgen dem gewählten Ausgabenzeitraum. Beim Hauptgehalt beginnt der neue Zeitraum am tatsächlichen Buchungstag. Die bisherigen Ausgaben bleiben über den Monatswechsel hinweg angerechnet.
+- Bei mehreren Gehältern verteilt **Jeweils nächstes Gehalt** die Kategorienlimits anteilig nach Kalendertagen. Die gespeicherten Monatsbeträge bleiben erhalten. Im Budget siehst du, wie viel du bereits ausgegeben hast und um welchen Betrag du gegebenenfalls über dem Limit liegst.
+- Unter **Umsätze → Ausgabenzeitraum** findest du alle Buchungen vom Beginn des laufenden Zeitraums bis einschließlich heute. Über die Pfeile in der Übersicht und im Budget kannst du auch frühere Zeiträume prüfen.
+- Die Übersicht zeigt unter **Frei verfügbar**, welche Fixkosten und Sparbeträge bereits abgezogen und welche erwarteten Eingänge eingerechnet sind. Das Alltagsbudget berücksichtigt zusätzlich die Kategorienlimits.
+
 ## 0.5.9
 
 - Bei mehreren Gehältern bestimmt automatisch das höchste regelmäßige Monatsgehalt den Zeitraum. Weitere Gehälter und Kindergeld zählen am erwarteten Zahlungstag. Bereits gebuchte Eingänge sind im Kontostand enthalten und zählen nur einmal.

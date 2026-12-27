@@ -169,6 +169,11 @@ def test_views(page, url):
                     mark.evaluate("img => img.decode()")
                     assert mark.evaluate("img => img.naturalWidth === 128 && img.naturalHeight === 128")
             if tab == "home":
+                card = page.locator(".payday")
+                assert "Frei verfügbar für 5 Tage" in card.inner_text()
+                assert card.locator("strong").inner_text() == "770 €"
+                assert "40 € Fixkosten abgezogen" in card.inner_text()
+                assert "100 € fürs Sparen abgezogen" in card.inner_text()
                 assert page.locator(".metric strong").all_inner_texts() == [
                     "910 €",
                     "5.500 €",
@@ -417,12 +422,15 @@ def payday_demo(folder):
     app = create_app(folder, True, True)
     data = ledger.empty()
     account = ledger.add_account(data, "Giro", "budget", 303000)
-    rows = [(f"2026-{m}-27", "Studio", "Gehalt", 300000, "") for m in (10, 11, 12)]
+    rows = [
+        (f"2026-{m}-{day}", "Studio", "Gehalt", 300000, "")
+        for m, day in ((10, 27), (11, 27), (12, 22))
+    ]
     for m in (10, 11, 12):
         rows.append((f"2026-{m}-10", "Werkstatt", "Gehalt", 120000, ""))
         rows.append((f"2026-{m}-15", "Familienkasse", "Kindergeld", 51800, ""))
         rows.append((f"2026-{m}-02", "Hausverwaltung", "Miete", -235000, ""))
-    rows.append(("2026-12-03", "Kino", "Kino", -40000, ""))
+    rows.append(("2026-12-27", "Kino", "Kino", -40000, ""))
     ledger.ingest(data, account, 303000, rows)
     ledger.edit(data, next(reversed(data["entries"])), dict(category="Freizeit"))
     ledger.record_balance(data["accounts"][account], 303000, "demo", NOW.isoformat(), "")
@@ -441,16 +449,20 @@ def test_payday(page, url):
     page.wait_for_selector(".day")
     for width in (1380, 320):
         page.set_viewport_size({"width": width, "height": 940})
-        assert page.locator(".metric strong").all_inner_texts()[:3] == ["3.030 €", "3.000 €", "30 €"]
-        assert "6 € pro Tag" in page.locator(".day").inner_text()
-        assert "200 € übrig" in page.locator(".day").inner_text()
-        assert "Gehalt für Januar 2027" in page.locator(".day").inner_text()
+        assert page.locator(".metric strong").all_inner_texts()[:3] == ["3.030 €", "3.000 €", "200 €"]
+        assert "6,45 € pro Tag" in page.locator(".day").inner_text()
+        assert "200 € verfügbar" in page.locator(".day").inner_text()
+        dates = "22.12.2026 – 26.1.2027"
+        assert dates in page.locator(".day").inner_text()
+        assert dates in page.locator(".allocation").inner_text()
+        assert "2.350 € offen" in page.locator(".fixed").inner_text()
         card = page.locator(".payday")
         assert "Bis zum nächsten Hauptgehalt" in card.inner_text()
         assert card.locator("strong").inner_text() == "2.398 €"
-        assert "27.1.2027" in card.inner_text() and "31 Tage" in card.inner_text()
-        assert "inkl. 518 € Kindergeld und 1.200 € Gehalt" in card.inner_text()
-        assert "Heute höchstens 680 €" in card.inner_text()
+        assert "27.1.2027" in card.inner_text() and "Frei verfügbar für 31 Tage" in card.inner_text()
+        assert "518 € Kindergeld und 1.200 € Gehalt eingerechnet" in card.inner_text()
+        assert "2.350 € Fixkosten abgezogen" in card.inner_text()
+        assert "680 €" not in card.inner_text()
         assert "48,57 € pro Tag" in card.inner_text()
         capture(page, f"payday-{width}")
         card.click()
@@ -458,6 +470,7 @@ def test_payday(page, url):
             "3.030 €", "-2.350 €", "1.200 €", "518 €"
         ]
         assert "Weiteres Gehalt" in page.locator("#dialog").inner_text()
+        assert "680 € schon heute verfügbar" in page.locator("#dialog").inner_text()
         assert "15.1.2027" in page.locator("#dialog").inner_text()
         assert "Automatisch erkannt" in page.locator("#dialog").inner_text()
         capture(page, f"payday-calculation-{width}")
@@ -467,18 +480,60 @@ def test_payday(page, url):
         click(page, "close")
         click(page, "allowanceDetails")
         amounts = page.locator("#dialog .row b").all_inner_texts()
-        assert amounts == ["600 €", "-400 €", "200 €", "3.030 €", "-3.000 €", "30 €"], amounts
-        assert "6 € pro Tag" in page.locator("#dialog .costSummary").inner_text()
+        assert amounts == ["600 €", "-400 €", "200 €", "2.398 €"], amounts
+        assert "6,45 € pro Tag" in page.locator("#dialog .costSummary").inner_text()
         capture(page, f"payday-details-{width}")
         click(page, "close")
-    card.click()
+        click(page, "go", "budget")
+        assert dates in page.locator(".budgetPeriod").inner_text()
+        assert "400 € von 600 € ausgegeben" in page.locator(".budgetPeriod").inner_text()
+        capture(page, f"payday-budget-{width}")
+        click(page, "limitDetails", "Freizeit")
+        assert dates in page.locator("#dialog .costSummary").inner_text()
+        assert "400 €" in page.locator("#dialog .costSummary").inner_text()
+        click(page, "close")
+        click(page, "go", "home")
+    assert page.locator(".rank").count() == 1
+    click(page, "topSelect", "Kino")
+    assert "400 €" in page.locator("#rankDetail").inner_text()
+    click(page, "go", "budget")
+    with page.expect_request("**/api/budget") as request:
+        page.click("#budget button[type=submit]")
+    assert request.value.post_data_json["month"] == "2027-01"
+    assert request.value.post_data_json["limits"] == {"Freizeit": 60000}
+    page.wait_for_selector(".day")
+    page.click(".day [data-act=bucket]")
+    assert page.locator("[name=range]").input_value() == "payday"
+    assert page.locator("#bookings .booking").count() == 1
+    click(page, "resetFilter")
+    page.select_option("[name=range]", "month")
+    page.select_option("[name=range]", label="Ausgabenzeitraum")
+    period = page.locator("#paydayRange")
+    summary = page.locator("#bookings .smalltitle")
+    rows = page.locator("#bookings .booking")
+    assert "Seit dem letzten Hauptgehalt · Studio" in period.inner_text()
+    assert "22.12.2026" in period.inner_text() and "27.12.2026" in period.inner_text()
+    assert rows.count() == 2 and "Summe 2.600 €" in summary.inner_text()
+    if screens:
+        page.wait_for_selector("#toast", state="hidden")
+    for width in (1380, 390, 320):
+        page.set_viewport_size({"width": width, "height": 940})
+        capture(page, f"payday-entries-{width}")
+    page.select_option("[name=type]", "expense")
+    assert rows.count() == 1 and "Summe -400 €" in summary.inner_text()
+    assert "22.12.2026" in period.inner_text()
     click(page, "paydaySettings")
     page.get_by_role("radio", name="Werkstatt").check()
     page.click("#paydaySettings button[type=submit]")
-    page.wait_for_selector(".payday:has-text('10.1.2027')")
+    page.wait_for_selector("#paydayRange:has-text('Werkstatt')")
+    assert "10.12.2026" in period.inner_text() and rows.count() == 1
+    page.select_option("[name=type]", "")
+    assert rows.count() == 4 and "Summe 4.318 €" in summary.inner_text()
     page.reload()
     page.wait_for_selector(".payday:has-text('10.1.2027')")
     assert card.locator("strong").inner_text() == "680 €"
+    assert "10.12.2026 – 9.1.2027" in page.locator(".day").inner_text()
+    assert "14,28 € pro Tag" in page.locator(".day").inner_text()
     click(page, "go", "settings")
     click(page, "paydaySettings")
     assert page.get_by_role("radio", name="Werkstatt").is_checked()
@@ -488,22 +543,50 @@ def test_payday(page, url):
     click(page, "go", "home")
     assert "Bis zum Monatsende" in card.inner_text() and "5 Tage" in card.inner_text()
     assert card.locator("strong").inner_text() == "3.030 €"
+    assert "1.12.2026 – 31.12.2026" in page.locator(".day").inner_text()
+    assert "40 € pro Tag" in page.locator(".day").inner_text()
     card.click()
     assert "1.1.2027" in page.locator("#dialog").inner_text()
+    click(page, "showEntries", "payday")
+    assert page.locator("[name=range]").input_value() == "payday"
+    assert "Seit Monatsbeginn" in period.inner_text() and "1.12.2026" in period.inner_text()
+    assert rows.count() == 5 and "Summe 1.968 €" in summary.inner_text()
     click(page, "paydaySettings")
     page.get_by_role("radio", name="Jeweils nächstes Gehalt").check()
     page.click("#paydaySettings button[type=submit]")
+    page.wait_for_selector("#paydayRange:has-text('Seit dem letzten Gehalt')")
+    assert "22.12.2026" in period.inner_text() and rows.count() == 2
+    click(page, "go", "home")
     page.wait_for_selector(".payday:has-text('10.1.2027')")
     assert "Bis zum nächsten Gehalt" in card.inner_text()
-    click(page, "month", "-1")
+    assert "367,74 €" in page.locator(".day").inner_text()
+    assert "32,26 € über Plan" in page.locator(".day").inner_text()
+    click(page, "go", "budget")
+    assert "anteilig" in page.locator(".budgetPeriod").inner_text()
+    assert "32,26 € über Plan" in page.locator(".budgetPeriod.alert").inner_text()
+    assert page.locator("#limitRows input").input_value() == "600,00"
+    if screens:
+        page.wait_for_selector("#toast", state="hidden")
+    capture(page, "payday-split")
+    with page.expect_request("**/api/budget") as request:
+        page.click("#budget button[type=submit]")
+    assert request.value.post_data_json["limits"] == {"Freizeit": 60000}
+    page.wait_for_selector(".day")
+    click(page, "budgetStep", "-1")
     page.wait_for_selector(".switchBack")
     assert not page.locator(".payday").count()
+    assert "10.12.2026 – 21.12.2026" in page.locator(".day").inner_text()
+    click(page, "showEntries", "budget")
+    assert page.locator("[name=from]").input_value() == "2026-12-10"
+    assert page.locator("[name=to]").input_value() == "2026-12-21"
+    assert page.locator("#bookings .booking").count() == 2
+    click(page, "go", "home")
     click(page, "today")
     page.wait_for_selector(".payday")
     click(page, "go", "forecast")
     assert "Gehalt für Januar 2027" in page.locator(".forecastGrid article").last.inner_text()
     click(page, "go", "home")
-    page.click(".day [data-key=income]")
+    click(page, "go", "income")
     click(page, "editIncome")
     assert page.get_by_label("Budgetmonat für das Gehalt").input_value() == "auto"
     capture(page, "payday-source")
@@ -512,8 +595,8 @@ def test_payday(page, url):
     page.wait_for_selector(".incomeSource:has-text('Eingangsmonat')")
     page.reload()
     page.wait_for_selector(".day")
-    assert page.locator(".metric strong").all_inner_texts()[2] == "200 €"
-    assert "40 € pro Tag" in page.locator(".day").inner_text()
+    assert page.locator(".metric strong").all_inner_texts()[2] == "0 €"
+    assert "0 € pro Tag" in page.locator(".day").inner_text()
     assert "Gehalt für Januar" not in page.locator(".day").inner_text()
 
 
@@ -931,6 +1014,9 @@ def test_csv_history(page, url):
     assert "2 Buchungen · 18.12.2025 – 22.12.2025" in page.locator("#bookings").inner_text()
     assert "22.12.2025" in page.locator(".booking").first.inner_text()
     capture(page, "entries-history")
+    page.select_option("[name=range]", label="Ausgabenzeitraum")
+    assert "Kein regelmäßiger Gehaltseingang" in page.locator("#paydayRange").inner_text()
+    assert not page.locator("#bookings .booking, #bookings .smalltitle").count()
     page.select_option("[name=range]", "month")
     page.wait_for_selector("#bookings:has-text('Dezember 2026')")
     assert page.locator(".booking").count() == 0
