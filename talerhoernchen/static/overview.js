@@ -660,18 +660,70 @@ function costItem(s) {
   </div></section>`
 }
 
+function transferHint(select, source, target, monthly) {
+  select.setCustomValidity('')
+  if (!monthly || source === target) return ''
+  const budget = $('#budget')
+  const draftAmount = (key) => {
+    const field = budget.elements.namedItem(key)
+    return field ? inputAmount(field) : 0
+  }
+  if (budget) {
+    for (const key of [source, target]) {
+      const value = draftAmount(key)
+      if (value === null || value < 0) {
+        const warning = 'Bitte zuerst den Betrag für „' + budgetName(key) + '“ im Budgetentwurf vervollständigen.'
+        select.setCustomValidity(warning)
+        return warning
+      }
+    }
+  }
+  const planned = Object.hasOwn(costNames, source) ? d.plan[source] : d.plan.limits[source] || 0
+  const amount = Math.min(monthly, planned)
+  const when = monthName(d.budgetPeriod.month)
+  let hint = amount
+    ? 'Ab ' + when + ' verschiebt die App ' + euro(amount) + ' von „' + budgetName(source) + '“ nach „' + budgetName(target) + '“.'
+    : 'Für „' + budgetName(source) + '“ sind 0 € eingeplant. Die Planbeträge bleiben gleich.'
+  if (amount && amount < monthly)
+    hint += ' Für den vollen Monatsbetrag von ' + euro(monthly) + ' reicht der bisherige Planbetrag nicht aus.'
+  if (budget) {
+    const draft = Math.min(monthly, draftAmount(source))
+    if (draft !== amount) hint += ' Im offenen Entwurf werden ' + euro(draft) + ' verschoben.'
+  }
+  return hint
+}
+
 async function changeBudgetItem(action, params) {
   const budget = $('#budget')
   const draft = budget && new FormData(budget)
   const previous = d.suggested
-  await api(action, params)
+  const { transfer } = await api(action, { ...params, budgetOffset: d.budgetPeriod.offset })
   await reload()
-  if (!budget) return render()
+  if (!budget) {
+    render()
+    return transfer
+  }
   // Keep the draft, including partially typed values and added or removed limits.
   const limitKeys = Array.from(budget.querySelectorAll('#limitRows input'), (el) => el.name)
+  if (transfer) {
+    // Apply the move once to the original inputs, not to the reloaded plan.
+    const { source, target, monthly } = transfer
+    const debit = draft.has(source) ? inputAmount(budget.elements[source]) : 0
+    const credit = draft.has(target) ? inputAmount(budget.elements[target]) : 0
+    if (debit > 0 && credit !== null) {
+      const amount = Math.min(monthly, debit)
+      if (!draft.has(target)) limitKeys.push(target)
+      draft.set(source, cashValue(debit - amount))
+      draft.set(target, cashValue(credit + amount))
+    }
+  }
   pages.budget(limitKeys)
   const updated = $('#budget')
   for (const [key, value] of draft) {
+    if (transfer) {
+      updated.elements[key].value = value
+      continue
+    }
     const oldAmount = inputAmount(budget.elements[key])
     // The rebuilt form already contains the updated limits for a suggested plan.
     if (
@@ -684,6 +736,7 @@ async function changeBudgetItem(action, params) {
       Object.hasOwn(costNames, key) && oldAmount === previous[key] ? cashValue(d.suggested[key]) : value
   }
   updated.oninput()
+  return transfer
 }
 
 actions.categoryBudget = (selected) => {
@@ -695,7 +748,8 @@ actions.categoryBudget = (selected) => {
     h`<form id="categoryBudget" class="stack">
       ${select('category', 'Ausgabenkategorie', categories, selectedCategory)}
       <div id="categoryTargets" class="stack"></div>
-      <small>Regelmäßige Zahlungen im Monatslimit behalten ihre Wiederholung. Die Zuordnung gilt für alle Zeiträume und Haushaltskonten. Manuelle Zuordnungen einzelner Serien und gespeicherte Planbeträge bleiben erhalten.</small>
+      <small id="transferHint" aria-live="polite" hidden></small>
+      <small>Die Zuordnung gilt für alle Zeiträume und Haushaltskonten. Manuell zugeordnete Serien behalten ihren Budgetposten. Alle anderen Planbeträge bleiben gleich.</small>
       ${submit('Zuordnung speichern')}
     </form>
     ${
@@ -715,9 +769,11 @@ actions.categoryBudget = (selected) => {
     }`,
   )
   const f = form('categoryBudget', async (values) => {
-    await changeBudgetItem('assign-category', values)
+    const transfer = await changeBudgetItem('assign-category', values)
     close()
-    toast('Zuordnung für „' + values.category + '“ gespeichert')
+    toast(transfer
+      ? 'Zuordnung gespeichert · ' + euro(transfer.amount) + ' verschoben'
+      : 'Zuordnung für „' + values.category + '“ gespeichert')
   })
   const category = f.elements.category
   category.onchange = () => {
@@ -727,6 +783,16 @@ actions.categoryBudget = (selected) => {
     $('#categoryTargets').innerHTML = h`
       ${select('single', 'Einzelbuchungen', targets(single), current.single)}
       ${select('recurring', 'Wöchentliche und monatliche Zahlungen', targets(defaults.recurring), current.recurring)}`
+    const source = current.recurring || defaults.recurring
+    const groups = costSeries(source).filter((s) => !s.costGroup && entry(s.last).category === category.value)
+    const monthly = sum(groups, (s) => s.monthly)
+    const recurring = f.elements.recurring
+    const hint = $('#transferHint')
+    recurring.onchange = () => {
+      hint.textContent = transferHint(recurring, source, recurring.value || defaults.recurring, monthly)
+      hint.hidden = !hint.textContent
+    }
+    recurring.onchange()
   }
   category.onchange()
 }
@@ -761,7 +827,7 @@ actions.assignCost = (id, button) => {
   </form>`,
   )
   const f = form('assignment', async ({ assignment }) => {
-    await changeBudgetItem('assign-cost', { id, last: group.last, assignment })
+    const transfer = await changeBudgetItem('assign-cost', { id, last: group.last, assignment })
     const row = entry(group.last)
     const target = row.costKey || (row.monthlyCost && row.assignedBucket)
     actions.costDetails(group.budgetKey)
@@ -776,10 +842,14 @@ actions.assignCost = (id, button) => {
         : target
           ? 'Zuordnung gespeichert.'
           : row.shop + ' zählt jetzt zu den variablen Ausgaben.'
-    $('#dialog .costSummary').insertAdjacentHTML('afterend', note(message))
+    const detail = transfer && h`<small>${euro(transfer.amount)} im Monatsplan verschoben</small>`
+    $('#dialog .costSummary').insertAdjacentHTML('afterend', note(h`${message}${detail}`))
   })
   const selectGroup = f.elements.assignment
   selectGroup.onchange = () => {
+    const target = selectGroup.value === 'auto' ? group.automaticKey : selectGroup.value.replace(/^limit:/, '')
+    const monthly = selectGroup.value === 'variable' ? 0 : group.monthly
+    const hint = transferHint(selectGroup, group.budgetKey, target, monthly)
     f.querySelector('small').textContent =
       selectGroup.value === 'variable'
         ? singleCost
@@ -787,7 +857,7 @@ actions.assignCost = (id, button) => {
             costNames[singleTarget] +
             '“.'
           : 'Beendet die Wiederholung für diese Serie. Die Buchungen zählen zu den variablen Ausgaben und künftige Termine entfallen in der Kontoprognose.'
-        : 'Gilt für diese Serie und künftige passende Buchungen. Kategorie und Bestätigungsstatus bleiben erhalten.'
+        : hint || 'Gilt für diese Serie und künftige passende Buchungen. Kategorie und Bestätigungsstatus bleiben erhalten.'
   }
   selectGroup.onchange()
   selectGroup.focus({ preventScroll: true })

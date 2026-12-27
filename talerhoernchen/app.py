@@ -380,8 +380,10 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     return jsonify(ok=True)
                 else:
                     updated = deepcopy(active.vault.data)
-                    ledger.change(updated, action, fields, current)
+                    transfer = ledger.change(updated, action, fields, current)
                     active.save(updated)
+                    if transfer:
+                        return jsonify(ok=True, transfer=transfer)
                 return jsonify(ok=True)
             except (TypeError, KeyError, AttributeError, IndexError):
                 if action == "state":

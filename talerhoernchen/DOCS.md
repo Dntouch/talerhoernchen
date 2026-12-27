@@ -239,7 +239,11 @@ Für Einzelbuchungen und regelmäßige Zahlungen stehen **Wohnen & Nebenkosten**
 
 Soll ein monatlicher Ladesäulenabschlag das Mobilitätsbudget belasten, wähle **Mobilität** als Ausgabenkategorie und unter **Wöchentliche und monatliche Zahlungen** ebenfalls **Mobilität**. Lass **Einzelbuchungen** auf **Auto · Mobilität**, wenn Tankquittungen weiter wie bisher zählen sollen. Nach dem Speichern zählt jede Abbuchung einmal zum Mobilitätslimit. Die Wiederholung bleibt erhalten. Unter **Fixkosten → Im Monatslimit** kannst du bestätigte Serien weiterhin einsehen.
 
-Die Zuordnung ändert die Auswertung und den Budgetvorschlag sofort. Gespeicherte Planbeträge bleiben erhalten. Prüfe deshalb nach dem Verschieben die Beträge für **Sonstige Fixkosten** und **Mobilität** und speichere deinen Plan bei Bedarf mit **Budget übernehmen**.
+**Zuordnung speichern** verschiebt den Monatsbetrag der betroffenen Serien sofort im Monatsplan. Die App zieht den Betrag beim bisherigen Posten ab und addiert ihn beim neuen. Bei einem Abschlag von 80 € sinken zum Beispiel die sonstigen Fixkosten von 500 € auf 420 € und das Mobilitätslimit steigt von 300 € auf 380 €. Alle übrigen Beträge und der freie Puffer bleiben gleich. Bei mehreren Serien zählt die Summe ihrer Monatsbeträge. Für Einzelbuchungen ändert sich nur die Auswertung.
+
+Vor dem Speichern siehst du den Betrag und den Budgetmonat, ab dem die Änderung bis zum nächsten separat gespeicherten Plan gilt. Die Zuordnung der Buchungen gilt auch für frühere Zeiträume. Fehlt das Ziellimit im Plan, legt die App es beim Verschieben an. Reicht der bisherige Planbetrag nicht aus, weist die App darauf hin und überträgt höchstens den vorhandenen Betrag.
+
+Ein geöffneter Budgetentwurf wird ebenfalls angepasst. Mit **Budget übernehmen** speicherst du weitere Änderungen im Entwurf. Die App verschiebt den Betrag dabei kein zweites Mal. Gibt es noch keinen gespeicherten Plan, aktualisiert sich der Budgetvorschlag.
 
 ### Fixkosten und Monatslimits
 
@@ -253,7 +257,7 @@ Ist nur die Kategorie einer einzelnen Buchung falsch, öffne **Letzte Buchung be
 
 Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Standardmäßig zählen Wohnen und Energie zu den Wohnkosten und die übrigen Serien mit diesen Intervallen zu den sonstigen Fixkosten. Bei Zuordnung zu einem Monatslimit addiert die App den Monatsbetrag der Serie zum aufgerundeten Median der Einzelbuchungen. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
 
-Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
+Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Mit **Budget übernehmen** speicherst du diese Eingaben.
 
 Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Zeitraum zu sehen. Bei automatischer Zuordnung haben eigene Limits schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
 

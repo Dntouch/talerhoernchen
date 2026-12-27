@@ -792,7 +792,8 @@ def test_cost_assignment(page, url):
     assert page.locator("#budget [name=Mobilität]").count() == 0
     page.reload()
     click(page, "costDetails", "fixed")
-    assert "Im Monatsplan" in page.locator(".costSummary").inner_text()
+    assert "Im Monatsplan" not in page.locator(".costSummary").inner_text()
+    assert page.locator(".costSummary strong").inner_text() == "865 €"
     change.click()
     assert page.locator("#assignment select").input_value() == "fixed"
     page.select_option("#assignment select", "auto")
@@ -826,20 +827,37 @@ def test_recurring_mobility(page, url):
     page.click("#edit button[type=submit]")
     page.wait_for_selector("#dialog .costItem:has-text('Mobilität')")
     click(page, "close")
+    page.fill("#budget [name=Mobilität]", "")
     click(page, "categoryBudget")
     page.select_option("#categoryBudget [name=category]", "Mobilität")
     target = page.locator("#categoryBudget [name=recurring]")
+    target.select_option("Mobilität")
+    assert not target.evaluate("el => el.validity.valid")
+    assert "vervollständigen" in page.locator("#transferHint").inner_text()
+    target.select_option("")
+    assert target.evaluate("el => el.validity.valid")
+    click(page, "close")
+    page.fill("#budget [name=fixed]", "721,03")
+    page.fill("#budget [name=Mobilität]", "501,95")
+    page.fill("#budget [name=income]", "5712")
+    before = page.locator("#budgetSummary").inner_text()
+    click(page, "categoryBudget")
+    page.select_option("#categoryBudget [name=category]", "Mobilität")
     assert target.input_value() == ""
     assert target.locator("option").all_text_contents()[1:] == page.locator(
         "#categoryBudget [name=single] option"
     ).all_text_contents()[1:]
     target.select_option("Mobilität")
+    assert "350 €" in page.locator("#transferHint").inner_text()
     for width in (1380, 320, 390):
         page.set_viewport_size({"width": width, "height": 844})
         capture(page, f"recurring-mobility-{width}")
     page.click("#categoryBudget button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
-    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "371,03"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "851,95"
+    assert page.locator("#budget [name=income]").input_value() == "5712"
+    assert page.locator("#budgetSummary").inner_text() == before
     click(page, "costDetails", "fixed")
     assert not pencil.count()
     click(page, "close")
@@ -852,6 +870,8 @@ def test_recurring_mobility(page, url):
     page.select_option("#assignment select", "fixed")
     page.click("#assignment button[type=submit]")
     page.locator("#dialog .note [data-act=costDetails]").click()
+    assert page.locator("#budget [name=fixed]").input_value() == "721,03"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "501,95"
     pencil.click()
     page.select_option("#assignment select", label="Mobilität")
     page.click("#assignment button[type=submit]")
@@ -860,13 +880,31 @@ def test_recurring_mobility(page, url):
     pencil.click()
     assert page.locator("#assignment option:checked").inner_text() == "Mobilität"
     click(page, "close")
+    assert page.locator("#budgetSummary").inner_text() == before
     page.reload()
+    click(page, "go", "budget")
+    # Only the actual transfer is saved until the user applies the draft.
+    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
+    assert page.locator("#budget [name=income]").input_value() == "5500,00"
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".forecast")
+    click(page, "go", "budget")
+    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     click(page, "go", "settings")
     click(page, "categoryBudget")
     page.select_option("#categoryBudget [name=category]", "Mobilität")
     assert target.input_value() == "Mobilität"
     assert page.locator("#categoryBudget [name=single]").input_value() == ""
-    click(page, "close")
+    page.select_option("#categoryBudget [name=category]", "Telefon & Internet")
+    target.select_option("Mobilität")
+    assert "75 €" in page.locator("#transferHint").inner_text()
+    page.click("#categoryBudget button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "budget")
+    assert page.locator("#budget [name=fixed]").input_value() == "225,00"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "875,00"
     click(page, "go", "home")
     click(page, "go", "forecast")
     click(page, "horizon", "30")

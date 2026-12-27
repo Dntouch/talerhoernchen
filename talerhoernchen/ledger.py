@@ -612,9 +612,9 @@ def change(data, action, fields, current):
             if row["seq"] <= through:
                 row.pop("watchAlert", None)
     elif action == "assign-cost":
-        assign_cost(data, fields, current)
+        return assign_cost(data, fields, current)
     elif action == "assign-category":
-        assign_category(data, fields)
+        return assign_category(data, fields, current)
     elif action == "payday":
         set_payday(data, fields["choice"], current)
     elif action == "income-decision":

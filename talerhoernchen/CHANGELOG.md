@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.14
+
+- Wenn du eine wöchentliche oder monatliche Zahlung einem anderen Budgetposten zuordnest, verschiebt **Zuordnung speichern** den Monatsbetrag automatisch. Das gilt auch für mehrere Serien einer Kategorie. Alle übrigen Planbeträge und der freie Puffer bleiben gleich.
+- Die Vorschau zeigt den Betrag und den Budgetmonat, ab dem die Änderung gilt. Reicht der bisherige Planbetrag nicht aus, weist die App darauf hin und überträgt höchstens den verfügbaren Betrag.
+- Auch ein offener Budgetentwurf wird angepasst. Deine übrigen Eingaben bleiben erhalten. **Budget übernehmen** speichert den Entwurf, ohne den Monatsbetrag erneut zu verschieben.
+
 ## 0.5.13
 
 - Unter **Kategorien zuordnen** kannst du wöchentliche und monatliche Zahlungen einem Monatslimit wie **Mobilität** zuweisen. Über den Stift kannst du auch einzelne Serien verschieben. Bestätigte Zahlungstermine bleiben erhalten und zählen in der Kontoprognose nur einmal.

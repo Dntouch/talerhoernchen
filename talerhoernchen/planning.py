@@ -103,7 +103,33 @@ def budget_targets(data):
     return targets
 
 
-def assign_category(data, fields):
+def move_monthly_amount(data, view, source, target, monthly):
+    """Move only the affected series, preserving custom amounts and plan boundaries."""
+    if source == target or not monthly:
+        return None
+    month = view["budgetPeriod"]["month"]
+    transfer = dict(month=month, source=source, target=target, monthly=monthly, amount=monthly)
+    saved = saved_plan(data, month, None)
+    if saved is None:
+        # The unsaved proposal already follows the series. Do not freeze it.
+        return transfer
+
+    plan = dict(saved, limits=saved["limits"].copy())
+    debit = plan if source in COST_KEYS else plan["limits"]
+    credit = plan if target in COST_KEYS else plan["limits"]
+    amount = transfer["amount"] = min(monthly, debit.get(source, 0))
+    if amount:
+        debit[source] -= amount
+        credit[target] = number(credit.get(target, 0) + amount)
+        if len(plan["limits"]) > 60:
+            raise ValueError("Für dieses Monatslimit ist kein Platz mehr. Bitte zuerst ein Limit entfernen.")
+        data["budgets"][month] = plan
+    return transfer
+
+
+def assign_category(data, fields, current):
+    from ledger import overview
+
     category = fields["category"]
     if category not in expense_categories(data):
         raise ValueError("Bitte eine gültige Ausgabenkategorie wählen.")
@@ -117,10 +143,24 @@ def assign_category(data, fields):
         if not isinstance(target, str) or target not in allowed:
             raise ValueError("Bitte einen gültigen Budgetposten wählen.")
         choice[kind] = target
+    default = default_cost(category)
+    source = assignments.get(category, {}).get("recurring", default)
+    target = choice.get("recurring", default)
+    transfer = None
+    if source != target:
+        view = overview(data, current, budget_offset=fields.get("budgetOffset", 0))
+        latest = {row["id"] for row in view["entries"] if row["category"] == category}
+        monthly = sum(
+            group["monthly"]
+            for group in view["series"]
+            if group.get("budgetKey") == source and group["last"] in latest and not group.get("costGroup")
+        )
+        transfer = move_monthly_amount(data, view, source, target, monthly)
     if choice:
         data.setdefault("categoryAssignments", {})[category] = choice
     else:
         assignments.pop(category, None)
+    return transfer
 
 
 def default_cost(category):
@@ -172,7 +212,7 @@ def monthly_costs(rows, series, assignments):
 
 
 def assign_cost(data, fields, current):
-    from ledger import classified, edit
+    from ledger import edit, overview
 
     choice = fields.get("assignment")
     # A custom limit named "variable" must never cancel the series.
@@ -181,18 +221,23 @@ def assign_cost(data, fields, current):
         target = choice.removeprefix("limit:") if isinstance(choice, str) else None
         if target == choice or target not in budget_targets(data):
             raise ValueError("Bitte einen gültigen Budgetposten wählen.")
-    rows, series = classified(data, current)
-    monthly_costs(rows, series, data.get("categoryAssignments", {}))
-    group = next((s for s in series if s["id"] == fields["id"] and "budgetKey" in s), None)
+    view = overview(data, current, budget_offset=fields.get("budgetOffset", 0))
+    group = next((s for s in view["series"] if s["id"] == fields["id"] and "budgetKey" in s), None)
     if not group or group["last"] != fields.get("last"):
         raise ValueError("Die Zahlung hat sich geändert. Bitte die Aufschlüsselung neu öffnen.")
-    for row in rows:
+    transfer = None
+    if choice != "variable":
+        if choice == "auto":
+            target = group["automaticKey"]
+        transfer = move_monthly_amount(data, view, group["budgetKey"], target, group["monthly"])
+    for row in view["entries"]:
         if row.get("series") == group["id"]:
             data["entries"][row["id"]].pop("costGroup", None)
     if choice == "variable":
         edit(data, group["id"], dict(period=group["period"], status="ignored"))
     elif choice != "auto":
         data["entries"][group["id"]]["costGroup"] = target
+    return transfer
 
 
 def variable(row):
