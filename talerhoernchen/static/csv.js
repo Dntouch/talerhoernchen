@@ -25,13 +25,13 @@ import {
   reload,
   render,
   go,
-  toast,
   cents,
   euro,
   long,
   current,
   monthMove,
 } from './core.js'
+import { announceBookings } from './watches.js'
 
 export const csvStatus = (
   a,
@@ -179,12 +179,14 @@ function preview(p) {
     done = true
     close()
     actions.resetEntries('all')
+    const previous = d.sequence
     await reload(result.state)
     if (ui.setup) {
       ui.setup = 3
       render()
     } else go('entries')
-    toast(
+    announceBookings(
+      previous,
       result.count === 0
         ? 'Saldo aktualisiert'
         : result.count === 1

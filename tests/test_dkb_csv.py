@@ -348,6 +348,37 @@ class CSVApiTests(unittest.TestCase):
         self.assertEqual([r["costKey"] for r in (old, new)], ["housing", "housing"])
         self.assertFalse(reopened["spending"])
 
+    def test_watch_alerts_only_on_confirmed_new_bookings_and_persist_until_review(self):
+        self.unlock()
+        state = self.post(
+            "csv-import", token=self.upload().json["token"], mode="file", name="Giro", role="budget"
+        ).json["state"]
+        debit = state["entries"][0]
+        self.assertEqual(self.post("edit", id=debit["id"], watch={"add": ["shop"]}).status_code, 200)
+        snapshot = self.post("state").json
+        self.assertFalse(any("watchAlert" in r for r in snapshot["entries"]))
+        raw = ORIGINAL + BUY.replace("REWE Markt", "REWE City").encode() * 2
+        preview = self.upload(raw).json
+        self.assertEqual((preview["added"], preview["duplicates"]), (2, 2))
+        self.assertEqual(self.post("state").json, snapshot)
+        self.post("csv-cancel", token=preview["token"])
+        self.assertEqual(self.post("state").json, snapshot)
+        result = self.post("csv-import", token=self.upload(raw).json["token"], mode="keep").json
+        hits = [r for r in result["state"]["entries"] if r.get("watchAlert")]
+        self.assertEqual([r["watchAlert"]["value"] for r in hits], ["REWE", "REWE"])
+        self.post("lock")
+        self.assertEqual(
+            self.post("review-alerts", through=result["state"]["sequence"]).status_code, 401
+        )
+        self.client = app.create_app(self.root).test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test").json["token"]
+        self.assertEqual(self.post("state").json, result["state"])
+        self.post("review-alerts", through=result["state"]["sequence"])
+        repeat = self.post("csv-import", token=self.upload(raw).json["token"], mode="keep").json
+        self.assertEqual(repeat["count"], 0)
+        self.assertFalse(any("watchAlert" in r for r in repeat["state"]["entries"]))
+
     def test_second_import_and_reopen_with_zero_amount(self):
         self.unlock()
         self.post("setup")

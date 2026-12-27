@@ -1196,6 +1196,9 @@ body:has(dialog[open]) {
   .statwrap {
     grid-column: span 6;
   }
+  nav {
+    gap: 12px;
+  }
   nav button {
     gap: 5px;
     font-size: 0.95rem;
@@ -2206,4 +2209,79 @@ input:invalid:focus {
   .balanceTile {
     padding: 14px 16px;
   }
+}
+
+.watchBell {
+  position: relative;
+}
+.watchBell span {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  color: #fff;
+  background: #b32723;
+  border: 2px solid white;
+  border-radius: 20px;
+  min-width: 21px;
+  padding-inline: 4px;
+  font-size: 0.75rem;
+  font-weight: 720;
+  line-height: 17px;
+  text-align: center;
+}
+.watchFields,
+.watchReview,
+.watchBanner {
+  border-radius: 12px;
+  padding: 11px 14px;
+  overflow-wrap: anywhere;
+}
+.watchFields {
+  background: #eef6fa;
+  min-width: 0;
+}
+.watchFields summary {
+  cursor: pointer;
+  font-weight: 620;
+  color: var(--teal);
+}
+.watchFields p,
+.watchFields > small {
+  margin-block: 9px;
+  font-size: 0.88rem;
+}
+.watchFields .checkbox {
+  padding: 7px 0;
+}
+.watchFields .field {
+  margin-top: 10px;
+}
+.watchBanner,
+.watchReview {
+  background: #ffebe5;
+  color: #9c2a16;
+  border: 1px solid #ffcbbd;
+}
+.watchBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 660;
+}
+main > .watchBanner {
+  margin-bottom: 16px;
+}
+.watchBanner small,
+.watchReview small {
+  margin: 4px 0 8px;
+  color: inherit;
+}
+.watchHit {
+  padding: 6px 0;
+}
+.watchHit + .watchHit {
+  border-top: 1px solid var(--line);
+}
+.watchHit .row {
+  padding-bottom: 2px;
 }

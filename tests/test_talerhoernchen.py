@@ -20,6 +20,115 @@ from vault import Vault, VaultError
 
 
 class MerchantIconTests(unittest.TestCase):
+    def test_company_names_directly_and_through_paypal(self):
+        examples = {
+            "Globus Markthalle": "globus",
+            "HIT Handelsgruppe": "hit",
+            "tegut... gute Lebensmittel": "tegut",
+            "NORMA Lebensmittelfilialbetrieb": "norma",
+            "MUELLER HANDELS GMBH": "mueller",
+            "Parfümerie Douglas": "douglas",
+            "Rituals Cosmetics": "rituals",
+            "OBI Markt": "obi",
+            "BAUHAUS": "bauhaus",
+            "Hornbach Baumarkt AG": "hornbach",
+            "hagebaumarkt": "hagebau",
+            "Esso Station": "esso",
+            "JET Tankstelle": "jet",
+            "TotalEnergies": "totalenergies",
+            "Westfalen AG": "westfalen",
+            "AVIA Tankstelle": "avia",
+            "C&A Mode GmbH": "ca",
+            "H & M": "hm",
+            "Deichmann SE": "deichmann",
+            "Takko Fashion": "takko",
+            "Primark": "primark",
+            "Burger King": "burgerking",
+            "KFC": "kfc",
+            "Subway": "subway",
+            "Domino's Pizza": "dominos",
+            "Microsoft Payments": "microsoft",
+            "Adobe Systems": "adobe",
+            "Disney+": "disneyplus",
+            "DAZN": "dazn",
+            "WOW TV": "wow",
+            "Audible GmbH": "audible",
+            "fraenk - eine Marke der Telekom Deutschland": "fraenk",
+            "congstar GmbH": "congstar",
+            "1&1 Telecom GmbH": "1und1",
+            "SIMon mobile": "simonmobile",
+            "Allianz Versicherungs-AG": "allianz",
+            "AXA Versicherung": "axa",
+            "ARAG Krankenversicherung-AG": "arag",
+            "HUK-COBURG": "hukcoburg",
+            "VOLKSWOHL BUND Lebensversicherung a.G.": "volkswohlbund",
+            "Suddeutsche Krankenversicherung a.G.": "sdk",
+            "Hermes Germany": "hermes",
+            "DPD Deutschland": "dpd",
+            "GLS Germany": "gls",
+            "United Parcel Service": "ups",
+            "OTTO Payments": "otto",
+            "Temu": "temu",
+            "AliExpress": "aliexpress",
+            "ABOUT YOU": "aboutyou",
+            "E.ON Energie": "eon",
+            "EnBW": "enbw",
+            "Vattenfall": "vattenfall",
+            "LichtBlick SE": "lichtblick",
+            "Buhl Data Service": "buhl",
+        }
+        for name, slug in examples.items():
+            with self.subTest(name=name):
+                self.assertEqual(merchants.automatic(name, "", -100)[1], slug)
+                self.assertEqual(
+                    merchants.automatic("PayPal", "PAYPAL *" + name, -100)[:2],
+                    (merchants.LOGOS[slug]["name"], slug),
+                )
+
+    def test_paypal_descriptions(self):
+        for text, expected in (
+            ("123/PP.7385.PP/. Microsoft Payments", ("Microsoft", "microsoft", "Digitales")),
+            (
+                "123/. fraenk - eine Marke der Telekom Deutschland",
+                ("fraenk", "fraenk", "Telefon & Internet"),
+            ),
+            (
+                "123/PP.7385.PP/. Buhl Data Service, Ihr Einkauf bei Buhl Data Service",
+                ("Buhl Data Service", "buhl", "Digitales"),
+            ),
+            ("123/PP.7385.PP/. OTTO Payments", ("OTTO", "otto", "")),
+            ("Ihr Einkauf bei Kleiner Laden, Bestellnummer 123", ("Kleiner Laden", "paypal", "")),
+            ("PAYPAL *UBER BV", ("Uber", "uber", "Mobilität")),
+            ("PAYPAL-ZAHLUNG UBER LASTSCHRIFT an NETFLIX /ABB.", ("Netflix", "netflix", "Freizeit")),
+            ("PAYPAL-ZAHLUNG UBER LASTSCHRIFT an /ABBUCHUNG VOM PAYPAL-KONTO", ("PayPal", "paypal", "")),
+            ("Zahlung über Lastschrift", ("PayPal", "paypal", "")),
+            ("Zahlung ueber Lastschrift", ("PayPal", "paypal", "")),
+            ("PP.1234.PP/. PayPal (Europe) S.à r.l. et Cie, S.C.A.", ("PayPal", "paypal", "")),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(merchants.automatic("PayPal Europe", text, -100), expected)
+        self.assertEqual(merchants.automatic("UBER B.V.", "", -100), ("Uber", "uber", "Mobilität"))
+        self.assertEqual(merchants.automatic("PayPal", "PP*ADOBE", 100), ("Adobe", "adobe", "Einkommen"))
+
+    def test_paypal_automatic_rule_keeps_seller_and_respects_manual_values(self):
+        row = dict(name="PayPal Europe", purpose="PAYPAL *Microsoft", cents=-100, category="Abo")
+        rule = dict(
+            id="1",
+            active=True,
+            name="PayPal",
+            category="Sonstiges",
+            note="Online",
+            logo="auto",
+            conditions=[dict(field="name", value="paypal")],
+        )
+        item = merchants.decorate(row, [rule], set())
+        self.assertEqual((item["shop"], item["logo"]), ("Microsoft", "microsoft"))
+        self.assertEqual(
+            (item["category"], item["note"], item["name"]), ("Abo", "Online", "PayPal Europe")
+        )
+        custom = merchants.decorate(row, [dict(rule, name="Eigener Shop", logo="steam")], set())
+        self.assertEqual((custom["shop"], custom["logo"]), ("Eigener Shop", "steam"))
+
     def test_icon_matches_preserve_names_and_categories(self):
         examples = {
             "Aldi": "aldisud",
@@ -42,10 +151,54 @@ class MerchantIconTests(unittest.TestCase):
             "Volksbank eG": "volksbank",
             "Bundesagentur für Arbeit - Familienkasse": "familienkasse",
             "Bundesagentur fuer Arbeit": "arbeitsagentur",
+            "Schuelerhilfe GmbH Co. KG": "schuelerhilfe",
+            "Schülerhilfe GmbH & Co. KG": "schuelerhilfe",
+            "Marktkauf": "marktkauf",
+            "HOTWASH HUENXE GIR 12345678": "hotwash",
+            "Hot Wash Hünxe": "hotwash",
+            "Landeshauptkasse des Landes Nordrhein - Westfalen": "landeshauptkassenrw",
+            "Landeshauptkasse NRW": "landeshauptkassenrw",
+            "DKB AG": "dkb",
+            "KIK": "kik",
+            "WESTDEUTSCHER RUNDFUNK WDR": "wdr",
+            "Commerzbank AG": "commerzbank",
+            "WeselMED GmbH": "weselmed",
+            "Stadt Oberhausen": "stadtoberhausen",
+            "FRESSNAPF 827 VOERDE": "fressnapf",
+            "Fressnapf": "fressnapf",
+            "HYLAND SOFTWARE, INC": "hyland",
+            "Tesla?DE?Subscription": "tesla",
+            "LESEZEIT VOERDE": "lesezeit",
+            "Ruehl-Fleisch/Bahnhofstr. 58": "ruehl",
+            "1039 STEPPER ANDRE E.K.": "edeka",
+            "1083 STEPPER ANDRE E.K": "edeka",
+            "EasyPark": "easypark",
+            "Stadt Voerde, Kernverwal.": "stadtvoerde",
+            "CinemaxX": "cinemaxx",
+            "AFRA FAHRZEUGTECHNIK/Grenzstr. 209": "afra",
+            "Smyths Toys - DE80/Berliner Str. 90/Duisburg-Meiderich/DE": "smythstoys",
+            "Host Europe GmbH": "hosteurope",
+            "Schuhhaus Siemes": "siemes",
+            "Pferdefreunde Emmelsum e.V.": "pferdefreunde",
+            "MICHELBRINK GMBH": "michelbrink",
+            "ALDI SE U. CO. KG/KURIERWEG 28/VOERDE/DE": "aldisud",
+            "BAHNHOFSTR//Niederrheinische Sparkasse RheinLippe/DE": "sparkasse",
+            "RATHAUS//Niederrheinische Sparkasse RheinLippe/DE": "sparkasse",
+            "KARTARENA/Dinslaken": "kartarena",
+            "MEGA STORE SCHERMBECK / MUENSTE/Hufenkampweg 8": "kraemer",
+            "Lieferando": "lieferando",
+            "262 ERNSTINGS FAM.VOERDE": "ernstingsfamily",
+            "Ernsting’s family": "ernstingsfamily",
+            "STEVENS + HUELSDONK GMBH/Grenzstr. 222": "stevenshuelsdonk",
+            "HUK24 AG": "huk24",
+            "momox SE": "momox",
+            "Thalia": "thalia",
+            "Woolworth": "woolworth",
+            "Kreis Wesel": "kreiswesel",
         }
         for name, icon in examples.items():
             with self.subTest(name=name):
-                cents = 25000 if icon == "familienkasse" else -100
+                cents = 25000 if icon in ("familienkasse", "hyland") else -100
                 _, category = merchants.identify(name, "", cents)
                 self.assertEqual(merchants.automatic(name, "", cents), (name, icon, category))
                 self.assertIn("file", merchants.LOGOS[icon])
@@ -61,10 +214,69 @@ class MerchantIconTests(unittest.TestCase):
             "Toros Döner Oelde": "doener",
             "Baumarkt Nord": "hardware",
             "Beispielversicherung": "insurance",
+            "Imbiss.Minter/Dinslaken": "imbiss",
+            "Imbiss Minter/Alexanderstr. 58 A": "imbiss",
+            "SB-Voerde//Voerde/DE": "atm",
+            "RATHAUS//Niederrheinisch": "cityhall",
+            "Rochus-Apotheke": "pharmacy",
+            "Wasserversorgung Voerde GmbH": "water",
+            "TIERARZTPRAXIS BOTZENHARDT/Rotbachstr. 7": "vet",
+            "POWERPRINT": "print",
+            "HALLENBAD VOERDE/Am Hallenbad 11": "pool",
+            "Tabakstube in der Altstadt/Friedrichstr. 39 null": "tobacconist",
+            "SALZVITAL VOERDE/Friedrich-Wilhelm-Str. 1-3": "spa",
         }
         for name, icon in examples.items():
             with self.subTest(name=name):
                 self.assertEqual(merchants.automatic(name, "", -100)[1], icon)
+
+    def test_purpose_icons_are_fallbacks_without_personal_name_rules(self):
+        for purpose, icon in (
+            ("Taschengeld", "pocketmoney"),
+            ("Teilzahlung Darlehen", "loan"),
+            ("VISA Debitkartenumsatz vom 01.01.2026", "card"),
+            ("Girokartenumsatz", "card"),
+            ("Kein Taschengeld", ""),
+        ):
+            with self.subTest(purpose=purpose):
+                row = dict(name="Beispiel", purpose=purpose, cents=-100)
+                self.assertEqual(merchants.automatic(**row), ("Beispiel", icon, ""))
+                self.assertEqual(merchants.automatic("Marktkauf", purpose, -100)[1], "marktkauf")
+                rule = dict(
+                    id="1",
+                    active=True,
+                    name="Marktkauf",
+                    category="",
+                    conditions=[dict(field="name", value="Beispiel")],
+                )
+                for choice in ("auto", "", "dkb"):
+                    item = merchants.decorate(row, [dict(rule, logo=choice)], set())
+                    self.assertEqual(item["logo"], "marktkauf" if choice == "auto" else choice)
+
+    def test_local_aliases_do_not_match_unrelated_payees(self):
+        for name in (
+            "Landeshauptkasse Bayern",
+            "ALDI SE U. CO. KG/Andere Filiale",
+            "1234 STEPPER ANDRE E.K.",
+            "KIKERIKI",
+            "Bausparkasse",
+            "Lesezeit Berlin",
+            "Kartarena Berlin",
+            "Mega Store Berlin",
+            "SB Tankstelle",
+            "Schülerhilfeverein",
+            "Maria Müller",
+            "Müller Max",
+            "Otto Beispiel",
+            "Land Nordrhein-Westfalen",
+            "GLS Gemeinschaftsbank",
+            "Hitzefrei",
+            "Hausnummer 1.1",
+            "Familie Hermes",
+            "Allianz für Bildung",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(merchants.automatic(name, "", -100)[1])
 
     def test_specific_brands_and_explicit_rules_take_priority(self):
         for name, expected in (("ALDI Nord", "aldinord"), ("ALDI SUED", "aldisud")):

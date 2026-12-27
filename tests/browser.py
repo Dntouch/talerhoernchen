@@ -17,7 +17,7 @@ from werkzeug.exceptions import NotFound
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
 import ledger
-from merchants import CATEGORIES
+from merchants import CATEGORIES, LOGOS
 from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
 from test_vault import legacy, OLD, NEW
 
@@ -45,9 +45,38 @@ def click(page, action, key=None):
     page.locator(target).first.click()
 
 
+def check_logo_format(page):
+    files = sorted({logo["file"] for logo in LOGOS.values()})
+    page.evaluate(
+        """async files => {
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 128
+            const ctx = canvas.getContext('2d', {willReadFrequently: true})
+            for (const file of files) {
+                const img = new Image()
+                img.src = 'static/logos/' + file
+                await img.decode()
+                ctx.clearRect(0, 0, 128, 128)
+                ctx.drawImage(img, 0, 0)
+                const pixels = new Uint32Array(ctx.getImageData(0, 0, 128, 128).data.buffer)
+                let visible = false
+                for (let i = 0; i < pixels.length; i++) {
+                    if (pixels[i] === 0xffffffff) continue
+                    const x = i % 128, y = Math.floor(i / 128)
+                    if (x < 8 || x >= 120 || y < 8 || y >= 120) throw Error(file + ': margin')
+                    visible = true
+                }
+                if (!visible) throw Error(file + ': blank')
+            }
+        }""",
+        files,
+    )
+
+
 def test_views(page, url):
     page.goto(url + "demo/")
     page.wait_for_selector(".forecast")
+    check_logo_format(page)
     for width in [1380, 390, 320, 900]:
         page.set_viewport_size({"width": width, "height": 940})
         for tab in [
@@ -721,6 +750,63 @@ def test_csv_history(page, url):
     click(page, "lock")
 
 
+def test_watches(page, url):
+    page.goto(url + "watches/")
+    page.wait_for_selector(".forecast")
+    assert page.get_by_role("button", name="Umsatzwarnungen").is_visible()
+    for width in (320, 371, 390, 801, 881, 981, 1111, 1380):
+        page.set_viewport_size({"width": width, "height": 900})
+        capture(page, f"watch-header-{width}")
+    click(page, "go", "top")
+    click(page, "topSelect", "REWE")
+    click(page, "watchShop")
+    click(page, "confirm")
+    page.wait_for_selector("#rankDetail [data-act=removeWatch]")
+    click(page, "go", "entries")
+    page.select_option("[name=type]", label="Beobachtete Umsätze")
+    assert page.locator("#bookings .booking").count() == 5
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#bookings .booking").first.click()
+    page.click(".watchFields summary")
+    assert page.is_checked("[data-watch=shop]")
+    page.check("[data-watch=name]")
+    capture(page, "watch-fields")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert not page.locator(".watchBell span").count()
+    for i in range(2):
+        click(page, "newBooking")
+        page.fill("#new [name=name]", "REWE Markt Berlin")
+        page.fill("#new [name=amount]", "10,95")
+        page.click("#new button[type=submit]")
+        page.wait_for_selector("#dialog .watchBanner:has-text('1 neuer Treffer')")
+        assert page.locator("#modal-title").inner_text() == "Umsatzwarnungen"
+        assert page.locator("#dialog h3:has-text('Frühere Warnungen')").count() == i
+        assert page.locator(".watchHit").count() == i + 1
+        assert page.locator(".watchBell span").inner_text() == str(i + 1)
+        capture(page, f"watch-hits-{i}")
+        click(page, "close")
+    click(page, "go", "home")
+    capture(page, "watch-home")
+    page.click("main .watchBanner")
+    click(page, "reviewAlert")
+    page.wait_for_selector("#dialog .watchBanner:has-text('1 offene Warnung')")
+    page.click(".watchHit .row")
+    page.check("#edit [name=reviewAlert]")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert not page.locator(".watchBell span, .watchBanner").count()
+    click(page, "watches")
+    assert page.locator("#dialog h3").inner_text() == "Beobachtungsliste"
+    assert page.locator("#dialog [data-act=removeWatch]").count() == 2
+    click(page, "removeWatch")
+    click(page, "confirm")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "watches")
+    assert page.locator("#dialog [data-act=removeWatch]").count() == 1
+    click(page, "close")
+
+
 def test_csv(page, url):
     page.goto(url + "csv/")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -764,6 +850,11 @@ def test_csv(page, url):
     assert page.locator(".csvCounts b").all_inner_texts() == ["0", "2", "1"]
     page.click("#csvReview button[type=submit]")
     click(page, "go", "entries")
+    page.locator('button.booking:has-text("REWE")').first.click()
+    page.click(".watchFields summary")
+    page.check("[data-watch=peer]")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
     click(page, "csv")
     zero = INCOME.replace("Gehalt", "Abschluss").replace("1.800,00", "0,00")
     select_file(
@@ -777,6 +868,12 @@ def test_csv(page, url):
     page.fill("#csvBalance input", "1.999,01")
     page.click("#csvReview button[type=submit]")
     page.wait_for_selector("#bookings:has-text('4 Buchungen')")
+    page.wait_for_selector("#dialog .watchBanner:has-text('1 neuer Treffer')")
+    assert "TESTSHOP" in page.locator(".watchHit").inner_text()
+    click(page, "close")
+    page.select_option("[name=type]", "alerts")
+    assert page.locator("#bookings .booking").count() == 1
+    page.select_option("[name=type]", "")
     assert page.locator('button.booking:has-text("Abschluss")').count() == 1
     click(page, "go", "settings")
     page.wait_for_selector('button.row:has-text("1.999,01")')
@@ -832,6 +929,7 @@ def test_csv(page, url):
     page.fill("#unlock [name=password]", "CSV Test mit Umlauten äöü")
     page.click("#unlock button[type=submit]")
     page.wait_for_selector(".balanceTile:has-text('2.149,01')")
+    assert page.locator(".watchBell span").inner_text() == "1"
     assert not page.locator("[data-act=bonusReview]").count()
     click(page, "go", "entries")
     page.select_option("[name=range]", "all")
@@ -966,6 +1064,7 @@ if __name__ == "__main__":
                 "/demo": create_app(folder, True, True),
                 "/budget": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
+                "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
@@ -990,6 +1089,7 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_watches(page, url)
             test_cost_assignment(page, url)
             test_views(page, url)
             test_payday(page, url)

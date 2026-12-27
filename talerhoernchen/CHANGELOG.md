@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.6
+
+- Mit **Bei neuen Umsätzen warnen** kannst du Zahlungspartner, Händlergruppen, Gegenkonten oder Textstellen im Verwendungszweck beobachten. Bei neuen Treffern zeigt die App nach dem CSV-Import, dem FinTS-Abruf oder der manuellen Eingabe eine Warnung pro Buchung an.
+- Über die **Glocke** öffnest du die Beobachtungsliste und markierst Warnungen als geprüft. Unter **Umsätze** kannst du nach beobachteten Buchungen oder offenen Warnungen filtern.
+- Bei PayPal-Zahlungen zeigt Talerhörnchen den Händler an, wenn er aus dem Buchungstext hervorgeht. Eigene Händlernamen und ausdrücklich gewählte Logos haben Vorrang. Die erweiterten Händlerlogos und Symbole erscheinen auch bei früheren Buchungen ohne erneuten Import.
+
 ## 0.5.5
 
 - Liegt dein üblicher Zahltag am 25. oder später, reserviert Talerhörnchen das reguläre Gehalt automatisch für den Folgemonat. Unter **Einnahmen** kannst du den Budgetmonat je Arbeitgeber selbst festlegen.

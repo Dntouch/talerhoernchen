@@ -42,6 +42,7 @@ import {
   periods,
 } from './core.js'
 import { bonusTypes } from './income.js'
+import { announceBookings, watchBanner, watchChanges, watchFields, watchMark } from './watches.js'
 
 let account = '',
   filter = '',
@@ -57,7 +58,7 @@ actions.resetEntries = (period = '') => {
 }
 actions.showEntries = (key) => {
   actions.resetEntries(key === 'month' ? 'month' : 'all')
-  if (key === 'salary') filter = 'salary'
+  if (key === 'salary' || key === 'alerts') filter = key
   go('entries')
 }
 actions.bucket = (key) => {
@@ -73,7 +74,7 @@ actions.openEntries = () => {
 function booking(r, edit = 'bookingEdit') {
   return btn(
     edit,
-    h`${logo(r)}<div class="grow"><b>${r.shop}</b>
+    h`${logo(r)}<div class="grow"><b>${watchMark(r)}${r.shop}</b>
     <small>${long(r.date)} · ${r.purpose || r.name}</small>${notePreview(r.note)}</div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
@@ -113,6 +114,7 @@ pages.entries = () => {
   if (!range) range = d.entries.length && !monthRows().length ? 'all' : 'month'
   $('#main').innerHTML =
     h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
+  ${watchBanner()}
   <article>
     <div class="filter"><input type="search" id="query" placeholder="Händler, Buchungstext oder Notiz" value="${term}">
       ${select(
@@ -137,6 +139,8 @@ pages.entries = () => {
           ['saving', 'Sparraten'],
           ['noted', 'Mit Notiz'],
           ['unnoted', 'Ohne Notiz'],
+          ['watched', 'Beobachtete Umsätze'],
+          ['alerts', 'Offene Warnungen'],
           ['open', 'Zu prüfen'],
         ],
         filter,
@@ -160,6 +164,8 @@ pages.entries = () => {
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'noted' && !r.note) return false
       if (filter === 'unnoted' && r.note) return false
+      if (filter === 'watched' && !r.watchIds) return false
+      if (filter === 'alerts' && !r.watchAlert) return false
       if (filter === 'salary' && r.incomeType !== 'salary') return false
       if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
       if (
@@ -280,9 +286,11 @@ actions.newBooking = () => {
     ${assignments()}
     ${submit('Buchung speichern')}</form>`,
   )
-  const f = form('new', (v) =>
-    save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, 'Buchung erfasst'),
-  )
+  const f = form('new', async (v) => {
+    const previous = d.sequence
+    await save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, '')
+    announceBookings(previous, 'Buchung erfasst')
+  })
   bindAssignments(f)
 }
 actions.bookingEdit = (id) => editBooking(id, (params) => save('edit', params))
@@ -304,6 +312,7 @@ export function editBooking(id, saveEdit) {
     h`<form id="edit" class="stack">
     <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
     <div class="wrap">${r.name !== r.shop && h`<b>${r.name}</b>`}<small>${r.purpose} ${r.peer}</small></div>
+    ${watchFields(r)}
     ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
     ${select('cat', 'Kategorie', choices, chosen)}
     <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
@@ -332,6 +341,8 @@ export function editBooking(id, saveEdit) {
       categoryScope: v.categoryScope,
       note: v.autoNote ? null : v.note.trim() || (r.noteRule ? '' : null),
       noteScope: v.noteScope,
+      watch: watchChanges(f),
+      reviewAlert: !!v.reviewAlert,
     }
     if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
     // Saving a note must not turn a matched savings goal into a manual assignment.

@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.5 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.6 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -30,6 +30,7 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 - **Fixkosten** schlägt einen vierteljährlichen Beitrag vor. Bestätige den Sportverein und wähle **Rücklage bilden**. In der 90-Tage-Prognose erscheint die Rechnung einmal.
 - **Top-Zahlungsempfänger** fasst unterschiedliche Buchungstexte zusammen. Blende Fixkosten aus, wähle den Zeitraum oder öffne die zugrunde liegenden Umsätze.
 - **Umsätze** zeigt deine [Notizen zu Buchungen](talerhoernchen/DOCS.md#kategorien-und-notizen). Für Kategorie und Notiz kannst du getrennt wählen, ob sie auch für andere Buchungen gelten.
+- Für **[Umsatzwarnungen](talerhoernchen/DOCS.md#umsatzwarnungen)** öffne eine Buchung und wähle **Bei neuen Umsätzen warnen**. Die Glocke zeigt [offene Warnungen und deine Beobachtungsliste](docs/umsatzwarnungen.png).
 - Unter **Budget → [Kategorien zuordnen](talerhoernchen/DOCS.md#kategorien-zuordnen)** legst du fest, welche Ausgaben zum Beispiel zu „Wohnen & Nebenkosten“ zählen. Einzelkäufe und regelmäßige Zahlungen lassen sich getrennt zuordnen.
 - **Einstellungen → Händler & Zuordnungsregeln** zeigt die lokalen Regeln. Prüfe Treffer, bevor du eine Regel auf frühere Buchungen anwendest.
 - **Sparen** trennt Rücklagen für Rechnungen, Sparziele mit Zielbetrag und fortlaufende Sparpläne. Für ein Kinderkonto reicht bei Bedarf die ausgehende Buchung des Haushaltskontos.

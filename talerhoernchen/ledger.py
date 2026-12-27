@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import income
+import watches
 from merchants import (
     CATEGORIES,
     LOGOS,
@@ -62,6 +63,7 @@ def empty():
         entries={},
         categories=CATEGORIES.copy(),
         rules={},
+        watches={},
         series={},
         login="",
         product="",
@@ -124,6 +126,8 @@ def check_role(data, key, role):
 def ingest(data, account, balance, rows, *, source="", added=None, asof="", received=None):
     entries = data["entries"]
     before = len(entries)
+    watchlist = watches.Watchlist(data)
+    describe = merchant_lookup(data) if watchlist.index["shop"] else None
     occurrences = Counter()
     # CSV customer references and FinTS bank references are not interchangeable.
     # Match across sources by the original booking text, once per occurrence.
@@ -163,6 +167,8 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
             entries[key]["source"] = source
         if source == "csv" and len(details) > 1 and details[1]:
             entries[key]["salaryHint"] = True
+        if watchlist.items and cents:
+            watchlist.flag_new(entries[key], describe)
         if added is not None:
             added.append(entries[key])
     data["updated"] = datetime.now(BERLIN).isoformat()
@@ -294,16 +300,27 @@ def series_for(data, rows, current):
     return sorted(result, key=lambda group: group["due"])
 
 
-def classified(data, current):
-    own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
+def merchant_lookup(data, own=None):
+    if own is None:
+        own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
     rules = sorted(data["rules"].values(), key=lambda r: r["priority"], reverse=True)
-    rows = []
-    for entry in data["entries"].values():
+
+    def describe(entry):
         eligible = [r for r in rules if entry["seq"] > r["after"]]
         if entry.get("prior"):
             eligible.extend(data["versions"][v] for v in entry["prior"].values())
             eligible.sort(key=lambda r: r["priority"], reverse=True)
-        row = decorate(entry, eligible, own)
+        return decorate(entry, eligible, own)
+
+    return describe
+
+
+def classified(data, current):
+    own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
+    describe = merchant_lookup(data, own)
+    rows = []
+    for entry in data["entries"].values():
+        row = describe(entry)
         row.pop("prior", None)
         row["household"] = data["accounts"][entry["account"]]["role"] == "budget"
         income.classify(row, own)
@@ -332,8 +349,15 @@ def overview(data, current=None, month=None):
     current = current or today()
     month = date.fromisoformat(checked_date(month + "-01")) if month else current.replace(day=1)
     rows, series = classified(data, current)
+    watchlist = watches.Watchlist(data)
+    if watchlist.items:
+        for row in rows:
+            if hits := watchlist.matches(row):
+                row["watchIds"] = hits
     return dict(
         entries=rows,
+        watches=list(watchlist.items.values()),
+        sequence=data["sequence"],
         series=series,
         categories=data["categories"],
         logos=LOGOS,
@@ -515,7 +539,19 @@ def change(data, action, fields, current):
         raise ValueError("Ungültige Auswahl.")
     if action == "edit":
         edit(data, key, fields)
+        if "watch" in fields:
+            watches.update(data, merchant_lookup(data)(data["entries"][key]), fields["watch"])
+        if fields.get("reviewAlert") is True:
+            data["entries"][key].pop("watchAlert", None)
         save_choices(data, data["entries"][key], fields)
+    elif action == "delete-watch":
+        del data["watches"][key]
+    elif action == "review-alerts":
+        # A concurrent import may have added more hits since the user opened the list.
+        through = number(fields["through"], 1, data["sequence"])
+        for row in data["entries"].values():
+            if row["seq"] <= through:
+                row.pop("watchAlert", None)
     elif action == "assign-cost":
         assign_cost(data, fields, current)
     elif action == "assign-category":

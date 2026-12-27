@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, '../../talerhoernchen/static')
 const sources = path.join(__dirname, 'sources')
 const output = path.join(root, 'logos')
 const ink = {
+  jet: '#003a82',
+  ups: '#ffb500',
   spotify: '#17231f',
   klarna: '#17231f',
   dhl: '#17231f',
@@ -31,9 +33,18 @@ async function build() {
         i { width: 90px; height: 90px; mask: center / contain no-repeat; }
         svg { width: 68px; height: 68px; fill: none; stroke: white; stroke-width: 1.8;
               stroke-linecap: round; stroke-linejoin: round; }
-        .tile, #picnic, #dps, #toros { border-radius: 24px; }
-        /* Use the compact mark on the left of the horizontal logos. */
-        #deutschegiganetz img { object-fit: cover; object-position: left; }
+        .tile, #picnic, #dps, #toros, #huk24, #hyland, #schuelerhilfe, #weselmed { border-radius: 24px; }
+        #aboutyou, #arag, #axa, #disneyplus, #fraenk, #hornbach, #norma, #simonmobile, #tegut {
+          border-radius: 24px;
+        }
+        /* Use the compact mark from horizontal logos. */
+        #deutschegiganetz img, #kreiswesel img, #dominos img { object-fit: cover; object-position: left; }
+        #vattenfall img { object-fit: cover; object-position: right; }
+        #weselmed img { height: 100px; object-fit: cover; object-position: right; }
+        #weselmed { background: #b6d057; }
+        /* The digits in the two-colour HUK24 logo are white. */
+        #huk24 { background: #01a1a5; }
+        #huk24 img { width: 100px; }
         #dps { background: #80082b; }
         #dps img { height: 52px; object-fit: cover; object-position: left;
                    clip-path: polygon(0 0, 100% 0, 100% 76%, 44% 76%, 44% 100%, 0 100%); }

@@ -31,7 +31,6 @@ import {
   show,
   confirmAction,
   close,
-  toast,
   failure,
   go,
   api,
@@ -50,6 +49,7 @@ import './savings.js'
 import './rules.js'
 import { csvStatus } from './csv.js'
 import { sourceRow } from './income.js'
+import { announceBookings, watchBell } from './watches.js'
 
 const nav = [
   ['home', 'layout-dashboard', 'Übersicht'],
@@ -96,6 +96,7 @@ pages.frame = () => {
     ${btn('go', brand, 'wordbtn', 'home')}
     <nav>${nav.map(([page, ic, name]) => btn('go', h`${icon(ic)}${name}`, ui.page === page ? 'active' : '', page))}</nav>
     <div class="tools">${info.demo && btn('demo', 'Demo', 'demo')}
+      ${watchBell()}
       ${ib('sync', 'refresh-cw', 'Umsätze aktualisieren')}
       ${ib('go', 'settings', 'Einstellungen', 'settings')}
       ${!info.demo && ib('lock', 'lock', 'Tresor sperren')}
@@ -132,6 +133,7 @@ pages.settings = () => {
     <article>${header('Zuordnungen & Zugriff')}
     ${btn('categoryBudget', h`${dot('tags', 'blue')}<b class="grow">Kategorien zuordnen</b>${icon('chevron-right')}`, 'row')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
+    ${btn('watches', h`${dot('bell', 'orange')}<span class="grow"><b>Umsatzwarnungen</b><small>Beobachtungsliste verwalten</small></span>${icon('chevron-right')}`, 'row')}
     ${btn('walk', h`${dot('list-checks', 'blue')}<b class="grow">Einrichtung ansehen</b>${icon('chevron-right')}`, 'row')}
     ${
       info.demo
@@ -371,10 +373,11 @@ function monitor(bankName) {
       if (state.stage === 'done') {
         dialog.oncancel = null
         close()
+        const previous = d.sequence
         await reload()
         if (ui.setup) ui.setup = 3
         render()
-        return toast(state.count + ' neue Buchungen')
+        return announceBookings(previous, state.count + ' neue Buchungen')
       }
       if (state.stage === 'error' || state.stage === 'idle') throw Error(state.message || 'Abruf beendet')
       $('#stage').textContent =

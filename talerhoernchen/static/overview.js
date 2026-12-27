@@ -48,6 +48,7 @@ import {
 } from './core.js'
 import { balanceTile, household } from './balances.js'
 import { editBooking } from './bookings.js'
+import { shopWatch, watchBanner } from './watches.js'
 
 const getMain = () => $('#main')
 const costNames = { housing: 'Wohnen & Nebenkosten', fixed: 'Sonstige Fixkosten' }
@@ -261,6 +262,7 @@ pages.home = () => {
   const ranked = ranking().slice(0, 5)
   getMain().innerHTML = h`
     ${title('Übersicht', h`${info.demo && h`<small class="stamp">${stamp()}</small>`}${monthPicker()}`)}
+    ${watchBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available)}
     <div class="homegrid">
@@ -839,7 +841,8 @@ pages.top = () => {
               ),
             )}</b></div>`,
         )}
-        ${btn('topMatches', item.rows.length + ' Buchungen anzeigen', 'primary full')}</article>
+        ${btn('topMatches', item.rows.length + ' Buchungen anzeigen', 'primary full')}
+        ${shopWatch(item.rows[0])}</article>
     </div>`
     }</div>`
   actions.topMatches = () => actions.matches(item.rows)
