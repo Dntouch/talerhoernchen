@@ -635,6 +635,7 @@ class LedgerTests(unittest.TestCase):
             (credit, credit, "housing"),
             (annual, annual, "fixed"),
             (debit, debit, "other"),
+            (debit, debit, "limit:Fehlt"),
         ):
             with self.subTest(key=key, choice=choice), self.assertRaises(ValueError):
                 ledger.change(
@@ -692,10 +693,107 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(view["spending"], {"Garten": 4200})
         self.assertEqual(view["suggested"]["medians"]["Garten"], 4200)
         self.assertEqual(view["plan"], plan)
-        for invalid in (dict(category="Umbuchung"), dict(single="Fehlt"), dict(recurring="Garten")):
+        for invalid in (dict(category="Umbuchung"), dict(single="Fehlt"), dict(recurring="Fehlt")):
             with self.assertRaises(ValueError):
                 ledger.change(self.data, "assign-category", {**config, **invalid}, demo.DAY)
         self.assertEqual(self.view()["spending"], {"Garten": 4200})
+
+    def test_recurring_mobility_uses_limit_without_changing_confirmation_or_single_purchases(self):
+        for month in (10, 11, 12):
+            ticket = self.book(f"2026-{month}-23", -5800, "Verkehrsverbund", "Deutschlandticket")
+        self.book("2026-12-27", -1500, "Aral", "Tankstelle")
+        config = dict(category="Mobilität", single=planning.DAILY, recurring="Mobilität")
+        ledger.change(self.data, "assign-category", config, demo.DAY)
+        view = self.view()
+        self.assertEqual(view["series"][0]["status"], "suggested")
+        self.assertFalse(view["forecast"]["events"])
+        self.assertEqual(view["spending"], {"Mobilität": 5800, planning.DAILY: 1500})
+        self.assertEqual(view["suggested"]["fixed"], 0)
+        self.assertEqual(view["suggested"]["medians"]["Mobilität"], 0)
+        self.assertEqual(view["suggested"]["limits"]["Mobilität"], 5800)
+        for row in view["entries"][1:]:
+            self.assertEqual(row["bucket"], "Mobilität")
+            self.assertNotIn("costKey", row)
+        ledger.edit(self.data, ticket, dict(period="month"))
+        confirmed = self.view()
+        self.assertEqual(confirmed["spending"], view["spending"])
+        self.assertEqual(confirmed["forecast"]["pace"], 0)
+        self.assertEqual(confirmed["forecast"]["events"][0]["bucket"], "Mobilität")
+        self.assertEqual(confirmed["forecast"]["events"][0]["date"], "2027-01-23")
+        ledger.change(self.data, "assign-category", dict(config, recurring=""), demo.DAY)
+        reset = self.view()
+        self.assertEqual(reset["spending"], {planning.DAILY: 1500})
+        self.assertEqual(reset["suggested"]["fixed"], 5800)
+        self.assertEqual(reset["series"][0]["status"], "confirmed")
+        self.assertEqual(reset["forecast"]["events"][0]["kind"], "fixed")
+
+    def test_limit_payment_reserved_once_and_deducted_on_due_date(self):
+        plan = dict(income=100000, housing=0, fixed=0, limits={"Fahrten": 6200})
+        ledger.change(self.data, "budget", dict(month="2026-11", **plan), demo.DAY)
+        key = self.book("2026-11-28", -3100, "Ladesäule")
+        ledger.edit(self.data, key, dict(period="month", category="Mobilität"))
+        config = dict(category="Mobilität", single="", recurring="Fahrten")
+        ledger.change(self.data, "assign-category", config, demo.DAY)
+        view = self.view()
+        self.assertEqual(view["plan"], plan)
+        self.assertEqual(view["suggested"]["limits"]["Fahrten"], 3100)
+        self.assertFalse(view["spending"])
+        self.assertEqual(view["allowance"]["left"], 6200)
+        self.assertEqual(view["allowance"]["usable"], 3100)
+        self.assertEqual(view["allowance"]["ceiling"], 46900)
+        forecast = view["forecast"]
+        self.assertEqual(forecast["pace"], 100)
+        self.assertEqual(forecast["points"][1]["balance"], 46700)
+        self.assertEqual(forecast["points"][1]["budgetLeft"], 2900)
+        january = forecast["points"][5:36]
+        self.assertEqual(sum(p["variable"] for p in january), -3100)
+        self.assertEqual(sum(p.get("recurring", 0) for p in january), -3100)
+        self.assertEqual(january[-1]["budgetLeft"], 0)
+        self.assertEqual(ledger.overview(self.data, demo.DAY, budget_offset=-1)["forecast"], forecast)
+        self.data["paydayChoice"] = "month"
+        self.assertEqual(self.view()["allowance"], view["allowance"])
+        next_payment = self.book("2026-12-28", -3100, "Ladesäule")
+        ledger.edit(self.data, next_payment, dict(category="Mobilität"))
+        paid = ledger.overview(self.data, date(2026, 12, 28))
+        self.assertEqual(paid["spending"], {"Fahrten": 3100})
+        self.assertEqual(paid["allowance"]["usable"], 3100)
+        self.assertFalse(paid["payday"]["events"])
+
+    def test_weekly_series_can_override_category_and_return_to_auto(self):
+        plan = dict(income=100000, housing=0, fixed=0, limits={"Ticket": 4500, "Mobilität": 3100})
+        ledger.change(self.data, "budget", dict(month="2026-11", **plan), demo.DAY)
+        key = self.book("2026-12-25", -1000, "Bus")
+        ledger.edit(self.data, key, dict(period="week", category="Mobilität"))
+        fields = dict(id=key, last=key, assignment="limit:Ticket")
+        ledger.change(self.data, "assign-cost", fields, demo.DAY)
+        config = dict(category="Mobilität", single="", recurring="Mobilität")
+        ledger.change(self.data, "assign-category", config, demo.DAY)
+        view = self.view()
+        self.assertEqual(view["spending"], {"Ticket": 1000})
+        self.assertEqual(view["suggested"]["limits"]["Ticket"], 4333)
+        self.assertEqual(view["series"][0]["automaticKey"], "Mobilität")
+        january = view["forecast"]["points"][5:36]
+        february = view["forecast"]["points"][36:64]
+        # Five Fridays exceed the ticket limit. The mobility budget stays intact.
+        self.assertEqual(sum(p["variable"] for p in january), -3100)
+        self.assertEqual(sum(p.get("recurring", 0) for p in january), -5000)
+        self.assertEqual(sum(p["variable"] for p in february), -3600)
+        self.assertEqual(sum(p.get("recurring", 0) for p in february), -4000)
+        ledger.change(self.data, "assign-cost", dict(fields, assignment="auto"), demo.DAY)
+        after = self.view()
+        self.assertEqual(after["spending"], {"Mobilität": 1000})
+        self.assertEqual(after["series"][0]["status"], "confirmed")
+        self.assertEqual(after["forecast"]["events"][0]["bucket"], "Mobilität")
+
+    def test_limit_with_action_name_does_not_cancel_series(self):
+        self.data["budgets"]["2026-12"] = dict(income=100000, housing=0, fixed=0, limits={"variable": 5000})
+        key = self.book("2026-12-10")
+        ledger.edit(self.data, key, dict(period="month"))
+        fields = dict(id=key, last=key, assignment="limit:variable")
+        ledger.change(self.data, "assign-cost", fields, demo.DAY)
+        view = self.view()
+        self.assertEqual(view["spending"], {"variable": 1200})
+        self.assertEqual(view["series"][0]["status"], "confirmed")
 
     def test_month_end_and_leap_year(self):
         self.assertEqual(ledger.shift(date(2024, 2, 29), "year"), date(2025, 2, 28))
@@ -863,6 +961,107 @@ class LedgerTests(unittest.TestCase):
         ledger.change(self.data, "delete-rule", dict(id=rows[old]["noteRule"]), demo.DAY)
         self.assertEqual(self.view()["entries"][0]["note"], "")
         self.assertEqual(self.view()["entries"][0]["category"], "Abo")
+
+    def test_assignment_by_purpose_separates_contracts_and_monthly_costs(self):
+        # Same day and almost the same amount, with the bank changing the order.
+        house, car = [], []
+        for month in (10, 11, 12):
+            contracts = [(house, -8300, "VK 100"), (car, -8200, "VK 200")]
+            if month == 11:
+                contracts.reverse()
+            for keys, amount, ref in contracts:
+                keys.append(self.book(
+                    f"2026-{month}-14", amount, "Stadtwerke", f"{ref} Abschlag {month}"
+                ))
+        ledger.edit(self.data, house[0], dict(period="month"))
+        ledger.edit(self.data, car[0], dict(note="Behalten"))
+        fields = dict(
+            id=car[-1], category="Mobilität", categoryScope="all", note="Ladesäule",
+            noteScope="all", assignmentPurpose=" vk-200 ",
+        )
+        self.assertEqual(ledger.preview_assignment(self.data, fields), car)
+        ledger.change(self.data, "edit", fields, demo.DAY)
+        view = self.view()
+        rows = {r["id"]: r for r in view["entries"]}
+        for key in house:
+            row = rows[key]
+            self.assertEqual((row["category"], row["note"]), ("Energie", ""))
+            self.assertEqual((row["series"], row["costKey"]), (house[0], "housing"))
+        for key in car:
+            row = rows[key]
+            self.assertEqual(row["category"], "Mobilität")
+            self.assertEqual(row["note"], "Behalten" if key == car[0] else "Ladesäule")
+            self.assertEqual((row["series"], row["costKey"]), (car[-1], "fixed"))
+        self.assertEqual(view["suggested"]["housing"], 8300)
+        self.assertEqual(view["suggested"]["fixed"], 8200)
+        self.assertEqual({e["cents"] for e in view["forecast"]["events"]}, {-8300})
+
+    def test_purpose_rules_keep_other_rules_and_independent_scopes(self):
+        broad = self.book("2026-03-01", text="Online")
+        one = self.book("2026-04-01", text="Abo Film")
+        two = self.book("2026-05-01", text="Abo Musik")
+        old = self.book("2026-06-01", text="Abo Film Alt")
+        refund = self.book("2026-07-01", 100, text="Abo Film")
+        other = self.book("2026-08-01", name="Anderer Shop", text="Abo Film")
+        for key, text, category in (
+            (broad, "", "Online"), (two, "Musik", "Musik"), (one, "Film", "Kino")
+        ):
+            ledger.change(self.data, "edit", dict(
+                id=key, category=category, categoryScope="all", assignmentPurpose=text
+            ), demo.DAY)
+        ledger.change(self.data, "edit", dict(
+            id=one, category="Streaming", categoryScope="future", note="Familie",
+            noteScope="all", assignmentPurpose="FILM"
+        ), demo.DAY)
+        self.assertEqual(len(self.data["rules"]), 4)
+        ledger.ingest(self.data, self.b, 5000, [
+            ("2026-09-01", "TEST SHOP", "Abo Film Neu", -2500, "")
+        ])
+        fresh = next(reversed(self.data["entries"]))
+        rows = {r["id"]: (r["category"], r["note"]) for r in self.view()["entries"]}
+        self.assertEqual(rows[old], ("Kino", "Familie"))
+        self.assertEqual(rows[fresh], ("Streaming", "Familie"))
+        self.assertEqual(rows[two], ("Musik", ""))
+        self.assertEqual(rows[broad], ("Online", ""))
+        self.assertEqual(rows[other], ("", ""))
+        self.assertEqual(rows[refund], ("Einkommen", ""))
+
+    def test_change_recurrence_only_for_selected_contract(self):
+        first = self.book("2026-10-10", -8200, "Versorger", "Haus")
+        ledger.edit(self.data, first, dict(period="month"))
+        car = self.book("2026-11-10", -8200, "Versorger", "Auto")
+        self.assertEqual(self.view()["entries"][0]["series"], first)
+        ledger.change(
+            self.data,
+            "edit",
+            dict(id=car, assignmentPurpose="Auto", note="Laden", noteScope="all"),
+            demo.DAY,
+        )
+        self.assertEqual(self.view()["entries"][0]["series"], first)
+        ledger.change(
+            self.data,
+            "edit",
+            dict(
+                id=car, assignmentPurpose="Auto", category="Mobilität", categoryScope="future",
+                period="month", anchor=first, status="ignored",
+            ),
+            demo.DAY,
+        )
+        self.book("2026-12-10", -8200, "Versorger", "Auto")
+        rows = self.view()["entries"]
+        self.assertEqual(rows[0]["category"], "Mobilität")
+        self.assertEqual([r["series"] for r in rows], [car, car, first])
+        self.assertEqual([r["status"] for r in rows], ["ignored", "ignored", "confirmed"])
+
+    def test_reject_invalid_or_unrelated_assignment_text(self):
+        key = self.book("2026-12-01", text="Vertrag ABC")
+        for value in ("---", " ", "Vertrag XYZ", "a" * 201, 12, []):
+            fields = dict(id=key, note="Abo", noteScope="all", assignmentPurpose=value)
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                ledger.change(self.data, "edit", fields, demo.DAY)
+            with self.assertRaises(ValueError):
+                ledger.preview_assignment(self.data, fields)
+        self.assertFalse(self.data["rules"])
 
     def test_note_validation_and_legacy_category_rule(self):
         key = self.book("2026-12-01")

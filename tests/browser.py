@@ -486,6 +486,51 @@ def test_forecast_minus(page, url):
     assert page.locator(".forecastBudget b").inner_text() == "-399,97 €"
 
 
+def test_forecast_days(page, url):
+    page.goto(url + "drop/")
+    page.set_viewport_size({"width": 390, "height": 840})
+    plot = page.get_by_role("slider", name="Tag der Kontoprognose")
+    panel = page.locator("#forecastDay")
+    amounts = panel.locator(".dayAmounts strong")
+    page.locator(".firstMinus").click()
+    assert plot.get_attribute("aria-valuenow") == "7"
+    assert amounts.all_inner_texts() == ["-60,45 €", "64,55 €"]
+    assert "Hausverwaltung" in panel.inner_text() and "Werkstatt" not in panel.inner_text()
+    assert "-19,35 €" in panel.locator(".dayEstimate").inner_text()
+    page.get_by_role("button", name="Nächster Tag").click()
+    assert amounts.all_inner_texts() == ["-79,81 €", "45,19 €"]
+    assert "keine Buchungen" in panel.inner_text() and "Hausverwaltung" not in panel.inner_text()
+    page.get_by_role("button", name="Vorheriger Tag").click()
+    assert "Hausverwaltung" in panel.inner_text()
+    page.locator(".closeDay").click()
+    assert not panel.is_visible()
+    click(page, "go", "forecast")
+    for width in (1380, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        # Select by horizontal position between axis labels, away from the line.
+        box = plot.bounding_box()
+        plot.click(position={"x": box["width"] * (18 + 664 * 15 / 31) / 700, "y": 10})
+        assert amounts.all_inner_texts() == ["984,71 €", "-90,29 €"]
+        assert "Werkstatt" in panel.inner_text() and "+1.200 €" in panel.inner_text()
+        assert not page.locator(".minusDetails").is_visible()
+        capture(page, f"day-details-{width}")
+        plot.press("Escape")
+        assert page.locator(".minusDetails").is_visible()
+    page.locator(".axis .negative").click()
+    assert "Hausverwaltung" in panel.inner_text()
+    click(page, "horizon", "365")
+    assert not panel.is_visible()
+    plot.press("End")
+    assert page.locator(".nextDay").is_disabled()
+    assert amounts.all_inner_texts() == ["17.405,67 €", "580,64 €"]
+    assert "Studio" in panel.inner_text()
+    plot.press("ArrowLeft")
+    assert plot.get_attribute("aria-valuenow") == "365"
+    plot.press("Home")
+    assert page.locator(".prevDay").is_disabled()
+    assert amounts.all_inner_texts() == ["2.405,65 €", "180,65 €"]
+
+
 def test_payday(page, url):
     page.goto(url + "pending/")
     forecast = page.locator('.metric[data-key="forecast"]')
@@ -494,6 +539,8 @@ def test_payday(page, url):
     forecast.click()
     assert page.locator(".seg .chosen").inner_text() == "Monatsende"
     assert "31.12.2026" in page.locator(".forecastGrid").inner_text()
+    page.locator(".dayHint").click()
+    assert "Gehalt ausstehend" in page.locator("#forecastDay").inner_text()
 
     page.goto(url + "payday/")
     page.wait_for_selector(".day")
@@ -767,6 +814,66 @@ def test_cost_assignment(page, url):
     click(page, "close")
 
 
+def test_recurring_mobility(page, url):
+    page.goto(url + "mobility/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "budget")
+    click(page, "costDetails", "fixed")
+    pencil = page.get_by_role("button", name="Zuordnung ändern für Autohaus Nord")
+    pencil.click()
+    click(page, "editCostBooking")
+    page.select_option("#edit [name=cat]", "Mobilität")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog .costItem:has-text('Mobilität')")
+    click(page, "close")
+    click(page, "categoryBudget")
+    page.select_option("#categoryBudget [name=category]", "Mobilität")
+    target = page.locator("#categoryBudget [name=recurring]")
+    assert target.input_value() == ""
+    assert target.locator("option").all_text_contents()[1:] == page.locator(
+        "#categoryBudget [name=single] option"
+    ).all_text_contents()[1:]
+    target.select_option("Mobilität")
+    for width in (1380, 320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"recurring-mobility-{width}")
+    page.click("#categoryBudget button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    click(page, "costDetails", "fixed")
+    assert not pencil.count()
+    click(page, "close")
+    click(page, "limitDetails", "Mobilität")
+    assert page.locator(".costSummary strong").inner_text() == "720 €"
+    assert page.locator("#dialog .booking:has-text('Autohaus Nord')").count() == 1
+    capture(page, "mobility-limit")
+    pencil.click()
+    assert "Automatisch · Mobilität" in page.locator("#assignment option:checked").inner_text()
+    page.select_option("#assignment select", "fixed")
+    page.click("#assignment button[type=submit]")
+    page.locator("#dialog .note [data-act=costDetails]").click()
+    pencil.click()
+    page.select_option("#assignment select", label="Mobilität")
+    page.click("#assignment button[type=submit]")
+    page.locator("#dialog .note [data-act=costDetails]").click()
+    assert "Manuell zugeordnet" in page.locator("#dialog .costItem").inner_text()
+    pencil.click()
+    assert page.locator("#assignment option:checked").inner_text() == "Mobilität"
+    click(page, "close")
+    page.reload()
+    click(page, "go", "settings")
+    click(page, "categoryBudget")
+    page.select_option("#categoryBudget [name=category]", "Mobilität")
+    assert target.input_value() == "Mobilität"
+    assert page.locator("#categoryBudget [name=single]").input_value() == ""
+    click(page, "close")
+    click(page, "go", "home")
+    click(page, "go", "forecast")
+    click(page, "horizon", "30")
+    assert "Mobilität" in page.locator("#main .row:has-text('Autohaus Nord')").inner_text()
+    capture(page, "mobility-forecast")
+
+
 def test_category_scope(page, url):
     page.goto(url + "demo/")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -814,6 +921,69 @@ def test_category_scope(page, url):
     click(page, "merchantRule")
     assert page.locator("#rule [name=retro]").is_checked()
     assert page.locator("#rule [name=category]").input_value() == "Digitales"
+
+
+def test_assignment_purpose(page, url):
+    page.goto(url + "contracts/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "entries")
+    page.fill("#query", "Stadtwerke Test")
+    purpose = page.locator("[name=assignmentPurpose]")
+    matches = page.locator("#assignmentPreview")
+    for ref in ("100", "200", "100"):
+        click(page, "newBooking")
+        page.fill("#new [name=name]", "Stadtwerke Test")
+        page.fill("#new [name=amount]", "82")
+        page.fill("#new [name=purpose]", "VK " + ref + " Abschlag")
+        page.click("#new button[type=submit]")
+        page.wait_for_selector("#dialog", state="hidden")
+    click(page, "bookingEdit")
+    page.select_option("#edit [name=cat]", "Mobilität")
+    page.fill("#edit [name=note]", "Ladesäule")
+    assert purpose.is_hidden()
+    page.check(".noteScope [value=all]")
+    assert "Notiz" in page.locator("#assignmentFilter").inner_text()
+    purpose.fill("VK 200")
+    click(page, "previewAssignment")
+    page.wait_for_selector("#assignmentPreview .negative")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#edit + .error")
+    purpose.fill("VK 100")
+    page.check(".categoryScope [value=all]")
+    assert "Kategorie und Notiz" in page.locator("#assignmentFilter").inner_text()
+    click(page, "previewAssignment")
+    page.wait_for_selector("#assignmentPreview b:text('2 Treffer')")
+    assert "VK 200" not in matches.inner_text()
+    for width in (320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.locator("#assignmentFilter").scroll_into_view_if_needed()
+        capture(page, f"assignment-purpose-{width}")
+    purpose.fill("VK")
+    assert not matches.inner_text()
+    purpose.fill("VK 100")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert page.locator(".booking .bookingNote:text('Ladesäule')").count() == 2
+    assert page.locator(".booking .tag").all_inner_texts() == ["Mobilität", "Wohnen", "Mobilität"]
+
+    click(page, "newBooking")
+    page.fill("#new [name=name]", "Stadtwerke Test")
+    page.fill("#new [name=amount]", "95")
+    page.fill("#new [name=purpose]", "VK 200 Abrechnung")
+    page.fill("#new [name=note]", "Hausstrom")
+    page.check(".noteScope [value=all]")
+    purpose.fill("VK 200")
+    click(page, "previewAssignment")
+    page.wait_for_selector("#assignmentPreview b:text('1 Treffer')")
+    page.click("#new button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    for ref, text in (("100", "Ladesäule"), ("200", "Hausstrom")):
+        page.fill("#query", "VK " + ref)
+        assert page.locator(f".booking .bookingNote:text('{text}')").count() == 2
+    click(page, "bookingEdit")
+    page.get_by_role("button", name="Notizregel bearbeiten").click()
+    assert page.locator("#conditions [name=kind]").last.input_value() == "purpose"
+    assert page.locator("#conditions [name=val]").last.input_value() == "VK 200"
 
 
 def test_notes_and_categories(page, url):
@@ -1487,8 +1657,10 @@ if __name__ == "__main__":
             {
                 "/demo": create_app(folder, True, True),
                 "/budget": create_app(folder, True, True),
+                "/mobility": create_app(folder, True, True),
                 "/colors": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
+                "/contracts": create_app(folder, True, True),
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
                 "/drop": payday_demo(folder, dip=True),
@@ -1520,12 +1692,15 @@ if __name__ == "__main__":
             test_booking_dates(page, url)
             test_watches(page, url)
             test_cost_assignment(page, url)
+            test_recurring_mobility(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_views(page, url)
             test_forecast_minus(page, url)
+            test_forecast_days(page, url)
             test_payday(page, url)
             test_category_scope(page, url)
+            test_assignment_purpose(page, url)
             test_notes_and_categories(page, url)
             test_offline(page, url)
             test_csv_history(page, url)

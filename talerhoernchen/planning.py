@@ -89,13 +89,18 @@ def expense_categories(data):
     return [k for k in data["categories"] if k not in ("Einkommen", "Umbuchung")]
 
 
-def suggested_limits(assignments):
-    limits = list(DEFAULTS)
-    for choice in assignments.values():
-        target = choice.get("single")
-        if target and target not in COST_KEYS and target not in limits:
-            limits.append(target)
-    return limits
+def suggested_limits(assignments, costs=()):
+    targets = (key for choice in assignments.values() for key in choice.values())
+    return [k for k in dict.fromkeys([*DEFAULTS, *targets, *costs]) if k not in COST_KEYS]
+
+
+def budget_targets(data):
+    targets = set(COST_KEYS).union(suggested_limits(data.get("categoryAssignments", {})))
+    for plan in data["budgets"].values():
+        targets.update(plan["limits"])
+    # A series assignment can outlive a removed custom limit.
+    targets.update(row["costGroup"] for row in data["entries"].values() if row.get("costGroup"))
+    return targets
 
 
 def assign_category(data, fields):
@@ -103,11 +108,9 @@ def assign_category(data, fields):
     if category not in expense_categories(data):
         raise ValueError("Bitte eine gültige Ausgabenkategorie wählen.")
     assignments = data.get("categoryAssignments", {})
-    single_targets = set(COST_KEYS).union(suggested_limits(assignments))
-    for plan in data["budgets"].values():
-        single_targets.update(plan["limits"])
+    allowed = budget_targets(data)
     choice = {}
-    for kind, allowed in (("single", single_targets), ("recurring", COST_KEYS)):
+    for kind in ("single", "recurring"):
         target = fields[kind]
         if target == "":
             continue
@@ -136,7 +139,7 @@ def monthly_costs(rows, series, assignments):
         group = recurring.get(row.get("series"))
         if not group or not household_expense(row):
             continue
-        # All matching debits leave the variable budget, including the historical sample.
+        # Price the series separately from the historical sample of individual purchases.
         row["monthlyCost"] = True
         # A proposal gets a new anchor after an import. Carry the choice with its
         # matching bookings without pinning the series or confirming it for forecasts.
@@ -156,14 +159,15 @@ def monthly_costs(rows, series, assignments):
         totals[key] += monthly
     for row in rows:
         if row.get("monthlyCost"):
-            row["costKey"] = recurring[row["series"]]["budgetKey"]
+            target = recurring[row["series"]]["budgetKey"]
         elif variable(row):
             target = assignments.get(row["category"], {}).get("single")
-            if target in COST_KEYS:
-                # Count the actual debit without creating a monthly commitment.
-                row["costKey"] = target
-            elif target:
-                row["assignedBucket"] = target
+        else:
+            continue
+        if target in COST_KEYS:
+            row["costKey"] = target
+        elif target:
+            row["assignedBucket"] = target
     return totals
 
 
@@ -171,8 +175,12 @@ def assign_cost(data, fields, current):
     from ledger import classified, edit
 
     choice = fields.get("assignment")
-    if choice not in ("auto", "housing", "fixed", "variable"):
-        raise ValueError("Bitte einen gültigen Budgetposten wählen.")
+    # A custom limit named "variable" must never cancel the series.
+    target = choice
+    if choice not in ("auto", "variable", *COST_KEYS):
+        target = choice.removeprefix("limit:") if isinstance(choice, str) else None
+        if target == choice or target not in budget_targets(data):
+            raise ValueError("Bitte einen gültigen Budgetposten wählen.")
     rows, series = classified(data, current)
     monthly_costs(rows, series, data.get("categoryAssignments", {}))
     group = next((s for s in series if s["id"] == fields["id"] and "budgetKey" in s), None)
@@ -184,11 +192,17 @@ def assign_cost(data, fields, current):
     if choice == "variable":
         edit(data, group["id"], dict(period=group["period"], status="ignored"))
     elif choice != "auto":
-        data["entries"][group["id"]]["costGroup"] = choice
+        data["entries"][group["id"]]["costGroup"] = target
 
 
 def variable(row):
-    return household_expense(row) and row.get("status") != "confirmed" and not row.get("costKey")
+    """Unscheduled spending used for medians and the recent daily pace."""
+    return (
+        household_expense(row)
+        and row.get("status") != "confirmed"
+        and not row.get("monthlyCost")
+        and not row.get("costKey")
+    )
 
 
 def bucket_choices(category):
@@ -211,7 +225,7 @@ def saved_plan(data, month, fallback):
 
 def suggest(rows, series, current, monthly_income, assignments, paydays=()):
     costs = monthly_costs(rows, series, assignments)
-    limits = suggested_limits(assignments)
+    limits = suggested_limits(assignments, costs)
     start = current.replace(day=1)
     totals = defaultdict(Counter)
     first = start
@@ -252,7 +266,7 @@ def suggest(rows, series, current, monthly_income, assignments, paydays=()):
         income=monthly_income,
         housing=costs["housing"],
         fixed=costs["fixed"],
-        limits={k: ((v + 4999) // 5000) * 5000 for k, v in values.items()},
+        limits={k: ((v + 4999) // 5000) * 5000 + costs[k] for k, v in values.items()},
         medians=values,
         samples=len(months),
         salaryPeriods=bool(paydays),
@@ -404,7 +418,11 @@ def planned_payments(rows, series, goals, current, end, *, estimates=None):
         details = {}
         if estimates:
             details = dict(suggested=row["status"] == "suggested", incomeType=row.get("incomeType"))
-        event(when, row["cents"], "income" if row["cents"] > 0 else "fixed", row["shop"], late, **details)
+        kind = "income" if row["cents"] > 0 else "fixed"
+        if row.get("monthlyCost") and row.get("assignedBucket"):
+            kind = "recurring"
+            details["bucket"] = row["assignedBucket"]
+        event(when, row["cents"], kind, row["shop"], late, **details)
         if row.get("forNextMonth"):
             salaries[when] += row["cents"]
         linked.setdefault(row["series"], when)
@@ -441,9 +459,25 @@ def planned_payments(rows, series, goals, current, end, *, estimates=None):
 
 def forecast(rows, series, goals, current, balance, plan, salary_held, payday):
     end = current + timedelta(days=365)
+    # Include the whole last month when splitting a limit between scheduled
+    # debits and daily estimates, even if the chart ends part-way through it.
+    month_end = end.replace(day=calendar.monthrange(end.year, end.month)[1])
     calendar_days, events, reserved, releases, salaries = planned_payments(
-        rows, series, goals, current, end
+        rows, series, goals, current, month_end
     )
+    scheduled = defaultdict(Counter)
+    for event in events:
+        if event["kind"] == "recurring":
+            scheduled[event["date"][:7]][event["bucket"]] -= event["cents"]
+    for row in rows:
+        if row.get("monthlyCost") and row.get("assignedBucket") and row["date"][:7] == month_of(current):
+            scheduled[month_of(current)][row["assignedBucket"]] -= row["cents"]
+
+    def discretionary(month):
+        # A weekly series may have four or five due dates. An overrun in one
+        # category must not consume the forecast for another category.
+        return sum(max(0, v - scheduled[month][k]) for k, v in plan["limits"].items())
+
     # Recent spending sets the near-term pace. Later months use the planned limits.
     last_week = current - timedelta(days=7)
     recent = [
@@ -451,7 +485,7 @@ def forecast(rows, series, goals, current, balance, plan, salary_held, payday):
         for r in rows
         if variable(r) and last_week.isoformat() <= r["date"] < current.isoformat()
     ]
-    monthly = sum(plan["limits"].values())
+    monthly = discretionary(month_of(current))
     pace = (
         round(sum(recent) / 7)
         if recent
@@ -470,6 +504,7 @@ def forecast(rows, series, goals, current, balance, plan, salary_held, payday):
         # Salary stays in the account. Only the earmark expires on the first.
         if i and day.day == 1:
             salary_held = 0
+            monthly = discretionary(month_of(day))
         if not payday or (payday["source"] and i >= payday["days"]):
             salary_held += salaries[day]
         flow = calendar_days[day]
@@ -492,7 +527,7 @@ def forecast(rows, series, goals, current, balance, plan, salary_held, payday):
         )
     return dict(
         points=points,
-        events=events,
+        events=[e for e in events if e["date"] <= end.isoformat()],
         pace=pace,
         openingReserved=opening_reserved,
     )
@@ -563,7 +598,12 @@ def until_payday(rows, series, goals, current, balance, salaries, dates, choice)
     )
 
 
-def budget_period(rows, current, month, offset, payday, salaries, dates, monthly):
+def future_paydays(rows, salaries, current, until):
+    events = schedule(rows, salaries, current, until, estimates="salary")
+    return sorted({day.isoformat() for day, _, _ in events})
+
+
+def budget_period(rows, current, month, offset, payday, salaries, dates, monthly, *, future=None):
     """Navigate actual pay periods independently of calendar reports."""
     start = end = None
     first = date.fromisoformat(dates[-1]).replace(day=1) if dates else current.replace(day=1)
@@ -578,9 +618,8 @@ def budget_period(rows, current, month, offset, payday, salaries, dates, monthly
             end = payday["date"] if payday["days"] > 0 else None
         elif offset > 0 and payday["days"] > 0:
             # Use the same calendar, including weekend shifts, as the cash projection.
-            until = shift(current, "month", offset + 2)
-            events = schedule(rows, salaries, current, until, estimates="salary")
-            future = sorted({day.isoformat() for day, _, _ in events})
+            if future is None:
+                future = future_paydays(rows, salaries, current, shift(current, "month", offset + 2))
             if len(future) > offset:
                 start, end = future[offset - 1], future[offset]
         elif offset < 0 and monthly:
@@ -637,26 +676,34 @@ def allowance(limits, spending, projection, balance, current, period, payday):
     left = sum(limits.values()) - sum(spending.values())
     if period["offset"]:
         return dict(left=left)
+    if payday and payday["days"] <= 0:
+        # No new budget until a salary is actually booked.
+        return dict(left=left, days=0)
+    events = payday["events"] if payday else projection["events"]
+    pending = -sum(
+        e["cents"] for e in events if e["kind"] == "recurring" and e["date"] <= period["end"]
+    )
+    # Cash already accounts for scheduled debits. Reserve them only on the
+    # budget side of the comparison until they are actually booked.
     if payday:
         days = payday["days"]
-        if days <= 0:
-            # No new budget until a salary is actually booked.
-            return dict(left=left, days=0)
         ceiling = -payday["shortfall"] if payday["shortfall"] else payday["total"]
-        usable = max(0, min(left, ceiling))
-        daily = min(usable // days, payday["daily"])
-        return dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=daily)
-    # Without a known pay period retain the calendar's confirmed-only forecast.
-    days = calendar.monthrange(current.year, current.month)[1] - current.day + 1
-    # Future credits cannot fund an earlier shortfall. Ignore estimated everyday
-    # spending here, since this is the amount we are calculating.
-    cash = balance
-    ceiling = cash - projection["openingReserved"]
-    for point in projection["points"][:days]:
-        cash += sum(point.get(key, 0) for key in ("income", "fixed", "saving"))
-        ceiling = min(ceiling, cash - point["reserved"])
-    usable = max(0, min(left, ceiling))
-    return dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=usable // days)
+    else:
+        # Without a known pay period retain the calendar's confirmed-only forecast.
+        days = calendar.monthrange(current.year, current.month)[1] - current.day + 1
+        # Future credits cannot fund an earlier shortfall. Ignore estimated everyday
+        # spending here, since this is the amount we are calculating.
+        cash = balance
+        ceiling = cash - projection["openingReserved"]
+        for point in projection["points"][:days]:
+            cash += sum(point.get(key, 0) for key in ("income", "fixed", "recurring", "saving"))
+            ceiling = min(ceiling, cash - point["reserved"])
+    usable = max(0, min(left - pending, ceiling))
+    daily = min(usable // days, payday["daily"]) if payday else usable // days
+    result = dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=daily)
+    if pending:
+        result["pending"] = pending
+    return result
 
 
 def report(data, rows, series, current, month, budget_offset):
@@ -690,21 +737,31 @@ def report(data, rows, series, current, month, budget_offset):
     spending = Counter()
     choices = {}
     for row in rows:
-        if variable(row):
+        if row.get("assignedBucket") or variable(row):
             row["bucket"] = bucket(row, limits)
             if active["start"] <= row["date"] <= active["through"]:
                 budget_left += row["cents"]
             if period["start"] <= row["date"] <= period["through"]:
                 choices[row["category"]] = bucket_choices(row["category"])
                 spending[row["bucket"]] -= row["cents"]
-    # Only variable spending consumes the current period's category limits.
-    # Don't carry a deficit into a later period or guess a missing payday.
+    # Day details use the same periods as budget navigation. Keep the current
+    # period distinct for the overview, and never invent a missing payday.
     projection["budgetLeft"] = budget_left
+    ends = projection["budgetEnds"] = []
     if active["end"]:
+        ends.append(active["end"])
+        # Include the payday just beyond the chart so the last prorated
+        # period has its full limit, even if only one day of it is visible.
+        future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
         for point in projection["points"]:
-            if point["date"] > active["end"]:
-                break
-            budget_left += point["variable"]
+            if point["date"] > ends[-1]:
+                following = budget_period(
+                    rows, current, current, len(ends), payday, salaries, dates, monthly, future=future
+                )
+                next_plan = saved_plan(data, following["month"], proposed)
+                budget_left = sum(period_limits(data, next_plan, proposed, following).values())
+                ends.append(following["end"])
+            budget_left += point["variable"] + point.get("recurring", 0)
             point["budgetLeft"] = budget_left
     stats = []
     for back in range(35, -1, -1):

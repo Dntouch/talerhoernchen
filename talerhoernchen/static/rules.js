@@ -141,7 +141,9 @@ function merchantRow(x) {
   return btn(
     'pickMerchant',
     h`${logo(x)}
-    <div class="grow"><b>${x.name}</b><small>${x.category || (x.rule?.note ? 'Notizregel' : 'Offen')}</small>${notePreview(x.rule?.note)}</div>
+    <div class="grow"><b>${x.name}</b><small>${x.category || (x.rule?.note ? 'Notizregel' : 'Offen')}</small>${notePreview(x.rule?.note)}
+      ${x.rule?.conditions.filter((c) => c.field === 'purpose').map((c) => h`<small>Verwendungszweck enthält „${c.value}“</small>`)}
+    </div>
     <span class="pill ${cls}">${status}</span>${icon('chevron-right', 17)}`,
     'row ' + (chosen === x.key ? 'selected' : ''),
     x.key,
@@ -175,7 +177,12 @@ pages.rules = () => {
     const visible = candidates.filter(
       (x) =>
         (byLogo || filter === 'all' || (filter === 'own' ? x.rule : x.unresolved)) &&
-        [x.name, x.rule?.note, ...x.rows.map((r) => r.name + ' ' + r.purpose + ' ' + r.note)]
+        [
+          x.name,
+          x.rule?.note,
+          ...(x.rule?.conditions.map((c) => c.value) || []),
+          ...x.rows.map((r) => r.name + ' ' + r.purpose + ' ' + r.note),
+        ]
           .join(' ')
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -352,12 +359,21 @@ actions.editLogo = () => {
   $('#logos').open = true
   $('#logos').scrollIntoView({ block: 'nearest' })
 }
-actions.preview = async () => {
-  const matches = new Set((await api('preview', payload())).matches)
+export function rulePreview(ids) {
+  const matches = new Set(ids)
   const rows = d.entries.filter((x) => matches.has(x.id))
+  return h`<b>${rows.length} Treffer</b> unter den bisherigen Buchungen
+    <div class="ruleMatches">${rows.map((r) => h`<div class="row">
+      <small class="grow">${long(r.date)} · ${r.name}
+        ${r.purpose && h`<br>${r.purpose}`}
+        ${r.manual && h`<br>Kategorie manuell`}${r.manualNote && h`<br>Notiz manuell`}
+      </small>${euro(r.cents)}
+    </div>`)}</div>`
+}
+actions.preview = async () => {
+  const { matches } = await api('preview', payload())
   $('#preview').hidden = false
-  $('#preview').innerHTML =
-    h`<b>${rows.length} Treffer</b>${rows.map((r) => h`<div class="row"><small class="grow">${long(r.date)} · ${r.name} ${r.manual ? ' · Manuell' : ''}</small>${euro(r.cents)}</div>`)}`
+  $('#preview').innerHTML = rulePreview(matches)
 }
 actions.addCondition = () => addCondition()
 actions.removeCondition = (_, e) => {

@@ -59,6 +59,7 @@ export function paydayCard() {
   }
   const total = (matches) => sum(p.events.filter(matches), (e) => e.cents)
   const fixed = -total((e) => e.kind === 'fixed')
+  const recurring = -total((e) => e.kind === 'recurring')
   const savings = p.reserved - total((e) => e.kind === 'saving')
   const child = total((e) => e.incomeType === 'child')
   const salary = total((e) => e.incomeType === 'salary')
@@ -85,6 +86,7 @@ export function paydayCard() {
       </span>
       <span class="paydayIncluded">
         ${fixed ? item(euro(fixed) + ' Fixkosten abgezogen') : h`<small>Keine offenen Fixkosten erkannt</small>`}
+        ${recurring > 0 && item(euro(recurring) + ' aus Monatslimits abgezogen')}
         ${savings > 0 && item(euro(savings) + ' fürs Sparen abgezogen')}
         ${included.length > 0 && item(included.join(' und ') + ' eingerechnet')}
       </span>
@@ -116,7 +118,7 @@ actions.paydayDetails = () => {
           const label = labels[e.incomeType]
           const detail = [
             e.overdue ? 'Überfällig' : long(e.date),
-            label ? e.name : names[e.kind],
+            label ? e.name : e.bucket || names[e.kind],
           ]
           if (e.suggested) detail.push('Automatisch erkannt')
           return row(label || e.name, e.cents, detail.join(' · '))

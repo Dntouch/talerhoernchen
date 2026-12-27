@@ -36,12 +36,14 @@ import {
   show,
   confirmAction,
   go,
+  api,
   save,
   render,
   periodName,
   periods,
 } from './core.js'
 import { bonusTypes } from './income.js'
+import { rulePreview } from './rules.js'
 import { announceBookings, watchBanner, watchChanges, watchFields, watchMark } from './watches.js'
 
 let account = '',
@@ -75,6 +77,7 @@ actions.bucket = (key) => {
   bucket = key
   go('entries')
 }
+export const isFixedExpense = (r) => r.cents < 0 && (r.costKey || (r.status === 'confirmed' && !r.bucket))
 actions.openEntries = () => {
   budgetFilter()
   filter = 'open'
@@ -214,7 +217,7 @@ pages.entries = () => {
       )
         return false
       if (filter === 'open' && (r.category || r.goal || !r.household || r.cents >= 0)) return false
-      if (filter === 'fixed' && ((!r.costKey && r.status !== 'confirmed') || r.cents > 0)) return false
+      if (filter === 'fixed' && !isFixedExpense(r)) return false
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'noted' && !r.note) return false
       if (filter === 'unnoted' && r.note) return false
@@ -283,12 +286,40 @@ function assignments(row) {
     ${noteField(row?.note)}
     ${row?.noteRule && check('autoNote', 'Notiz aus Regel übernehmen', !row.manualNote)}
     ${scope('noteScope', 'Notiz')}
+    <fieldset id="assignmentFilter" hidden disabled>
+      ${field('assignmentPurpose', 'Verwendungszweck enthält (optional)', '', 'text', h`maxlength="200" placeholder="z. B. Vertragsnummer"`)}
+      <small></small>
+      ${btn('previewAssignment', h`${icon('eye', 17)} Passende Buchungen prüfen`, 'textbtn', row?.id)}
+      <div id="assignmentPreview" aria-live="polite"></div>
+    </fieldset>
     ${row?.noteRule && row.noteRule !== row.rule && btn('merchantRule', h`${icon('file-text', 17)}Notizregel bearbeiten`, 'textbtn', row.noteRule)}`
+}
+
+actions.previewAssignment = async (id, button) => {
+  const { name, purpose, direction, assignmentPurpose } = button.form.elements
+  const params = id ? { id } : { name: name.value, purpose: purpose.value, direction: direction.value }
+  const target = $('#assignmentPreview')
+  const result = document.createElement('div')
+  target.replaceChildren(result)
+  try {
+    const { matches } = await api('preview-assignment', {
+      ...params,
+      assignmentPurpose: assignmentPurpose.value,
+    })
+    if (result.isConnected) result.innerHTML = rulePreview(matches)
+  } catch (error) {
+    if (result.isConnected) {
+      result.className = 'negative'
+      result.textContent = error.message
+    }
+  }
 }
 
 function bindAssignments(f, row) {
   const fields = f.elements
   const cat = fields.cat || fields.category
+  const filter = $('#assignmentFilter')
+  const preview = $('#assignmentPreview')
   function updateScope(key, enabled) {
     const box = f.querySelector('.' + key)
     box.hidden = box.disabled = !enabled || row?.cents === 0
@@ -301,11 +332,25 @@ function bindAssignments(f, row) {
     hint.textContent = `Gilt auf allen Konten für ${incoming ? 'Eingänge von' : 'Ausgaben an'} „${name}“.`
     if (/\b(paypal|klarna)\b/i.test(name)) hint.textContent += ' Das kann mehrere Händler betreffen.'
     if (selection === 'all') hint.textContent += ' Andere manuelle Zuordnungen bleiben erhalten.'
+    return selection !== 'single'
   }
   function update() {
     if (row) $('#newCat').hidden = cat.value !== '+'
-    updateScope('categoryScope', cat.value && cat.value !== '*')
-    updateScope('noteScope', fields.note.value.trim() && !fields.autoNote?.checked)
+    const category = updateScope('categoryScope', cat.value && cat.value !== '*')
+    const note = updateScope('noteScope', fields.note.value.trim() && !fields.autoNote?.checked)
+    filter.hidden = filter.disabled = !category && !note
+    preview.replaceChildren()
+    if (filter.disabled) return
+    // Both rules use the same restriction, even when their time ranges differ.
+    const last = f.querySelector(note ? '.noteScope' : '.categoryScope')
+    if (filter.previousElementSibling !== last) last.after(filter)
+    const what = category && note ? 'Kategorie und Notiz' : category ? 'Kategorie' : 'Notiz'
+    filter.querySelector('small').textContent =
+      `Die Bedingung gilt für ${what}. Lass das Feld leer, wenn alle Zahlungen gemeint sind.`
+  }
+  fields.assignmentPurpose.oninput = () => {
+    preview.replaceChildren()
+    f.parentElement.querySelector('.error')?.remove()
   }
   fields.note.oninput = () => {
     if (fields.autoNote) fields.autoNote.checked = false
@@ -317,7 +362,10 @@ function bindAssignments(f, row) {
     }
   }
   f.onchange = update
-  if (!row) fields.name.oninput = update
+  if (!row) {
+    fields.name.oninput = update
+    fields.purpose.oninput = () => preview.replaceChildren()
+  }
   update()
 }
 
@@ -392,6 +440,7 @@ export function editBooking(id, saveEdit) {
       id,
       category: v.cat === '*' ? null : v.cat === '+' ? v.custom.trim() : v.cat,
       categoryScope: v.categoryScope,
+      assignmentPurpose: v.assignmentPurpose,
       note: v.autoNote ? null : v.note.trim() || (r.noteRule ? '' : null),
       noteScope: v.noteScope,
       watch: watchChanges(f),
@@ -464,6 +513,7 @@ pages.fixed = () => {
   const group = d.series.filter((s) => entry(s.last).household)
   const suggestions = group.filter((s) => s.status === 'suggested')
   const confirmed = group.filter((s) => s.status === 'confirmed')
+  const inLimits = confirmed.filter((s) => entry(s.last).bucket)
   function card(s) {
     const row = entry(s.last),
       suggestion = s.status === 'suggested'
@@ -473,7 +523,10 @@ pages.fixed = () => {
     return h`<section class="recurring">
       ${btn(
         'bookingEdit',
-        h`${logo(row)}<div class="grow"><b>${row.shop}</b><small>${periodName(s.period)} · ${long(s.due)}</small></div>
+        h`${logo(row)}<div class="grow"><b>${row.shop}</b>
+        <small>${periodName(s.period)} · ${long(s.due)}${row.cents < 0 && row.category && ' · ' + row.category}</small>
+        ${row.bucket && h`<small>Monatslimit · ${row.bucket}</small>`}
+        ${notePreview(row.note)}</div>
         <b class="${row.cents > 0 ? 'plus' : ''}">${euro(s.expected ?? row.cents)}</b>${icon('chevron-right', 16)}`,
         'row',
         row.id,
@@ -488,7 +541,8 @@ pages.fixed = () => {
   }
   $('#main').innerHTML = h`${title('Fixkosten', btn('go', 'Zur Kontoprognose', 'secondary', 'forecast'))}
     <div class="grid planGrid"><article>${header('Bestätigte Ausgaben')}
-      ${confirmed.filter((s) => entry(s.last).cents < 0).map(card)}
+      ${confirmed.filter((s) => isFixedExpense(entry(s.last))).map(card)}
+      ${inLimits.length > 0 && h`<h3 class="smalltitle">Im Monatslimit</h3>${inLimits.map(card)}`}
       ${!confirmed.some((s) => entry(s.last).cents < 0) && empty('Öffne eine Buchung und lege die Wiederholung fest.')}
       ${btn('go', 'Umsätze öffnen', 'secondary full', 'entries')}</article>
     <div class="stack"><article>${header('Vorschläge', suggestions.length)}

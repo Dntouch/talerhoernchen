@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.13
+
+- Unter **Kategorien zuordnen** kannst du wöchentliche und monatliche Zahlungen einem Monatslimit wie **Mobilität** zuweisen. Über den Stift kannst du auch einzelne Serien verschieben. Bestätigte Zahlungstermine bleiben erhalten und zählen in der Kontoprognose nur einmal.
+- Mit **Verwendungszweck enthält** kannst du bei demselben Zahlungspartner verschiedene Verträge für Kategorien und Notizen unterscheiden. Vor dem Speichern kannst du passende Buchungen prüfen. Die Erkennung regelmäßiger Zahlungen berücksichtigt die Textbedingung der Kategorieregel.
+- Tippe in der **Kontoprognose** auf die Kurve oder ein Datum, um Kontostand, Restbudget und geplante Buchungen für diesen Tag zu sehen. Mit den Pfeilen wechselst du zwischen den Tagen. Das Restbudget folgt dem jeweiligen Ausgabenzeitraum.
+
 ## 0.5.12
 
 - Die **Kontoprognose** markiert den ersten Tag mit negativem Kontostand. Unter 0 € verläuft die Kurve rot. Sobald sich der Saldo erholt und 0 € erreicht, wird sie wieder grün. In den Details siehst du den vorherigen Saldo und die erwarteten Zahlungen und Ausgaben am ersten Minustag.

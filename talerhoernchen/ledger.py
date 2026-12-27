@@ -205,6 +205,17 @@ def matches(row, anchor, period):
 def series_for(data, rows, current):
     groups = defaultdict(list)
     result = income.monthly_series(data, rows, current)
+    # A specific category rule can distinguish contracts even at the same
+    # price and date. Use its text for grouping the whole series, including
+    # the anchor of a future-only rule. Notes never change the budget.
+    contracts = defaultdict(list)
+    for rule in data["rules"].values():
+        if not (rule["active"] and rule["category"] and assignment_only(rule)):
+            continue
+        if key := assignment_key(rule["conditions"]):
+            partner, direction, text = key
+            if direction == "out" and text:
+                contracts[partner].append(text)
     for row in rows:
         if (
             not row["cents"]
@@ -214,6 +225,9 @@ def series_for(data, rows, current):
             continue
         if row["category"] != "Umbuchung" and not row.get("goal"):
             group = (row["account"], normalize(row["shop"]), row["cents"] > 0, row.get("incomeType"))
+            if contracts and row["cents"] < 0 and (texts := contracts.get(normalize(row["name"]))):
+                purpose = normalize(row["purpose"])
+                group += tuple(text for text in texts if text in purpose)
             groups[group].append(row)
 
     def mark(anchor, period, state, candidates):
@@ -440,6 +454,11 @@ def edit(data, key, change):
         if anchor != key:
             if anchor not in data["entries"] or data["entries"][anchor]["account"] != row["account"]:
                 raise ValueError("Unbekannte Serie.")
+            # The old series may span two contracts until this edit separates them.
+            if change.get("assignmentPurpose") and change.get("categoryScope") in ("future", "all"):
+                rule = dict(conditions=assignment_conditions(row, change))
+                if not rule_matches(data["entries"][anchor], rule):
+                    anchor = key
         settings = dict(period=period, status=status)
         if "expected" in change and change["expected"] is not None:
             if row["cents"] <= 0 or status != "confirmed":
@@ -462,6 +481,45 @@ def edit(data, key, change):
 def preview(data, fields):
     rule = validate_rule(fields)
     return [row["id"] for row in data["entries"].values() if rule_matches(row, rule)]
+
+
+def assignment_conditions(row, fields):
+    conditions = [
+        dict(field="exact", value=row["name"]),
+        dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and"),
+    ]
+    text = fields.get("assignmentPurpose", "")
+    if text != "":
+        text = label(text, 200)
+        term = normalize(text)
+        if not term or term not in normalize(row["purpose"]):
+            raise ValueError("Bitte einen passenden Text aus dem Verwendungszweck eingeben.")
+        conditions.append(dict(field="purpose", value=text, join="and"))
+    return conditions
+
+
+def assignment_key(conditions):
+    # Only reuse a quick assignment with exactly the same restrictions.
+    fields = [c["field"] for c in conditions]
+    if fields not in (["exact", "direction"], ["exact", "direction", "purpose"]):
+        return None
+    if any(c["join"] != "and" for c in conditions[1:]):
+        return None
+    partner, direction, *purpose = conditions
+    text = normalize(purpose[0]["value"]) if purpose else ""
+    return normalize(partner["value"]), direction["value"], text
+
+
+def preview_assignment(data, fields):
+    if fields.get("id"):
+        row = data["entries"][fields["id"]]
+    else:
+        row = dict(
+            name=label(fields["name"], 200),
+            purpose=label(fields["purpose"], 500, optional=True),
+            cents=1 if fields["direction"] == "in" else -1,
+        )
+    return preview(data, dict(name=row["name"][:80], conditions=assignment_conditions(row, fields)))
 
 
 def save_rule(data, fields, *, assignment=False):
@@ -508,21 +566,20 @@ def save_choice(data, row, fields, field):
     if scope not in ("future", "all") or not row["cents"] or not row.get(field):
         title = "Kategorie" if field == "category" else "Notiz"
         raise ValueError(f"Bitte eine {title} und einen gültigen Geltungsbereich wählen.")
-    direction = dict(field="direction", value="out" if row["cents"] < 0 else "in", join="and")
     choice = dict(
         name=fields["shop"] if legacy else row["name"][:80],
         retro=scope == "all",
-        conditions=[dict(field="exact", value=row["name"]), direction],
+        conditions=assignment_conditions(row, fields),
     )
     choice[field] = row[field]
     if not legacy:
         # Keep independent histories for the two scopes. Never replace a combined rule.
         other = "category" if field == "note" else "note"
+        key = assignment_key(choice["conditions"])
         for rule in data["rules"].values():
             if not assignment_only(rule) or not rule["active"] or rule.get(other):
                 continue
-            first, *rest = rule["conditions"]
-            if first["field"] == "exact" and rest == [direction] and rule_matches(row, rule):
+            if assignment_key(rule["conditions"]) == key:
                 choice["id"] = rule["id"]
                 break
     save_rule(data, choice, assignment=not legacy)

@@ -48,11 +48,14 @@ import {
 } from './core.js'
 import { balanceTile, household } from './balances.js'
 import { paydayCard } from './payday.js'
-import { editBooking } from './bookings.js'
+import { editBooking, isFixedExpense } from './bookings.js'
 import { shopWatch, watchBanner } from './watches.js'
 
 const getMain = () => $('#main')
 const costNames = { housing: 'Wohnen & Nebenkosten', fixed: 'Sonstige Fixkosten' }
+const budgetName = (key) => (Object.hasOwn(costNames, key) ? costNames[key] : key)
+const limitNames = () =>
+  alphabetical(new Set([...Object.keys(d.suggested.limits), ...Object.keys(d.plan.limits)]))
 const savingNames = { reserve: 'Rücklagen', plan: 'Sparpläne', goal: 'Sparziele' }
 const costSeries = (key) => d.series.filter((s) => s.budgetKey === key)
 const inBudget = (r) => r.date >= d.budgetPeriod.start && r.date <= d.budgetPeriod.through
@@ -129,13 +132,20 @@ function balanceLines(values, coords, x, zero) {
       vector-effect="non-scaling-stroke" points="${points.join(' ')}"/>`
   )
 }
-function timeline(balances, firstMinus, overBudget) {
-  const values = balances.map((x) => x.balance)
+function plotScale(values) {
   const last = values.length - 1
   const low = Math.min(...values),
     high = Math.max(0, ...values)
   const x = (i) => 18 + (664 * i) / last
   const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
+  // The leftmost point is the booked balance. Day 1 is today's closing estimate.
+  const day = (fraction) => Math.round(((fraction * 700 - 18) * last) / 664)
+  return { low, x, y, day }
+}
+function timeline(balances, firstMinus, overBudget) {
+  const values = balances.map((x) => x.balance)
+  const last = values.length - 1
+  const { low, x, y } = plotScale(values)
   const zero = low < 0 ? y(0) : 138
   const coords = values.map((v, i) => [x(i), y(v)].join(','))
   // Give the first negative date priority over nearby ticks on small screens.
@@ -147,7 +157,9 @@ function timeline(balances, firstMinus, overBudget) {
   indices.sort((a, b) => a - b)
   const markers = new Set([0, last])
   if (firstMinus >= 0) markers.add(firstMinus)
-  return h`<div class="plot ${low < 0 ? 'withMinus' : ''}">
+  return h`<div class="plot ${low < 0 ? 'withMinus' : ''}" tabindex="0" role="slider"
+      aria-label="Tag der Kontoprognose" aria-controls="forecastDay" aria-valuemin="1" aria-valuemax="${last}"
+      aria-valuenow="1" aria-valuetext="${long(balances[1].date)}">
     ${[0, last].map((i) => h`<strong class="${i ? 'last' : 'first'} ${values[i] < 0 ? 'negative' : ''}" style="top:${y(values[i]) / 1.4}%">${euro(values[i])}</strong>`)}
     <svg viewBox="0 0 700 140" preserveAspectRatio="none" aria-hidden="true">
       <defs>
@@ -160,14 +172,25 @@ function timeline(balances, firstMinus, overBudget) {
       </defs>
       <polygon fill="url(#fade)" points="18,${zero} ${coords.join(' ')} 682,${zero}"/>
       ${low < 0 && h`<line class="zeroLine" y1="${zero}" y2="${zero}" x2="700" stroke="#8594a6" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`}
-      ${overBudget > 0 && h`<line class="budgetLine" x1="${x(overBudget)}" x2="${x(overBudget)}" y1="27" y2="140" stroke="#c97500" stroke-dasharray="4 3" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+      ${overBudget > 0 && h`<line class="budgetLine" data-day="${overBudget}" x1="${x(overBudget)}" x2="${x(overBudget)}" y1="27" y2="140" stroke="#c97500" stroke-dasharray="4 3" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
       <g fill="none" stroke-width="3" stroke-linecap="round">
         ${balanceLines(values, coords, x, zero)}
       </g>
     </svg>
     ${low < 0 && h`<span class="zeroLabel" style="top:${zero / 1.4}%">0 €</span>`}
-    ${Array.from(markers, (i) => h`<i class="${values[i] < 0 ? 'red' : ''} ${i === firstMinus ? 'firstMinus' : ''}" style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
-  </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : 'Saldo'}</span>`)}</div>
+    ${Array.from(markers, (i) => h`<i class="${values[i] < 0 ? 'red' : ''} ${i === firstMinus ? 'firstMinus' : ''}" data-day="${i}" style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
+    <span class="dayCursor" hidden><i></i></span>
+  </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" data-day="${i}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : 'Saldo'}</span>`)}</div>
+  <button type="button" class="dayHint" aria-controls="forecastDay">${icon('calendar-days', 16)} Tagesdetails anzeigen</button>
+  <section id="forecastDay" hidden aria-label="Tagesprognose" aria-live="polite">
+    <div class="dayNav">
+      <button type="button" class="square prevDay" aria-label="Vorheriger Tag">${icon('chevron-left')}</button>
+      <b></b>
+      <button type="button" class="square nextDay" aria-label="Nächster Tag">${icon('chevron-right')}</button>
+      <button type="button" class="square closeDay" aria-label="Tagesdetails schließen">${icon('x', 18)}</button>
+    </div>
+    <div class="dayBody"></div>
+  </section>
   ${overBudget >= 0 && h`<div class="budgetWarning orange">
     Alltagsbudget ${overBudget ? 'ab ' + short(balances[overBudget].date) : 'bereits'} überschritten
   </div>`}`
@@ -175,10 +198,114 @@ function timeline(balances, firstMinus, overBudget) {
 const flowNames = {
   income: 'Einnahmen',
   fixed: 'Fixkosten',
+  recurring: 'Aus Monatslimits',
   saving: 'Sparraten',
   variable: 'Variable Ausgaben',
 }
-const flowIcons = { income: 'banknote', fixed: 'calendar-days', saving: 'coins', variable: 'shopping-basket' }
+const flowIcons = {
+  income: 'banknote',
+  fixed: 'calendar-days',
+  recurring: 'repeat-2',
+  saving: 'coins',
+  variable: 'shopping-basket',
+}
+function dayDetails(point) {
+  const events = d.forecast.events.filter((e) => e.date === point.date)
+  const end = d.forecast.budgetEnds.find((date) => date >= point.date)
+  return h`<div class="dayAmounts">
+      <div><small>Kontostand am Tagesende</small>
+        <strong class="${point.balance < 0 ? 'negative' : ''}">${euro(point.balance)}</strong></div>
+      <div><small>Restbudget${end && ' bis ' + short(end)}</small>
+        ${end
+          ? h`<strong class="${point.budgetLeft < 0 ? 'orange' : ''}">${euro(point.budgetLeft)}</strong>`
+          : h`<b>Gehalt ausstehend</b>`}
+      </div>
+    </div>
+    <b>Geplante Buchungen</b>
+    ${events.map((e) => h`<div class="dayFlow">${icon(flowIcons[e.kind], 17)}
+      <span class="grow">${e.name}${e.bucket && ' · ' + e.bucket}${e.overdue && ' · überfällig'}</span>
+      <b class="${e.cents > 0 ? 'plus' : ''}">${e.cents > 0 ? '+' : ''}${euro(e.cents)}</b></div>`)}
+    ${!events.length && h`<small>Für diesen Tag sind keine Buchungen geplant.</small>`}
+    <div class="dayFlow dayEstimate">${icon(flowIcons.variable, 17)}<span class="grow">Variable Ausgaben (geschätzt)</span><b>${euro(point.variable)}</b></div>`
+}
+
+function bindTimeline(points) {
+  const plot = $('.forecast .plot')
+  if (!plot) return
+  const { x, y, day } = plotScale([d.balance, ...points.map((p) => p.balance)])
+  const cursor = $('.dayCursor')
+  const panel = $('#forecastDay')
+  const hint = $('.dayHint')
+  const prev = $('.prevDay')
+  const next = $('.nextDay')
+  let index = 1
+  function selectDay(value, reveal = true) {
+    const target = Math.max(1, Math.min(points.length, value))
+    if (!panel.hidden && target === index) return
+    index = target
+    const point = points[index - 1]
+    cursor.style.left = x(index) / 7 + '%'
+    cursor.firstElementChild.classList.toggle('red', point.balance < 0)
+    cursor.firstElementChild.style.top = y(point.balance) / 1.4 + '%'
+    cursor.hidden = panel.hidden = false
+    hint.hidden = true
+    plot.setAttribute('aria-valuenow', index)
+    plot.setAttribute('aria-valuetext', long(point.date) + ' · ' + euro(point.balance))
+    prev.disabled = index === 1
+    next.disabled = index === points.length
+    $('.dayNav b').textContent = new Date(point.date + 'T12:00:00').toLocaleDateString('de-DE', {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+    })
+    $('.dayBody').innerHTML = dayDetails(point)
+    if (reveal) panel.scrollIntoView({ block: 'nearest' })
+  }
+  function hideDay() {
+    cursor.hidden = panel.hidden = true
+    hint.hidden = false
+    plot.focus({ preventScroll: true })
+  }
+  function dayAt(event) {
+    const box = plot.getBoundingClientRect()
+    return day((event.clientX - box.left) / box.width)
+  }
+  plot.onclick = (event) => selectDay(event.target.dataset.day ?? dayAt(event))
+  let start
+  plot.onpointerdown = (event) => {
+    if (event.isPrimary) start = event
+  }
+  plot.onpointermove = (event) => {
+    if (!start || !event.isPrimary || event.buttons !== 1) return
+    // Let a vertical swipe scroll the page without opening the inspector.
+    const dx = Math.abs(event.clientX - start.clientX)
+    if (dx > 4 && dx > Math.abs(event.clientY - start.clientY)) selectDay(dayAt(event), false)
+  }
+  plot.onpointerup = plot.onpointercancel = () => {
+    start = null
+  }
+  $('.forecast .axis').onclick = (event) => {
+    if (event.target.dataset.day != null) selectDay(Number(event.target.dataset.day))
+  }
+  hint.onclick = () => {
+    selectDay(index)
+    plot.focus({ preventScroll: true })
+  }
+  prev.onclick = () => selectDay(index - 1)
+  next.onclick = () => selectDay(index + 1)
+  $('.closeDay').onclick = hideDay
+  panel.onkeydown = (event) => {
+    if (event.key === 'Escape') hideDay()
+  }
+  plot.onkeydown = (event) => {
+    const target = {
+      ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1,
+      Home: 1, End: points.length, Enter: index, ' ': index,
+    }[event.key]
+    if (event.key === 'Escape') hideDay()
+    if (target == null) return
+    event.preventDefault()
+    selectDay(target)
+  }
+}
 const defaultHorizon = () => (d.payday?.source ? 'period' : 'month')
 function forecastPoints(horizon = defaultHorizon()) {
   const { points } = d.forecast
@@ -207,7 +334,7 @@ function forecastCard(points) {
     </article>`
   const balances = [{ balance: d.balance, budgetLeft: d.forecast.budgetLeft }, ...points]
   const firstMinus = balances.findIndex((p) => p.balance < 0)
-  const overBudget = balances.findIndex((p) => p.budgetLeft < 0)
+  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && p.budgetLeft < 0)
   const gap = bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const accounts = household()
@@ -225,13 +352,13 @@ function forecastCard(points) {
     )}
     ${timeline(balances, firstMinus, overBudget)}
     ${ui.page === 'forecast' && firstMinus > 0 && minusDetails(balances[firstMinus], balances[firstMinus - 1])}
-    <div class="legend">${sums.filter(([k, v]) => k !== 'income' || v).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
+    <div class="legend">${sums.filter(([k, v]) => v || !['income', 'recurring'].includes(k)).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
     ${last.salaryHeld > 0 && h`<small>Nach Abzug von ${euro(last.salaryHeld)} ${salaryLabel(last.date)} bleiben ${euro(last.balance - last.salaryHeld)} für den Vergleich mit dem Puffer.</small>`}
     ${stale.length > 0 && btn('balances', h`${icon('calendar-clock', 17)}${stale.length === 1 ? (stale[0].asof ? 'Saldo vom ' + long(stale[0].asof) : 'Saldo ohne Stichtag') : stale.length + ' Kontostände prüfen'} · Details`, 'textbtn')}
   </article>`
 }
 actions.allowanceDetails = () => {
-  const { left, ceiling, usable, days, daily } = d.allowance
+  const { left, pending, ceiling, usable, days, daily } = d.allowance
   const p = d.payday
   const spent = sum(Object.values(d.spending), (v) => -v)
   const row = (label, amount) => h`<div class="row spread"><span>${label}</span><b>${euro(amount)}</b></div>`
@@ -262,6 +389,8 @@ actions.allowanceDetails = () => {
         ${d.budgetPeriod.prorated && h`<small>Je Kalendertag zählt der entsprechende Anteil des Monatslimits.</small>`}
         ${row('Bisher ausgegeben', spent)}
         ${row('Rest im Plan', left)}
+        ${pending && row('Offene Zahlungen aus den Kategorienlimits', -pending)}
+        ${pending && row('Für weitere Ausgaben im Plan', left - pending)}
       </div>
       ${coverage()}
       ${days > 0 && h`<div class="costSummary">
@@ -273,7 +402,7 @@ actions.allowanceDetails = () => {
     </div>`,
   )
 }
-function allDay({ left, days, usable, daily }) {
+function allDay({ left, pending, days, usable, daily }) {
   const limits = d.budgetLimits
   const active = !d.budgetPeriod.offset
   const limited = active && days > 0 && usable < left
@@ -281,7 +410,7 @@ function allDay({ left, days, usable, daily }) {
   return h`<article class="day">
     ${tiles('Alltagsbudget', 'budget')}${periodLabel()}
     <div class="line allowance"><strong class="${left < 0 ? 'negative' : ''}">${left < 0 ? euro(-left) + ' über Plan' : active && days > 0 ? euro(usable) + ' verfügbar' : euro(left) + ' im Plan übrig'}</strong><small>von ${euro(sum(Object.values(limits)))}</small></div>
-    ${limited && h`<small>In den Kategorien sind noch ${euro(left)} übrig.</small>`}
+    ${limited && h`<small>In den Kategorien sind noch ${euro(left)} übrig.${pending && ' Davon sind ' + euro(pending) + ' für offene Zahlungen eingeplant.'}</small>`}
     ${active && btn('allowanceDetails', 'Berechnung anzeigen', 'textbtn')}
     ${Array.from(first).map((k) => {
       const full = limits[k] || 0,
@@ -415,6 +544,7 @@ pages.home = () => {
         ${d.accounts.some((a) => !a.iban) && btn('newBooking', h`${icon('plus')} Buchung erfassen`, 'secondary full')}
       </article>
     </div>`
+  bindTimeline(points)
 }
 actions.today = () => actions.budgetStep(0)
 actions.budgetStep = async (step) => {
@@ -423,7 +553,7 @@ actions.budgetStep = async (step) => {
   render()
 }
 function forecastBudget(points) {
-  const end = points.filter((p) => p.budgetLeft != null).at(-1)
+  const end = points.filter((p) => p.date <= d.forecast.budgetEnds[0]).at(-1)
   const left = end?.budgetLeft ?? d.forecast.budgetLeft
   return h`<div class="row spread forecastBudget ${left < 0 ? 'orange' : ''}">
     <span>${end ? 'Rest im Alltagsbudget am ' + short(end.date) : 'Aktueller Rest im Alltagsbudget'}</span>
@@ -476,8 +606,9 @@ pages.forecast = () => {
     ${separate.map((g) => note(g.name + ' am ' + short(g.next) + ' · ' + euro(g.target) + ' vom separaten Konto rechtzeitig bereitstellen. Rücküberweisungen sind nicht eingerechnet.', 'amber'))}
     ${note('Schätzung ab dem zuletzt erfassten Kontostand. Bestätigte Serien und offene externe Sparraten zählen zum Zahlungsdatum. Bis Monatsende rechnen wir mit ' + euro(d.forecast.pace) + ' pro Tag aus den letzten sieben Tagen (ersatzweise Monatsplan), danach mit dem Alltagsbudget. Nur bestätigte Einnahmen werden fortgeschrieben.')}
     <article>${header('Geplante Kontobewegungen', stamp())}
-    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${e.overdue ? 'Überfällig' : long(e.date)} · ${flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
+    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${e.overdue ? 'Überfällig' : long(e.date)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
     ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
+  bindTimeline(points)
 }
 actions.horizon = (k) => {
   ui.sub = k
@@ -558,14 +689,13 @@ async function changeBudgetItem(action, params) {
 actions.categoryBudget = (selected) => {
   const categories = alphabetical(Object.keys(d.categoryDefaults))
   const selectedCategory = selected || (categories.includes('Wohnen') ? 'Wohnen' : categories[0])
-  const limits = alphabetical(new Set([...Object.keys(d.suggested.limits), ...Object.keys(d.plan.limits)]))
-  const name = (key) => (Object.hasOwn(costNames, key) ? costNames[key] : key)
+  const targets = (key) => [['', 'Auto · ' + budgetName(key)], ...Object.entries(costNames), ...limitNames()]
   show(
     'Kategorien zuordnen',
     h`<form id="categoryBudget" class="stack">
       ${select('category', 'Ausgabenkategorie', categories, selectedCategory)}
       <div id="categoryTargets" class="stack"></div>
-      <small>Gilt für alle Zeiträume und Haushaltskonten. Einzelbuchungen zählen im Zeitraum der Buchung. Manuelle Zuordnungen einzelner Serien und gespeicherte Planbeträge bleiben erhalten.</small>
+      <small>Regelmäßige Zahlungen im Monatslimit behalten ihre Wiederholung. Die Zuordnung gilt für alle Zeiträume und Haushaltskonten. Manuelle Zuordnungen einzelner Serien und gespeicherte Planbeträge bleiben erhalten.</small>
       ${submit('Zuordnung speichern')}
     </form>
     ${
@@ -576,8 +706,8 @@ actions.categoryBudget = (selected) => {
         return btn(
           'categoryBudget',
           h`${glyph(category)}<span class="grow"><b>${category}</b>
-          ${single && h`<small>Einzeln · ${name(single)}</small>`}
-          ${recurring && h`<small>Regelmäßig · ${name(recurring)}</small>`}</span>${icon('pencil', 16)}`,
+          ${single && h`<small>Einzeln · ${budgetName(single)}</small>`}
+          ${recurring && h`<small>Regelmäßig · ${budgetName(recurring)}</small>`}</span>${icon('pencil', 16)}`,
           'row',
           category,
         )
@@ -594,9 +724,8 @@ actions.categoryBudget = (selected) => {
     const defaults = d.categoryDefaults[category.value]
     const current = d.categoryAssignments[category.value] || {}
     const single = defaults.single.find((key) => Object.hasOwn(d.plan.limits, key)) || 'Sonstiges'
-    const targets = (key) => [['', 'Auto · ' + name(key)], ...Object.entries(costNames)]
     $('#categoryTargets').innerHTML = h`
-      ${select('single', 'Einzelbuchungen', [...targets(single), ...limits], current.single)}
+      ${select('single', 'Einzelbuchungen', targets(single), current.single)}
       ${select('recurring', 'Wöchentliche und monatliche Zahlungen', targets(defaults.recurring), current.recurring)}`
   }
   category.onchange()
@@ -604,6 +733,8 @@ actions.categoryBudget = (selected) => {
 
 actions.assignCost = (id, button) => {
   const group = d.series.find((s) => s.id === id)
+  const manual = group.costGroup
+  const selected = manual && !Object.hasOwn(costNames, manual) ? 'limit:' + manual : manual || 'auto'
   const singleTarget = d.categoryAssignments[entry(group.last).category]?.single
   const singleCost = Object.hasOwn(costNames, singleTarget)
   const item = button.closest('.costItem')
@@ -617,11 +748,12 @@ actions.assignCost = (id, button) => {
       'assignment',
       'Budgetposten für diese Serie',
       [
-        ['auto', 'Automatisch · ' + costNames[group.automaticKey]],
+        ['auto', 'Automatisch · ' + budgetName(group.automaticKey)],
         ...Object.entries(costNames),
+        ...limitNames().map((key) => ['limit:' + key, key]),
         ['variable', singleCost ? 'Als Einzelbuchungen behandeln' : 'Variable Ausgabe'],
       ],
-      group.costGroup || 'auto',
+      selected,
     )}
     <small aria-live="polite"></small>
     <div class="line wrap">${submit('Zuordnung speichern')}${btn('cancelAssignment', 'Abbrechen', 'textbtn')}</div>
@@ -630,20 +762,20 @@ actions.assignCost = (id, button) => {
   )
   const f = form('assignment', async ({ assignment }) => {
     await changeBudgetItem('assign-cost', { id, last: group.last, assignment })
-    const target = entry(group.last).costKey
-    const name = entry(group.last).shop
+    const row = entry(group.last)
+    const target = row.costKey || (row.monthlyCost && row.assignedBucket)
     actions.costDetails(group.budgetKey)
     const message =
       target && target !== group.budgetKey
         ? btn(
             'costDetails',
-            h`${name} jetzt unter „${costNames[target]}“ ${icon('chevron-right', 16)}`,
+            h`${row.shop} jetzt unter „${budgetName(target)}“ ${icon('chevron-right', 16)}`,
             'textbtn',
             target,
           )
         : target
           ? 'Zuordnung gespeichert.'
-          : name + ' zählt jetzt zu den variablen Ausgaben.'
+          : row.shop + ' zählt jetzt zu den variablen Ausgaben.'
     $('#dialog .costSummary').insertAdjacentHTML('afterend', note(message))
   })
   const selectGroup = f.elements.assignment
@@ -682,7 +814,7 @@ actions.costBookings = (id) => {
     entry(group.last).shop,
     btn(
       'costDetails',
-      h`${icon('arrow-left', 16)} ${costNames[group.budgetKey]}`,
+      h`${icon('arrow-left', 16)} ${budgetName(group.budgetKey)}`,
       'textbtn',
       group.budgetKey,
     ),
@@ -691,6 +823,7 @@ actions.costBookings = (id) => {
 }
 
 actions.costDetails = (key) => {
+  if (!Object.hasOwn(costNames, key)) return actions.limitDetails(key)
   const groups = costSeries(key).sort((a, b) => b.monthly - a.monthly)
   const singles = singleCosts(key)
   const total = d.suggested[key]
@@ -731,6 +864,29 @@ actions.editSingleCost = (id) => {
   })
 }
 
+actions.limitDetails = (key) => {
+  const draft = $('#limitRows')
+  const keys = draft
+    ? Array.from(draft.querySelectorAll('input'), (input) => input.name)
+    : Object.keys(d.budgetLimits)
+  const rows = budgetRows().filter(
+    (r) => r.bucket && (r.assignedBucket || d.bucketChoices[r.category].find((k) => keys.includes(k))) === key,
+  )
+  const groups = costSeries(key)
+  actions.matches(
+    rows,
+    key,
+    h`${groups.length > 0 && h`<h3 class="smalltitle">Regelmäßige Zahlungen pro Monat</h3>
+      ${groups.map(costItem)}
+      <h3 class="smalltitle">Gebucht im Zeitraum</h3>`}
+      <div class="costSummary spread wrap"><b>${budgetDates()}</b><strong>${euro(sum(rows, (r) => -r.cents))}</strong></div>`,
+    async (params) => {
+      await changeBudgetItem('edit', params)
+      actions.limitDetails(key)
+    },
+  )
+}
+
 pages.budget = (limitKeys) => {
   const proposed = ui.sub === 'suggest' || ui.setup === 5
   const p = proposed ? d.suggested : d.plan
@@ -768,8 +924,8 @@ pages.budget = (limitKeys) => {
     </div></article>
     <div class="stack"><article class="hero" id="budgetSummary"></article>
     <article>${header('Wie entsteht dein Vorschlag?')}
-    <p>Für Fixkosten zählt der letzte Betrag jeder erkannten wöchentlichen oder monatlichen Zahlung. Tippe auf einen Posten, um die zugehörigen Buchungen zu sehen.</p>
-    <p>Für variable Ausgaben werten wir bis zu zwölf abgeschlossene ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monate'} aus und runden den Median auf die nächsten 50 € auf.</p>
+    <p>Für regelmäßige Zahlungen zählt der letzte Betrag jeder erkannten Serie. Er fließt je nach Zuordnung in die Fixkosten oder in ein Monatslimit ein.</p>
+    <p>Für Einzelbuchungen im Monatslimit werten wir bis zu zwölf abgeschlossene ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monate'} aus und runden den Median auf die nächsten 50 € auf. Dazu kommen die regelmäßigen Zahlungen.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Zeiträume in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
     <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
     ${submit('Budget übernehmen')}<small>Gilt ab ${monthName(d.budgetPeriod.month)} bis zum nächsten gespeicherten Plan.</small>
@@ -797,10 +953,11 @@ pages.budget = (limitKeys) => {
       const detail = Object.hasOwn(d.suggested.medians, key)
         ? 'Median ' + euro(d.suggested.medians[key])
         : 'Eigenes Limit'
+      const regular = sum(costSeries(key), (s) => s.monthly)
       const share = d.budgetPeriod.prorated && Object.hasOwn(d.budgetLimits, key)
         ? 'Im Zeitraum ' + euro(d.budgetLimits[key]) + ' laut Plan'
         : detail
-      return h`<div class="row">${budgetLink('limitDetails', key, key, share)}
+      return h`<div class="row">${budgetLink('limitDetails', key, key, regular ? share + ' · Regelmäßig ' + euro(regular) : share)}
           ${cash(key, '', v)}${ib('delLimit', 'x', 'Limit entfernen', key)}</div>`
     })}`
     for (const input of f.querySelectorAll('.budgetRows input')) {
@@ -808,22 +965,6 @@ pages.budget = (limitKeys) => {
       input.setAttribute('aria-label', name + ' in Euro')
     }
     update()
-  }
-  actions.limitDetails = (key) => {
-    const rows = budgetRows().filter(
-      (r) =>
-        r.bucket &&
-        (r.assignedBucket || d.bucketChoices[r.category].find((k) => Object.hasOwn(limits, k))) === key,
-    )
-    actions.matches(
-      rows,
-      key,
-      h`<div class="costSummary spread wrap"><b>${budgetDates()}</b><strong>${euro(sum(rows, (r) => -r.cents))}</strong></div>`,
-      async (params) => {
-        await changeBudgetItem('edit', params)
-        actions.limitDetails(key)
-      },
-    )
   }
   actions.incomeSuggestion = () => {
     f.elements.income.value = cashValue(d.income.monthly)
@@ -891,7 +1032,7 @@ function eligible(r) {
     r.cents < 0 &&
     !r.goal &&
     r.category !== 'Umbuchung' &&
-    (!topNoFixed || (!r.costKey && r.status !== 'confirmed')) &&
+    (!topNoFixed || !isFixedExpense(r)) &&
     (!topCat || r.category === topCat)
   )
 }

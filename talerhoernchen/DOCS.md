@@ -110,7 +110,17 @@ Für **Kategorie** und **Notiz** wählst du den Geltungsbereich getrennt. So kan
 - **Diese und künftige Buchungen** berücksichtigt auch alle passenden Buchungen, die du später importierst oder erfasst.
 - **Alle bisherigen und künftigen Buchungen** bezieht zusätzlich die bereits gespeicherten Buchungen aller Monate ein. Andere manuell zugewiesene Kategorien und Notizen bleiben erhalten.
 
-Die beiden letzten Optionen speichern eine Regel für denselben Zahlungspartner und dieselbe Zahlungsrichtung auf allen Konten. Maßgeblich ist der Name aus der Buchung. Eine Regel für Ausgaben an PayPal kann deshalb mehrere Händler betreffen. Erstattungen, Händlernamen und Logos bleiben dabei unverändert.
+Die beiden letzten Optionen speichern eine Regel für denselben Zahlungspartner und dieselbe Zahlungsrichtung auf allen Konten. Maßgeblich ist der Name aus der Buchung. Mit **Verwendungszweck enthält** kannst du die Regel zusätzlich auf einen bestimmten Vertrag oder Händler begrenzen. Lässt du das Feld leer, gilt die Regel für alle passenden Zahlungen an diesen Partner. Bei PayPal kann das mehrere Händler betreffen.
+
+**Beispiel mit zwei Verträgen bei den Stadtwerken**
+
+1. Öffne einen Abschlag für die Ladesäule und wähle „Mobilität“. Trage bei Bedarf „Ladesäule“ als Notiz ein.
+2. Wähle für Kategorie und Notiz jeweils den gewünschten Zeitraum. Gib unter **Verwendungszweck enthält** einen eindeutigen, wiederkehrenden Ausschnitt wie „VK 123456“ aus dieser Buchung ein. Der Text gilt für beide Regeln. Bei **Nur diese Buchung** entsteht für das betreffende Feld keine Regel.
+3. Tippe auf **Passende Buchungen prüfen**. Die Vorschau zeigt bisherige Treffer mit Datum, Betrag und Verwendungszweck. Prüfe, dass der Hausstrom fehlt, und speichere die Buchung.
+
+Groß- und Kleinschreibung, Satzzeichen und Abstände gleicht die App beim Vergleich an. Der Betrag darf sich ändern. Die Fixkostenerkennung nutzt die Textbedingung der Kategorieregel, um auch ähnlich hohe Abschläge auseinanderzuhalten. Eine reine Notizregel ändert die Fixkosten nicht.
+
+Eine neue Regel mit Text lässt eine bereits gespeicherte allgemeine Regel bestehen. Willst du diese eingrenzen, öffne sie unter **Einstellungen → Händler & Zuordnungsregeln**. Ergänze mit **UND** die Bedingung **Verwendungszweck enthält** und wähle bei Bedarf **Auch auf bestehende Buchungen anwenden**. Treffen mehrere Regeln zu, gilt pro Feld die zuletzt gespeicherte passende Regel. Manuelle Zuordnungen haben Vorrang.
 
 Wenn du eine automatisch zugewiesene Notiz änderst oder leerst, gilt das zunächst nur für diese Buchung. Mit **Notiz aus Regel übernehmen** stellst du die automatische Zuordnung wieder her. Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du die Notiz einer Regel ändern, ihre Bedingungen anpassen oder die Regel löschen.
 
@@ -225,19 +235,23 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 Wenn zum Beispiel ein Möbelkauf der Kategorie „Wohnen“ unter „Freizeit & Alltag“ erscheint, wähle für **Wohnen → Einzelbuchungen** den Posten **Wohnen & Nebenkosten**. Dort erscheint der Kauf im passenden Budgetzeitraum unter **Einzelbuchungen**. Er belastet das Alltagsbudget nicht mehr und erzeugt keine künftigen Zahlungen. Der laufende Monatsbetrag für die Miete bleibt gleich.
 
-Für Einzelbuchungen stehen auch die variablen Monatslimits zur Auswahl. Eine eigene Zuordnung hat Vorrang vor der automatischen Verteilung. Für regelmäßige Zahlungen wählst du zwischen **Wohnen & Nebenkosten** und **Sonstige Fixkosten**. Die manuelle Zuordnung einer bestimmten Serie hat Vorrang. Gespeicherte Planbeträge bleiben bestehen, bis du ein geändertes Budget übernimmst.
+Für Einzelbuchungen und regelmäßige Zahlungen stehen **Wohnen & Nebenkosten**, **Sonstige Fixkosten** und die Monatslimits zur Auswahl. Eigene Limits kannst du nach dem Speichern des Budgets auswählen. Die manuelle Zuordnung einer einzelnen Serie hat Vorrang vor der Zuordnung ihrer Kategorie.
+
+Soll ein monatlicher Ladesäulenabschlag das Mobilitätsbudget belasten, wähle **Mobilität** als Ausgabenkategorie und unter **Wöchentliche und monatliche Zahlungen** ebenfalls **Mobilität**. Lass **Einzelbuchungen** auf **Auto · Mobilität**, wenn Tankquittungen weiter wie bisher zählen sollen. Nach dem Speichern zählt jede Abbuchung einmal zum Mobilitätslimit. Die Wiederholung bleibt erhalten. Unter **Fixkosten → Im Monatslimit** kannst du bestätigte Serien weiterhin einsehen.
+
+Die Zuordnung ändert die Auswertung und den Budgetvorschlag sofort. Gespeicherte Planbeträge bleiben erhalten. Prüfe deshalb nach dem Verschieben die Beträge für **Sonstige Fixkosten** und **Mobilität** und speichere deinen Plan bei Bedarf mit **Budget übernehmen**.
 
 ### Fixkosten und Monatslimits
 
 Tippe im **Monatsplan** auf **Wohnen & Nebenkosten** oder **Sonstige Fixkosten**. Du siehst pro Zahlung den Empfänger, das Intervall, den Monatsbetrag und ob die Serie bestätigt ist. Ein weiterer Klick öffnet die zugehörigen Buchungen. In der Demo ergeben 1.350 € Miete, 215 € für die Stadtwerke und 35 € für Wasser zusammen 1.600 €.
 
-Über den **Stift** neben einer Zahlung kannst du die **Zuordnung ändern**. Wähle den passenden Fixkostenposten und tippe auf **Zuordnung speichern**. Die Auswahl gilt für diese Serie und künftige passende Buchungen. Andere Zahlungen an denselben Empfänger behalten ihre Zuordnung. **Automatisch** verwendet wieder die Kategorie der letzten Buchung. In beiden Fällen bleibt der Bestätigungsstatus der Serie erhalten.
+Über den **Stift** neben einer Zahlung kannst du die **Zuordnung ändern**. Wähle einen Fixkostenposten oder ein Monatslimit und tippe auf **Zuordnung speichern**. Die Auswahl gilt für diese Serie und künftige passende Buchungen. Andere Zahlungen an denselben Empfänger behalten ihre Zuordnung. **Automatisch** verwendet wieder die Zuordnung der Kategorie der letzten Buchung. In beiden Fällen bleibt der Bestätigungsstatus der Serie erhalten. Im Monatslimit findest du den Stift unter **Regelmäßige Zahlungen pro Monat**.
 
 Wähle **Variable Ausgabe** oder **Als Einzelbuchungen behandeln**, wenn die App eine Wiederholung irrtümlich erkannt hat. Damit beendest du die Wiederholung für die ganze Serie. Die Buchungen folgen wieder der Zuordnung für Einzelbuchungen und die zugehörigen Termine entfallen in der Kontoprognose.
 
 Ist nur die Kategorie einer einzelnen Buchung falsch, öffne **Letzte Buchung bearbeiten** oder wähle die Buchung in der Liste der Zahlung aus. Bei variablen Ausgaben kannst du direkt auf die Buchung tippen. Mit **Nur diese Buchung** bleibt die Korrektur auf diesen Umsatz beschränkt.
 
-Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Standardmäßig zählen Wohnen und Energie zu den Wohnkosten und die übrigen Serien mit diesen Intervallen zu den sonstigen Fixkosten. Ihre Buchungen werden aus den variablen Ausgaben herausgerechnet. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
+Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder bestätigten Monatsserie auf einem Haushaltskonto. Wöchentliche Beträge rechnet Talerhörnchen mit 52 Zahlungen pro Jahr auf einen Monat um. Standardmäßig zählen Wohnen und Energie zu den Wohnkosten und die übrigen Serien mit diesen Intervallen zu den sonstigen Fixkosten. Bei Zuordnung zu einem Monatslimit addiert die App den Monatsbetrag der Serie zum aufgerundeten Median der Einzelbuchungen. Umbuchungen und Sparraten bleiben außen vor. Für längere Intervalle kannst du eine Rücklage bilden.
 
 Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Erst **Budget übernehmen** ändert den gespeicherten Plan.
 
@@ -257,7 +271,7 @@ Für den Vorschlag wertet Talerhörnchen bei einem maßgeblichen Monatsgehalt bi
 
 Im **Alltagsbudget** zeigt jeder Balken, wie viel vom Kategorienlimit im gewählten Zeitraum übrig ist. Bei mehr als 20 % ist er **grün**, bei 20 % oder weniger **orange**. Sobald das Limit erreicht oder überschritten ist, bleibt der Balken leer und hat einen **roten** Rand.
 
-Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Von den Kategorienlimits gehen die seit Beginn gebuchten variablen Ausgaben ab. Zusätzlich begrenzt das [frei verfügbare Geld](#bis-zum-nächsten-gehalt) das Alltagsbudget. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Ohne erkannten Gehaltstermin verwendet der automatische Modus vorläufig den Kalendermonat mit bestätigten Zahlungen.
+Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Von den Kategorienlimits gehen die seit Beginn gebuchten Einzelzahlungen und Serien in diesen Limits ab. Für den verfügbaren Tagesbetrag berücksichtigt die App zusätzlich die noch offenen Zahlungen aus diesen Limits. Auch das [frei verfügbare Geld](#bis-zum-nächsten-gehalt) begrenzt das Alltagsbudget. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Ohne erkannten Gehaltstermin verwendet der automatische Modus vorläufig den Kalendermonat mit bestätigten Zahlungen.
 
 Beispiel für den 27. Dezember mit Gehalt am 22. Dezember und dem nächsten erwarteten Gehalt am 27. Januar. Von 600 € Kategorienlimits sind seit dem 22. Dezember 400 € ausgegeben. Im Plan bleiben **200 €**. Reicht das Geld nach Abzügen aus, ergibt das für die 31 verbleibenden Tage einschließlich heute **6,45 € pro Tag**.
 
@@ -265,11 +279,15 @@ Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplan
 
 Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **Monatsende**, **30 Tage**, **90 Tage** und **1 Jahr** zu wechseln. Bei **Vom 1. bis zum 1.** oder ohne bekannten Gehaltstermin öffnet sich die Prognose zum Monatsende.
 
-Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
+Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bestätigte Serien im Monatslimit belasten den Kontostand und das Restbudget am Zahlungstag. Bis Monatsende wird das Ausgabentempo der Einzelbuchungen aus den letzten sieben abgeschlossenen Tagen fortgeschrieben. Fehlen solche Buchungen oder beginnt ein neuer Monat, verteilt die App je Kategorie nur den Teil des aktuellen Monatslimits, der nach den regelmäßigen Zahlungen übrig bleibt.
+
+Tippe in der Übersicht oder in der Kontoprognose auf die **Kurve** oder auf ein Datum darunter. Die blaue Linie markiert den gewählten Tag. Unter der Kurve siehst du den erwarteten Kontostand am Tagesende, das verbleibende Alltagsbudget und die für diesen Tag geplanten Buchungen. Geschätzte variable Ausgaben stehen separat. Mit den Pfeilen wechselst du tageweise, mit **×** schließt du die Tagesdetails.
+
+Das **Restbudget** gilt für den Ausgabenzeitraum des gewählten Tages. Am ersten Tag eines neuen Zeitraums beginnt die Rechnung mit dessen Kategorienlimits. Steht ein fälliges Gehalt noch aus, bleibt die Prognose für das Restbudget offen.
 
 **Rot** zeigt, wann der gemeinsame Kontostand der Haushaltskonten unter 0 € fällt. Der rote Punkt markiert den ersten Minustag. In der Detailansicht siehst du den Saldo davor und die für diesen Tag erwarteten Zahlungen und variablen Ausgaben. Der Tiefstand kann später folgen. Lag schon der zuletzt erfasste Saldo im Minus, ist der Startpunkt rot.
 
-Die **orange gestrichelte Linie** markiert den ersten Tag, an dem die variablen Ausgaben voraussichtlich die Summe der Kategorienlimits übersteigen. Das kann auch bei positivem Kontostand passieren. Für das Alltagsbudget zählen die bereits gebuchten und die bis zum gewählten Stichtag geschätzten Ausgaben, höchstens bis zum Ende des laufenden Ausgabenzeitraums. Ist das Budget bereits überschritten, steht der Hinweis direkt unter der Kurve.
+Die **orange gestrichelte Linie** markiert den ersten Tag, an dem die variablen Ausgaben voraussichtlich die Summe der Kategorienlimits übersteigen. Das kann auch bei positivem Kontostand passieren. Die Warnung und die Zusammenfassung beziehen sich auf das Alltagsbudget des laufenden Ausgabenzeitraums. Ist das Budget bereits überschritten, steht der Hinweis direkt unter der Kurve.
 
 Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt braucht sie eine bestätigte Einkommensserie für das nächste Gehalt. Unbekannte Zahlungen, abweichende Buchungstage oder ein veralteter Saldo verändern das Ergebnis. Die Ansichten für andere Monate verwenden den jeweiligen Budgetplan und die aktuell hinterlegten Sparraten.
 

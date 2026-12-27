@@ -228,7 +228,10 @@ class IncomeTests(unittest.TestCase):
         points = forecast["points"]
         self.assertLess(points[1]["balance"], 0)
         self.assertEqual([p["budgetLeft"] for p in points[:5]], [1000, 0, -1000, -2000, -3000])
-        self.assertNotIn("budgetLeft", points[5])
+        self.assertEqual(forecast["budgetEnds"][:2], ["2026-12-31", "2027-01-31"])
+        self.assertEqual(points[5]["budgetLeft"], 30000)
+        self.assertEqual(points[35]["budgetLeft"], 0)
+        self.assertGreaterEqual(forecast["budgetEnds"][-1], points[-1]["date"])
         self.assertEqual(ledger.overview(self.data, NOW, budget_offset=-1)["forecast"], forecast)
 
     def test_forecast_includes_late_secondary_salary_until_selected_payday(self):
@@ -275,6 +278,7 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(self.view()["payday"]["days"], 0)
         self.assertEqual(self.view()["allowance"]["days"], 0)
         self.assertIsNone(self.view()["budgetPeriod"]["end"])
+        self.assertEqual(self.view()["forecast"]["budgetEnds"], [])
         self.assertFalse(any("budgetLeft" in p for p in self.view()["forecast"]["points"]))
         self.assertNotIn("daily", self.view()["allowance"])
         late = self.view(date(2026, 12, 28))["payday"]
@@ -332,6 +336,10 @@ class IncomeTests(unittest.TestCase):
             self.assertEqual(v["budgetLimits"], {"Kino": amount})
             self.assertEqual(v["allowance"]["left"], amount)
             self.assertEqual(v["forecast"]["budgetLeft"], 60001 - 60001 * 26 // 31 + 31003 * 9 // 31)
+            if offset == 1:
+                first = next(p for p in v["forecast"]["points"] if p["date"] == start)
+                self.assertEqual(first["budgetLeft"], amount + first["variable"])
+                self.assertEqual(v["forecast"]["budgetEnds"][1], end)
         self.assertEqual(self.view()["budgetLimits"], self.view(date(2027, 1, 2))["budgetLimits"])
         self.assertEqual(self.data, before)
 

@@ -323,6 +323,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     return jsonify(state_for(active.vault.data, current, fields))
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
+                elif action == "preview-assignment":
+                    return jsonify(matches=ledger.preview_assignment(active.vault.data, fields))
                 elif action in ("csv-preview", "csv-import", "csv-cancel"):
                     if demo:
                         return jsonify(error="CSV-Import ist nur im persönlichen Tresor verfügbar."), 403
