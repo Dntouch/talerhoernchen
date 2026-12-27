@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.8
+
+- **Bis zum nächsten Gehalt** zeigt in der Übersicht, wie viel du insgesamt, heute und pro Tag ausgeben kannst. Die Rechnung berücksichtigt auch über den Monatswechsel hinweg Kindergeld, regelmäßige Abbuchungen, offene Sparraten und virtuell reserviertes Geld.
+- Talerhörnchen schätzt den Zahltag je Arbeitgeber aus bisherigen Gehaltseingängen. Bei einem erkennbaren Muster berücksichtigt die App vorgezogene Zahlungen vor dem Wochenende. Sobald das Gehalt gebucht ist, beginnt der neue Zeitraum.
+- Tippe auf den Betrag, um die einzelnen Zahlungen und automatisch erkannten Wiederholungen zu prüfen. Droht vor dem nächsten Eingang ein Engpass, siehst du Datum und Fehlbetrag. Die bisherige Monatsrechnung findest du unter **Alltag im Monatsplan**.
+
 ## 0.5.7
 
 - Unter **Umsätze → Zeitraum** kannst du den ersten und letzten Buchungstag frei wählen oder eine Grenze offenlassen. Die Liste zeigt sofort alle passenden Buchungen mit Anzahl und Summe.

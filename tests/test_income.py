@@ -29,6 +29,108 @@ class IncomeTests(unittest.TestCase):
     def view(self, day=NOW):
         return ledger.overview(self.data, day)
 
+    def test_payday_detects_salary_child_and_bills_without_confirmation(self):
+        for m, day in [(9, 23), (10, 22), (11, 23)]:
+            self.book(m, 300000, day=day)
+            self.book(m, 50000, "Kindergeld", "Familienkasse", day=15)
+            self.book(m, -90000, "Miete", "Hausverwaltung", day=12)
+            self.book(m, -7400, "Telefon", "Anbieter", day=20)
+            self.book(m, -20000, "Versicherung", "Versicherer", day=23)
+            self.book(m, 100000, "Eingang", "Unbekannt", day=11)
+        self.data["accounts"][self.key]["balance"] = 100000
+        before = self.view(date(2026, 12, 10))
+        p = before["payday"]
+        self.assertEqual((p["date"], p["days"]), ("2026-12-23", 13))
+        self.assertEqual([e["cents"] for e in p["events"]], [-90000, 50000, -7400])
+        self.assertTrue(all(e["suggested"] for e in p["events"]))
+        self.assertEqual(p["events"][1]["incomeType"], "child")
+        # Until the 15th only 100 euros can be spent over five days.
+        self.assertEqual((p["total"], p["available"], p["daily"]), (52600, 10000, 2000))
+        self.assertFalse(before["forecast"]["events"])
+        self.assertFalse(self.data["series"])
+
+        self.book(12, -90000, "Miete", "Hausverwaltung", day=12)
+        self.book(12, 50000, "Kindergeld", "Familienkasse", day=14)
+        self.data["accounts"][self.key]["balance"] = 60000
+        after = self.view(date(2026, 12, 14))["payday"]
+        self.assertEqual([e["cents"] for e in after["events"]], [-7400])
+        self.assertEqual((after["total"], after["available"], after["daily"]), (52600, 52600, 5844))
+
+    def test_payday_early_salary_funds_next_cycle_across_new_year(self):
+        for m, day in [(9, 28), (10, 28), (11, 27), (12, 22)]:
+            self.book(m, 300000, day=day)
+        bill = self.book(12, -80000, "Miete", "Hausverwaltung", day=2)
+        child = self.book(12, 50000, "Kindergeld", "Familienkasse", day=15)
+        for key in (bill, child):
+            ledger.edit(self.data, key, dict(period="month"))
+        ledger.change(self.data, "goal", dict(name="Urlaub", kind="plan", rate=1500), NOW)
+        ledger.change(
+            self.data,
+            "goal",
+            dict(name="Sparplan", kind="plan", rate=5000, account="external", day=30),
+            NOW,
+        )
+        self.data["accounts"][self.key]["balance"] = 303000
+        v = self.view()
+        self.assertEqual(v["income"]["salaryHeld"], 300000)
+        p = v["payday"]
+        self.assertEqual((p["date"], p["days"]), ("2027-01-28", 32))
+        self.assertEqual([e["cents"] for e in p["events"]], [-5000, -80000, 50000])
+        self.assertEqual((p["total"], p["available"]), (266500, 216500))
+
+    def test_payday_observed_weekend_pattern_and_early_booking(self):
+        # The 20th fell on a Sunday in September and on a Saturday in June.
+        for m, day in [(6, 19), (7, 20), (8, 20), (9, 18), (10, 20), (11, 20)]:
+            salary = self.book(m, 250000, day=day)
+        day = date(2026, 12, 17)
+        self.assertEqual(self.view(day)["payday"]["date"], "2026-12-18")
+        ledger.edit(self.data, salary, dict(period="month"))
+        self.assertEqual(self.view(day)["forecast"]["events"][0]["date"], "2026-12-18")
+        self.book(12, 250000, day=17)
+        self.assertEqual(self.view(day)["payday"]["date"], "2027-01-20")
+
+    def test_payday_does_not_spend_a_late_credit_or_hide_a_shortfall(self):
+        pay = self.book(11, 300000, day=28)
+        late = self.book(11, 50000, "Kindergeld", "Familienkasse", day=12)
+        rent = self.book(11, -150000, "Miete", "Hausverwaltung", day=17)
+        credit = self.book(11, 75000, "Unterhalt", "Familie", day=20)
+        for key in (pay, late, rent, credit):
+            ledger.edit(self.data, key, dict(period="month"))
+        p = self.view(date(2026, 12, 16))["payday"]
+        self.assertEqual([e["cents"] for e in p["events"]], [-150000, 75000])
+        self.assertEqual((p["shortfall"], p["lowDate"]), (26600, "2026-12-17"))
+        self.assertEqual((p["total"], p["available"], p["daily"]), (48400, 0, 0))
+
+    def test_payday_releases_virtual_reserve_when_linked_bill_is_paid(self):
+        salary = self.book(12, 300000, day=3)
+        ledger.edit(self.data, salary, dict(period="month"))
+        bill = self.book(6, -30000, "Beitrag", "Verein", day=29)
+        ledger.edit(self.data, bill, dict(period="half"))
+        ledger.change(
+            self.data,
+            "goal",
+            dict(name="Verein", kind="reserve", due="2026-12-29", target=30000, opening=30000, bill=bill),
+            NOW,
+        )
+        p = self.view()["payday"]
+        self.assertEqual([e["cents"] for e in p["events"]], [-30000])
+        self.assertEqual((p["reserved"], p["available"], p["total"]), (0, 93400, 93400))
+
+    def test_payday_needs_a_salary_and_stops_at_first_unbooked_payday(self):
+        for m in (9, 10, 11):
+            self.book(m, 51800, "Kindergeld", "Familienkasse", day=28)
+        self.assertIsNone(self.view()["payday"])
+        for m in (9, 10, 11):
+            self.book(m, 320000, day=30)
+            second = self.book(m, 220000, name="Werkstatt", day=27)
+        self.assertEqual(self.view(date(2026, 12, 26))["payday"]["days"], 1)
+        self.assertEqual(self.view()["payday"]["days"], 0)
+        late = self.view(date(2026, 12, 28))["payday"]
+        self.assertLess(late["days"], 0)
+        self.assertNotIn("total", late)
+        ledger.edit(self.data, second, dict(period="month", status="ignored"))
+        self.assertEqual(self.view()["payday"]["date"], "2026-12-30")
+
     def test_late_salary_stays_out_of_allowance_until_january(self):
         self.data["budgets"]["2026-01"] = dict(
             income=300000, fixed=50000, housing=100000, limits={"Freizeit": 60000}

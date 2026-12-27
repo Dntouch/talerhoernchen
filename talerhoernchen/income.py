@@ -1,5 +1,6 @@
 """Local classification and cautious monthly estimates for incoming transactions."""
 
+import calendar
 import re
 from collections import defaultdict
 from datetime import date, timedelta
@@ -223,6 +224,32 @@ def bonus_suggestions(rows, current):
     return offers, sorted(seasonal, key=lambda x: x["month"])
 
 
+def previous_friday(day):
+    """Keep the payment in its calendar month, as required by monthly_series."""
+    earlier = day - timedelta(days=max(0, day.weekday() - 4))
+    return earlier if earlier.month == day.month else day
+
+
+def salary_pattern(dates, typical):
+    """Only assume early weekend payments if they explain the history better."""
+    if len(dates) < 3:
+        return typical, False
+    # A Friday can stand for Saturday or Sunday. Prefer the median on ties.
+    def error(day, early):
+        total = 0
+        for actual in dates:
+            last = calendar.monthrange(actual.year, actual.month)[1]
+            expected = actual.replace(day=min(day, last))
+            if early:
+                expected = previous_friday(expected)
+            total += abs((actual - expected).days)
+        return total
+
+    candidates = range(typical, min(31, typical + 2) + 1)
+    best = min(candidates, key=lambda day: error(day, True))
+    return (best, True) if error(best, True) < error(typical, False) else (typical, False)
+
+
 def monthly_series(data, rows, current):
     """Match one payment per calendar month, independently of a change in salary."""
     from ledger import shift
@@ -260,8 +287,14 @@ def monthly_series(data, rows, current):
         recent = selected[:3]
         last = date.fromisoformat(recent[0]["date"])
         due = shift(last.replace(day=1), "month")
-        pay_day = round(median(int(r["date"][-2:]) for r in selected[:6]))
+        dates = [date.fromisoformat(r["date"]) for r in selected[:6]]
+        pay_day = round(median(d.day for d in dates))
+        early = False
+        if kind == "salary":
+            pay_day, early = salary_pattern(dates, pay_day)
         due = due.replace(day=min(pay_day, (shift(due, "month") - timedelta(days=1)).day))
+        if early:
+            due = previous_friday(due)
         if state == "suggested":
             if len(recent) < 3 or due < current - timedelta(days=7):
                 continue
@@ -287,6 +320,7 @@ def monthly_series(data, rows, current):
                     period="month",
                     status=state,
                     payDay=pay_day,
+                    earlyWeekend=early,
                 )
             )
     return result

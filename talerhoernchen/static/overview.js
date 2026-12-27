@@ -49,6 +49,7 @@ import {
   render,
 } from './core.js'
 import { balanceTile, household } from './balances.js'
+import { paydayCard } from './payday.js'
 import { editBooking } from './bookings.js'
 import { shopWatch, watchBanner } from './watches.js'
 
@@ -241,7 +242,7 @@ function metrics({ usable, daily, days }) {
   return h`<div class="metrics">
     ${balanceTile()}
     ${metric('Monatseinkommen', 'Einkommen', d.plan.income, child && d.plan.income === d.income.monthly ? 'Plan inkl. ' + euro(child) + ' Kindergeld' : 'Im Budget geplant', 'banknote', 'income')}
-    ${metric('Alltagsbudget verfügbar', 'Alltag übrig', usable, euro(daily) + ' pro Tag', 'shopping-basket', '', 'allowanceDetails')}
+    ${metric('Alltag im Monatsplan', 'Monatsplan', usable, euro(daily) + ' pro Tag', 'shopping-basket', '', 'allowanceDetails')}
     ${metric('Monatsendprognose', 'Monatsende', end.balance, euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer', 'chart-line', 'forecast')}
   </div>`
 }
@@ -267,6 +268,7 @@ pages.home = () => {
     ${watchBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available)}
+    ${!past && paydayCard()}
     <div class="homegrid">
       ${
         past

@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.7 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.8 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -26,6 +26,7 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 ## In der Demo ausprobieren
 
 - **Übersicht** zeigt am 27. Dezember 2026 noch 370 € Alltagsbudget bei 5.500 € geplantem Nettoeinkommen inklusive Kindergeld. Die Prognose rechnet von 910 € Kontostand mit 40 € Fixkosten, 100 € offener Sparrate und 150 € variablen Ausgaben bis zum Monatsende. Es bleiben voraussichtlich 620 €.
+- **[Bis zum nächsten Gehalt](talerhoernchen/DOCS.md#bis-zum-nächsten-gehalt)** zeigt in der Demo 770 € für fünf Tage. Die App zieht die offene Internetrechnung und die Sparrate ab. Tippe auf den Betrag, um die Rechnung zu sehen.
 - Tippe auf **Kontostand**, um [die einzelnen Konten und ihren Stand](docs/kontostaende.png) zu sehen. Fürs Budget zählt das Girokonto. Mit Tagesgeld und Kinderkonten liegen die Salden zusammen bei 8.475 €. Aktualisierungen erfolgen manuell.
 - **Fixkosten** schlägt einen vierteljährlichen Beitrag vor. Bestätige den Sportverein und wähle **Rücklage bilden**. In der 90-Tage-Prognose erscheint die Rechnung einmal.
 - **Top-Zahlungsempfänger** fasst unterschiedliche Buchungstexte zusammen. Blende Fixkosten aus, wähle den Zeitraum oder öffne die zugrunde liegenden Umsätze.

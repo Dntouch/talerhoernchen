@@ -284,15 +284,21 @@ def goals_at(data, rows, moves, asof):
     return goals
 
 
-def schedule(rows, series, start, end):
+def schedule(rows, series, start, end, *, estimates=False):
     by_id = {r["id"]: r for r in rows}
     out = []
     for group in series:
-        if group["status"] != "confirmed":
-            continue
         row = by_id[group["last"]]
         if not row["household"]:
             continue
+        if group["status"] != "confirmed":
+            # Only the payday estimate includes detected bills and child benefit.
+            if not (
+                estimates
+                and group["status"] == "suggested"
+                and (row["cents"] < 0 or row.get("incomeType") == "child")
+            ):
+                continue
         anchor = date.fromisoformat(by_id[group["id"]]["date"])
         period = group["period"]
         due = date.fromisoformat(group["due"])
@@ -301,22 +307,27 @@ def schedule(rows, series, start, end):
             anchor = date(due.year, 1, group["payDay"])
         if "expected" in group:
             row = dict(row, cents=group["expected"])
+
+        def occurrence(index):
+            day = shift(anchor, period, index)
+            return earnings.previous_friday(day) if group.get("earlyWeekend") else day
+
         n = distance(due, anchor, period)
         if due < start:
             # One overdue obligation stays visible until reconciled.
             out.append((start, row, True))
             n = max(n + 1, distance(start, anchor, period))
-            due = shift(anchor, period, n)
+            due = occurrence(n)
         while due <= end:
             if due >= start:
                 out.append((due, row, False))
             n += 1
-            due = shift(anchor, period, n)
+            due = occurrence(n)
     return sorted(out, key=lambda x: x[0])
 
 
-def forecast(rows, series, goals, current, balance, plan, salary_held=0):
-    end = current + timedelta(days=365)
+def planned_payments(rows, series, goals, current, end, *, estimates=False):
+    """Scheduled cash flows before any estimate of discretionary spending."""
     calendar_days = defaultdict(Counter)
     events = []
     linked = {}
@@ -324,17 +335,20 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
     salaries = Counter()
     reserved = 0
 
-    def event(day, amount, kind, name, overdue=False):
+    def event(day, amount, kind, name, overdue=False, **details):
         if amount and day <= end:
             calendar_days[day][kind] += amount
             events.append(
-                dict(date=day.isoformat(), cents=amount, kind=kind, name=name, overdue=overdue)
+                dict(date=day.isoformat(), cents=amount, kind=kind, name=name, overdue=overdue, **details)
             )
 
-    for when, row, late in schedule(rows, series, current, end):
+    for when, row, late in schedule(rows, series, current, end, estimates=estimates):
         if row["cents"] > 0 and late:
             continue
-        event(when, row["cents"], "income" if row["cents"] > 0 else "fixed", row["shop"], late)
+        details = {}
+        if estimates:
+            details = dict(suggested=row["status"] == "suggested", incomeType=row.get("incomeType"))
+        event(when, row["cents"], "income" if row["cents"] > 0 else "fixed", row["shop"], late, **details)
         if row.get("forNextMonth"):
             salaries[when] += row["cents"]
         linked.setdefault(row["series"], when)
@@ -365,6 +379,15 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
                 remaining -= rate
             event(when, -rate, "saving", goal["name"])
 
+    events.sort(key=lambda x: x["date"])
+    return calendar_days, events, reserved, releases, salaries
+
+
+def forecast(rows, series, goals, current, balance, plan, salary_held=0):
+    end = current + timedelta(days=365)
+    calendar_days, events, reserved, releases, salaries = planned_payments(
+        rows, series, goals, current, end
+    )
     # Recent spending sets the near-term pace. Later months use the planned limits.
     last_week = current - timedelta(days=7)
     recent = [
@@ -407,9 +430,50 @@ def forecast(rows, series, goals, current, balance, plan, salary_held=0):
         )
     return dict(
         points=points,
-        events=sorted(events, key=lambda x: x["date"]),
+        events=events,
         pace=pace,
         openingReserved=opening_reserved,
+    )
+
+
+def until_payday(rows, series, goals, current, balance, sources):
+    """Spendable cash through the day before the next household salary."""
+    salary = min(
+        (s for s in sources if s["kind"] == "salary" and s["period"] in ("month", "week")),
+        key=lambda s: s["due"],
+        default=None,
+    )
+    if not salary:
+        return None
+    due = date.fromisoformat(salary["due"])
+    days = (due - current).days
+    result = dict(source=salary["id"], date=salary["due"], days=days)
+    # Never assume a missing salary has arrived or roll straight into another cycle.
+    if days <= 0:
+        return result
+    flows, events, reserved, releases, _ = planned_payments(
+        rows, series, goals, current, due - timedelta(days=1), estimates=True
+    )
+    # An already booked salary funds this cycle even before the calendar month changes.
+    cash = balance - reserved
+    lowest = daily = cash
+    low_day = current
+    for n in range(1, days + 1):
+        day = current + timedelta(days=n - 1)
+        cash += sum(flows[day].values()) + releases[day]
+        if cash < lowest:
+            lowest, low_day = cash, day
+        # A constant daily amount must fit every prefix, including before child benefit.
+        daily = min(daily, cash // n)
+    return dict(
+        **result,
+        events=events,
+        reserved=reserved - sum(v for day, v in releases.items() if day < due),
+        total=cash,
+        available=max(0, lowest),
+        daily=max(0, daily),
+        shortfall=max(0, -lowest),
+        lowDate=low_day.isoformat(),
     )
 
 
@@ -487,6 +551,7 @@ def report(data, rows, series, current, month):
         income=earnings_view,
         suggested=proposed,
         spending=spending,
+        payday=until_payday(rows, series, goals, current, balance, earnings_view["sources"]),
         allowance=allowance(plan, spending, projection, balance, current, month),
         categoryAssignments=assignments,
         categoryDefaults={

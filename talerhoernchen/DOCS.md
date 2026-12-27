@@ -138,6 +138,18 @@ Der **Stand** stammt bei CSV aus dem Dateikopf und bei FinTS aus dem gebuchten B
 
 Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen von Buchungen. Du kannst einen unveränderten Saldo im Kontodialog mit **Saldo heute geprüft** bestätigen. Eine Umbenennung allein ändert den Stand nicht.
 
+## Bis zum nächsten Gehalt
+
+Auf der **Übersicht** im laufenden Monat siehst du, wie viel vom aktuellen Haushaltsguthaben bis zum Tag vor dem nächsten Gehalt übrig bleibt. Tippe auf **Bis zum nächsten Gehalt**, um die einzelnen Beträge und Termine zu prüfen. Das nächste Gehalt selbst gehört schon zum neuen Zeitraum.
+
+Talerhörnchen erkennt monatliche Gehälter je Konto und Arbeitgeber normalerweise nach drei aufeinanderfolgenden Eingängen. Es verwendet bis zu sechs Buchungstage. Passt eine Vorziehung auf den Freitag vor einem Wochenende besser zu den bisherigen Zahlungen, berücksichtigt die App dieses Muster. Feiertage können den Termin zusätzlich verschieben. Sobald ein früheres Gehalt gebucht und eingelesen ist, rechnet die App bis zum nächsten Termin weiter. Bei mehreren Gehältern zählt der früheste Termin einer monatlichen oder wöchentlichen Serie.
+
+Für diese Schätzung zählen bestätigte Zahlungen, automatisch erkannte regelmäßige Abbuchungen und Kindergeld, offene externe Sparraten und virtuell reserviertes Geld. Unbestätigte Zahlungen sind als **Automatisch erkannt** markiert. Du kannst sie unter **Fixkosten** prüfen und falsche Wiederholungen ablehnen. Überfällige Eingänge zählen erst nach der Buchung. Prüfe deshalb auch den Stand der Haushaltskonten. Fehlt noch eine Gehaltsserie, kannst du weitere Monate importieren oder bei einem Gehalt **Wiederholung → Monatlich** wählen.
+
+Beispiel für den 10. eines Monats mit Gehalt am 23. Auf dem Konto liegen 1.000 €. Am 12. gehen 900 € Miete ab, am 15. kommen 500 € Kindergeld und am 20. gehen 74 € fürs Telefon ab. Damit bleiben **526 € insgesamt**. Bis zum Kindergeld kannst du davon **100 €** ausgeben. Für die ersten fünf Tage sind das höchstens **20 € pro Tag**. Nach dem Eingang berechnet die App den Tagesbetrag neu. Droht schon ohne weitere Ausgaben ein Engpass, zeigt sie Datum und Fehlbetrag.
+
+**Alltag im Monatsplan** berücksichtigt zusätzlich die Kategorienlimits und reserviert spätes Gehalt gegebenenfalls für den Folgemonat. **Bis zum nächsten Gehalt** rechnet mit dem bereits gebuchten Gehalt auch über den Monatswechsel hinweg und kann den freien Puffer enthalten.
+
 ## Einnahmen prüfen
 
 Tippe auf **Monatseinkommen** in der Übersicht (mobil **Einkommen**) oder auf **Einnahmen prüfen** im Budget. Wähle den Monat für die gebuchten Eingänge und den Verlauf über sechs oder zwölf Monate. Ein Balken öffnet die zugehörigen Buchungen. **Monatlich planbar** zeigt immer den aktuellen Vorschlag für die Haushaltskonten. CSV, FinTS und manuell erfasste Buchungen werden gleich ausgewertet. Für vorhandene Umsätze reicht das Öffnen des Tresors nach dem Update.
@@ -158,7 +170,7 @@ Die App kann ein früheres Gehalt erkennen, auch wenn sie dafür keine laufende 
 
 ### Gehalt am Monatsende
 
-Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie, den gerundeten Median von bis zu sechs Buchungstagen. Ab dem 25. zählt das reguläre Gehalt für den Folgemonat. So kann auch eine vor Weihnachten vorgezogene Überweisung für Januar reserviert bleiben.
+Öffne unter **Einnahmen → Monatlich planbar** eine Gehaltsserie. Unter **Budgetmonat für das Gehalt** kannst du für jeden Arbeitgeber **Eingangsmonat** oder **Folgemonat** wählen. Die Voreinstellung **Automatisch** verwendet den üblichen Zahltag der monatlichen Serie. Grundlage ist der gerundete Median von bis zu sechs Buchungstagen mit einer möglichen Korrektur für [vorgezogene Zahlungen am Wochenende](#bis-zum-nächsten-gehalt). Ab dem 25. zählt das reguläre Gehalt für den Folgemonat. So kann auch eine vor Weihnachten vorgezogene Überweisung für Januar reserviert bleiben.
 
 Das Gehalt erscheint am Buchungstag im Kontostand und im Einkommensverlauf. Die App reserviert den regulären Anteil für den Folgemonat nur rechnerisch. Am Ersten entfällt die Reservierung automatisch. Die App erzeugt keine weitere Buchung. Ausgewiesene und zur Prüfung vorgeschlagene Sonderanteile, Kindergeld und Erstattungen werden dafür nicht reserviert.
 
@@ -214,7 +226,7 @@ Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ih
 
 Für den Vorschlag verwendet Talerhörnchen den Median der variablen Ausgaben aus bis zu zwölf vergangenen Monaten mit Buchungen. Der laufende Monat und ein unvollständiger erster Monat bleiben nach Möglichkeit außen vor. Fehlt Historie, dient der jüngste erfasste Monat als Ausgangspunkt. Lücken im Datenbestand können die Schätzung verzerren. Variable Limits werden auf die nächsten 50 € aufgerundet.
 
-Tippe in der Übersicht auf **Alltagsbudget verfügbar** oder **Berechnung anzeigen**. Der Monatsplan läuft vom Ersten bis zum letzten Kalendertag. Von der Summe der Monatslimits gehen die bisherigen variablen Ausgaben ab. Zusätzlich prüft die App für jeden verbleibenden Tag, wie viel vom Kontostand nach bestätigten Zahlungen, offenen externen Sparraten, virtuellen Reservierungen und [Gehalt für den Folgemonat](#gehalt-am-monatsende) gedeckt bleibt. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Der kleinere Restbetrag ist verfügbar, mindestens 0 €. Der **Tagesbetrag** verteilt ihn auf die Tage einschließlich heute und rundet auf volle Cent ab.
+Tippe in der Übersicht auf **Alltag im Monatsplan** oder **Berechnung anzeigen**. Der Monatsplan läuft vom Ersten bis zum letzten Kalendertag. Von der Summe der Monatslimits gehen die bisherigen variablen Ausgaben ab. Zusätzlich prüft die App für jeden verbleibenden Tag, wie viel vom Kontostand nach bestätigten Zahlungen, offenen externen Sparraten, virtuellen Reservierungen und [Gehalt für den Folgemonat](#gehalt-am-monatsende) gedeckt bleibt. Ein späterer Eingang kann einen früheren Engpass nicht ausgleichen. Der kleinere Restbetrag ist verfügbar, mindestens 0 €. Der **Tagesbetrag** verteilt ihn auf die Tage einschließlich heute und rundet auf volle Cent ab.
 
 Beispiel für den 27. Dezember mit fünf verbleibenden Tagen und ohne weitere Verpflichtungen. Von 600 € Monatslimits sind 400 € ausgegeben. Im Plan bleiben 200 €. Von 3.030 € Kontostand sind 3.000 € Gehalt für Januar reserviert. Damit sind noch **30 € verfügbar**, also **6 € pro Tag**.
 

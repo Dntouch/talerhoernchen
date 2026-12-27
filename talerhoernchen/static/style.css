@@ -1952,6 +1952,61 @@ input:invalid:focus {
   }
 }
 
+.payday {
+  padding: 15px 20px;
+  margin-bottom: 16px;
+  border: 1px solid #a6d9c6;
+  border-radius: 16px;
+  color: var(--teal);
+  background: #e3f8ee;
+  box-shadow: var(--shadow);
+}
+.payday:hover {
+  border-color: var(--teal);
+}
+.payday.amber {
+  border-color: #e9c786;
+  background: #fff1d2;
+  color: #854c00;
+}
+.payday.pending {
+  background: white;
+  border-color: var(--line);
+}
+.paydayInfo {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1.5fr;
+  align-items: center;
+  gap: 6px 16px;
+}
+.paydayInfo strong {
+  font-size: 1.65rem;
+}
+.paydayInfo b {
+  font-size: 1.08rem;
+}
+.payday small {
+  color: inherit;
+}
+@media (max-width: 700px) {
+  .payday {
+    padding: 13px 15px;
+    margin-bottom: 13px;
+  }
+  .paydayInfo {
+    grid-template-columns: 1fr;
+  }
+  .paydayInfo > span:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+  .paydayInfo > span:last-child b {
+    font-size: 0.96rem;
+  }
+}
+
 /* Current balances and the three monthly planning figures */
 .metrics {
   display: grid;
