@@ -463,6 +463,8 @@ def test_csv(page, url):
 
 def test_security(page, url):
     page.goto(url + "legacy/")
+    page.wait_for_selector("h1:has-text('Tresor öffnen')")
+    assert not page.locator('#unlock [name=again], [data-act="demo"]').count()
     page.fill("#unlock [name=password]", OLD)
     page.click("#unlock button[type=submit]")
     click(page, "exitSetup")
@@ -569,6 +571,12 @@ if __name__ == "__main__":
         old_root = Path(folder) / "legacy"
         old_root.mkdir()
         legacy(old_root / "konto.vault")
+        # Simulate a Home Assistant update with the demo setting back at its default.
+        installed = create_app(old_root, demo=True)
+
+        def ingress(environ, start_response):
+            return installed(dict(environ, REMOTE_ADDR="172.30.32.2"), start_response)
+
         app = DispatcherMiddleware(
             NotFound(),
             {
@@ -576,7 +584,7 @@ if __name__ == "__main__":
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
                 "/history": create_app(history_root, False, True),
-                "/legacy": create_app(old_root, False, True),
+                "/legacy": ingress,
             },
         )
         server = create_server(app, host="127.0.0.1", port=0)

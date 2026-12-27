@@ -335,9 +335,15 @@ class CSVApiTests(unittest.TestCase):
         snapshot = self.post("vault-backup").data
         self.post("lock")
 
-        # A fresh app must read the persisted entries without needing either CSV again.
-        self.client = app.create_app(self.root, demo=False).test_client()
+        # An update may start with the default demo option again.
+        self.client = app.create_app(self.root).test_client()
         self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        info = self.client.get("/api/info").json
+        self.assertFalse(info["demo"])
+        self.assertTrue(info["exists"])
+        self.assertEqual(self.post("state").status_code, 401)
+        self.assertEqual(self.post("reset-demo").status_code, 401)
+        self.assertEqual((self.root / "konto.vault").read_bytes(), snapshot)
         self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test").json["token"]
         reopened = self.post("state").json
         self.assertEqual(len(reopened["entries"]), 3)

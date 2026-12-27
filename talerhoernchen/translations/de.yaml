@@ -1,10 +1,10 @@
 configuration:
   demo:
     name: Demomodus
-    description: Zeigt getrennte Beispieldaten. Für CSV-Import und eigene Konten ausschalten und den verschlüsselten Tresor einrichten.
+    description: Zeigt Beispieldaten, solange noch kein Tresor vorhanden ist. Zum Einrichten ausschalten. Bei vorhandenem Tresor startet die App immer mit der Passwortabfrage.
   history_days:
     name: Zeitraum pro FinTS-Abruf in Tagen
     description: Die verfügbare Historie hängt von der Bank ab. Vorhandene Buchungen bleiben gespeichert.
   fints:
     name: FinTS-Abruf freischalten
-    description: Nur außerhalb der Demo. Manueller Abruf mit PIN und eigener Produkt-ID. Noch nicht mit einem echten Konto erprobt.
+    description: Erfordert einen ausgeschalteten Demomodus in der Konfiguration. Manueller Abruf mit PIN und eigener Produkt-ID. Noch nicht mit einem echten Konto erprobt.

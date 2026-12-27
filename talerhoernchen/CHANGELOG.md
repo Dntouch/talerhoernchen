@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.4
+
+- Findet Talerhörnchen in Home Assistant einen vorhandenen Tresor, erscheint beim Start direkt **Tresor öffnen**. Das gilt auch nach einem Update, wenn der Demomodus in der Konfiguration wieder eingeschaltet ist.
+- Passwort und gegebenenfalls Schlüsseldatei bleiben erforderlich. Die App ändert weder den Tresor noch die Einstellungen. Für FinTS muss der Demomodus in der Konfiguration ausdrücklich ausgeschaltet sein.
+
 ## 0.5.3
 
 - Wenn nach einem CSV-Import beim Entsperren „Bitte die Eingaben prüfen“ erschien, konnte eine Buchung über 0,00 € die Übersicht blockieren. Aktualisiere die bestehende App und öffne den Tresor wie gewohnt. Beide Importe bleiben erhalten. Ein erneuter Import ist dafür nicht nötig.

@@ -185,11 +185,16 @@ class Session:
 
 
 def create_app(folder, demo=True, local=False, days=90, fints=False):
+    vault_path = Path(folder) / "konto.vault"
+    # FinTS still requires an explicit opt-out of demo in Home Assistant.
     fints = fints and not demo and not local
+    # A reset option must not hide an installed vault. Keep local --demo isolated.
+    if not local and demo and vault_path.exists():
+        demo = False
     app = Flask(__name__)
     app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 196608
-    active = Session(Path(folder) / "konto.vault", demo, days)
+    active = Session(vault_path, demo, days)
     app.extensions["active"] = active
 
     @app.before_request

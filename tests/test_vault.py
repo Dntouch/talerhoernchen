@@ -32,6 +32,51 @@ def legacy(path):
     return data
 
 
+class Startup(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "konto.vault"
+
+    def info(self, *, demo=True, local=False):
+        server = app.create_app(self.path.parent, demo=demo, local=local, fints=True)
+        client = server.test_client()
+        client.environ_base["REMOTE_ADDR"] = "127.0.0.1" if local else "172.30.32.2"
+        return client.get("/api/info").json
+
+    def test_existing_vault_takes_priority_without_enabling_bank_access(self):
+        vault.Vault(self.path).open(NEW, ledger.empty(), file=FILE)
+        original = self.path.read_bytes()
+        info = self.info()
+        self.assertFalse(info["demo"])
+        self.assertTrue(info["exists"])
+        self.assertTrue(info["keyfile"])
+        self.assertFalse(info["fints"])
+        self.assertTrue(self.info(demo=False)["fints"])
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_invalid_vault_is_not_hidden_by_demo_or_setup(self):
+        self.path.write_bytes(b"invalid")
+        info = self.info()
+        self.assertFalse(info["demo"])
+        self.assertTrue(info["exists"])
+        self.assertEqual(self.path.read_bytes(), b"invalid")
+
+    def test_new_install_and_explicit_local_demo(self):
+        self.assertTrue(self.info()["demo"])
+        setup = self.info(demo=False)
+        self.assertFalse(setup["demo"])
+        self.assertFalse(setup["exists"])
+        self.assertFalse(self.path.exists())
+        legacy(self.path)
+        original = self.path.read_bytes()
+        local = self.info(local=True)
+        self.assertTrue(local["demo"])
+        self.assertFalse(local["exists"])
+        self.assertFalse(local["fints"])
+        self.assertEqual(self.path.read_bytes(), original)
+
+
 class Migration(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

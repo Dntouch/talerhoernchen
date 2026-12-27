@@ -6,6 +6,12 @@
 
 **Verwende in der Demo nur erfundene Daten.** Änderungen gelten für alle geöffneten Demoansichten bis zum Zurücksetzen oder Neustart. Die Demo öffnet keinen persönlichen Tresor.
 
+## Start mit vorhandenem Tresor
+
+Ab Version 0.5.4 prüft Talerhörnchen beim Start in Home Assistant, ob `/data/konto.vault` vorhanden ist. Dann erscheint **Tresor öffnen**, auch wenn nach einem Update der Demomodus eingeschaltet ist. Gib dein bisheriges Passwort ein und wähle gegebenenfalls die zugehörige Schlüsseldatei. Die App ändert die Einstellung in Home Assistant nicht. Solange der Demomodus dort eingeschaltet ist, bleibt der FinTS-Abruf gesperrt.
+
+Falls du einen vorhandenen Tresor erwartest und stattdessen **Demo** oder **Tresor einrichten** siehst, prüfe zuerst die installierte Version, die gewählte App-Installation und die Sicherung der App-Daten. Lege bis zur Klärung keinen neuen Tresor an.
+
 ## Persönlichen Haushalt anlegen
 
 1. Stelle in der App-Konfiguration den Demomodus und den FinTS-Abruf auf aus. Speichere und starte die App neu.
