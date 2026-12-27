@@ -58,7 +58,8 @@ const stamp = () =>
   info.demo
     ? 'Beispiel vom 27.12.2026'
     : d.updated
-      ? 'Stand ' + new Date(d.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+      ? 'Letzte Erfassung ' +
+        new Date(d.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
       : 'Manuell geführt'
 
 function planRows() {
@@ -131,6 +132,7 @@ function forecastCard(horizon = 'month') {
   const gap = last.balance - planned()
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const warning = lowest.balance < 0
+  const stale = d.accounts.filter((a) => a.csv && a.role === 'budget' && a.asof !== d.today)
   return h`<article class="forecast">
     ${header(
       'Kontoprognose',
@@ -139,6 +141,7 @@ function forecastCard(horizon = 'month') {
     )}
     ${timeline(points)}
     <div class="legend">${sums.filter(([k, v]) => k !== 'income' || v).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
+    ${stale.length > 0 && btn('sync', h`${icon('calendar-clock', 17)}${stale.length === 1 ? (stale[0].asof ? 'Saldo vom ' + long(stale[0].asof) : 'Saldo ohne Stichtag') : stale.length + ' ältere Kontostände'} · Aktualisieren`, 'textbtn')}
   </article>`
 }
 function allDay() {
@@ -198,7 +201,7 @@ pages.home = () => {
   const ranked = ranking().slice(0, 5)
   getMain().innerHTML = h`
     ${title('Übersicht', h`<small class="stamp">${stamp()}</small>${monthPicker()}`)}
-    ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Beginne mit einem Startsaldo und erfasse danach die einzelnen Buchungen.</p>${btn('account', 'Konto anlegen', 'primary')}</article>`}
+    ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine DKB-Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'DKB-CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past && h`<div class="line switchBack">${btn('today', 'Zurück zu diesem Monat', 'secondary')}<small>Die Kontoprognose gilt für den aktuellen Stand.</small></div>`}
     <div class="homegrid">
       <article class="hero"><h2>${past ? 'Geplantes Einkommen' : 'Nettoeinkommen'}</h2><div class="spread amount"><strong>${euro(d.plan.income)}</strong>${icon('wallet', 66)}</div>
@@ -225,7 +228,8 @@ pages.home = () => {
         ${btn('openEntries', h`${dot('inbox')}<span class="grow">Buchungen ohne Kategorie</span><b>${pending.length}</b>${icon('chevron-right', 16)}`, 'row')}
         ${btn('go', h`${dot('repeat-2', 'blue')}<span class="grow">Mögliche Wiederholungen</span><b>${d.series.filter((x) => x.status === 'suggested').length}</b>${icon('chevron-right', 16)}`, 'row', 'fixed')}
         ${btn('go', h`${dot('store', 'purple')}Händler & Zuordnungsregeln`, 'row', 'rules')}
-        ${btn('newBooking', h`${icon('plus')} Buchung erfassen`, 'secondary full')}
+        ${d.accounts.some((a) => a.csv) && btn('sync', h`${icon('file-up')} CSV aktualisieren`, 'secondary full')}
+        ${d.accounts.some((a) => !a.iban) && btn('newBooking', h`${icon('plus')} Buchung erfassen`, 'secondary full')}
       </article>
     </div>`
 }

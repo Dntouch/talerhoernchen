@@ -1,5 +1,6 @@
 """Single-process Ingress server. Every live operation needs an unlocked session."""
 
+import argparse
 import json
 import multiprocessing
 import os
@@ -14,6 +15,7 @@ from flask import Flask, abort, jsonify, request
 from waitress import serve
 
 import bank
+import dkb_csv
 import demo as sample
 import ledger
 from vault import Vault, VaultError
@@ -41,6 +43,7 @@ class Session:
 
     def lock(self):
         self.cancel()
+        self.csv = None
         self.token = None
         self.expires = 0
         self.owner = None
@@ -52,6 +55,7 @@ class Session:
                 self.lock()
 
     def save(self, data):
+        self.csv = None
         if self.demo:
             self.vault.data = data
         else:
@@ -120,7 +124,7 @@ class Session:
                                 )
                                 name = old["name"] if old else "DKB ·· " + iban[-4:]
                                 key = ledger.add_account(updated, name, role, balance, iban)
-                                count += ledger.ingest(updated, key, balance, rows)
+                                count += ledger.ingest(updated, key, balance, rows, source="fints")
                             updated.update(login=login, product=product)
                             self.save(updated)
                             self.status = {"stage": "done", "count": count}
@@ -156,10 +160,13 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             local and request.host.split(":")[0] not in ("localhost", "127.0.0.1")
         ):
             abort(403)
-        if request.method == "POST" and (
-            not request.is_json or request.headers.get("X-Talerhoernchen") != "1"
-        ):
-            abort(403)
+        if request.method == "POST":
+            upload = request.path == "/api/csv-preview"
+            if upload:
+                request.max_content_length = dkb_csv.MAX_BYTES
+            valid_format = request.mimetype == "application/octet-stream" if upload else request.is_json
+            if not valid_format or request.headers.get("X-Talerhoernchen") != "1":
+                abort(403)
 
     @app.after_request
     def headers(response):
@@ -186,7 +193,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
     @app.post("/api/<action>")
     def api(action):
-        fields = request.get_json()
+        fields = {} if action == "csv-preview" else request.get_json()
         if not isinstance(fields, dict):
             abort(400)
         owner = request.headers.get("X-Remote-User-Id")
@@ -200,6 +207,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     initial = ledger.empty() if fields.get("create") is True else None
                     active.vault.open(fields.get("password"), initial)
                     active.cancel()
+                    active.csv = None
                     active.owner = owner
                     active.token = secrets.token_hex(32)
                     active.expires = time.monotonic() + IDLE
@@ -221,6 +229,30 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     return jsonify(ledger.overview(active.vault.data, current, fields.get("month")))
                 elif action == "preview":
                     return jsonify(matches=ledger.preview(active.vault.data, fields))
+                elif action in ("csv-preview", "csv-import", "csv-cancel"):
+                    if demo:
+                        return jsonify(error="CSV-Import ist nur im persönlichen Tresor verfügbar."), 403
+                    if action == "csv-preview":
+                        active.csv = None
+                        staged = dkb_csv.Preview(
+                            active.vault.data,
+                            request.get_data(cache=False),
+                            request.headers.get("X-Account", ""),
+                            current,
+                        )
+                        active.csv = staged
+                        return jsonify(staged.summary())
+                    staged = active.csv
+                    if not staged or staged.token != fields.get("token"):
+                        return jsonify(
+                            error="Die Vorschau ist abgelaufen. Bitte die CSV erneut prüfen."
+                        ), 409
+                    if action == "csv-cancel":
+                        active.csv = None
+                    else:
+                        updated = staged.confirm(fields)
+                        active.save(updated)
+                        return jsonify(count=len(staged.added), account=staged.account["id"])
                 elif action in ("sync", "select"):
                     if not fints:
                         return jsonify(error="FinTS ist ausgeschaltet."), 403
@@ -253,11 +285,17 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    local = sys.argv[1:] in (["--demo"], ["--offline"])
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true")
+    mode.add_argument("--offline", action="store_true")
+    parser.add_argument("--port", type=int, default=8099)
+    args = parser.parse_args()
+    local = args.demo or args.offline
     folder = Path(".local") if local else Path("/data")
     if local:
         folder.mkdir(exist_ok=True)
-        options = {"demo": sys.argv[1] == "--demo"}
+        options = {"demo": args.demo}
     else:
         options = json.loads((folder / "options.json").read_text())
     application = create_app(
@@ -277,9 +315,11 @@ if __name__ == "__main__":
     serve(
         application,
         host="127.0.0.1" if local else "0.0.0.0",
-        port=8099,
+        port=args.port if local else 8099,
         # Keep even large state responses out of Waitress's disk-backed buffer.
         outbuf_overflow=sys.maxsize,
-        max_request_body_size=196608,
+        # Never spool an uploaded statement to a temporary file.
+        inbuf_overflow=dkb_csv.MAX_BYTES + 1,
+        max_request_body_size=dkb_csv.MAX_BYTES + 1,
         expose_tracebacks=False,
     )

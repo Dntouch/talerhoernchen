@@ -46,6 +46,7 @@ import './overview.js'
 import './bookings.js'
 import './savings.js'
 import './rules.js'
+import { csvStatus } from './csv.js'
 
 const nav = [
   ['home', 'layout-dashboard', 'Übersicht'],
@@ -92,7 +93,7 @@ pages.frame = () => {
     ${btn('go', brand, 'wordbtn', 'home')}
     <nav>${nav.map(([page, ic, name]) => btn('go', h`${icon(ic)}${name}`, ui.page === page ? 'active' : '', page))}</nav>
     <div class="tools">${info.demo && btn('demo', 'Demo', 'demo')}
-      ${ib('sync', 'refresh-cw', info.fints ? 'DKB abrufen' : 'Konten und Abruf')}
+      ${ib('sync', 'refresh-cw', 'Umsätze aktualisieren')}
       ${ib('go', 'settings', 'Einstellungen', 'settings')}
       ${!info.demo && ib('lock', 'lock', 'Tresor sperren')}
     </div></div></header><main class="shell" id="main"></main>`
@@ -118,8 +119,9 @@ pages.settings = () => {
   $('#main').innerHTML = h`${title('Einstellungen', '', 'home')}<div class="grid two">
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
     ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban ? 'DKB ·· ' + a.iban.slice(-4) : 'Manuell'}</small></span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
-    ${!d.accounts.length && empty('Lege dein erstes Haushaltskonto an.')}
-    ${btn('sync', info.fints ? 'DKB abrufen' : 'Konten und Abruf', 'secondary full')}</article>
+    ${!d.accounts.length && empty('Importiere deine erste CSV-Datei oder lege ein manuelles Konto an.')}
+    ${btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'row')}
+    ${info.fints && btn('bankSync', 'DKB per FinTS abrufen', 'secondary full')}</article>
     <article>${header('Zuordnungen & Zugriff')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
     ${btn('walk', h`${dot('list-checks', 'blue')}<b class="grow">Einrichtung ansehen</b>${icon('chevron-right')}`, 'row')}
@@ -140,7 +142,8 @@ actions.account = (key) => {
     h`<form id="account" class="stack">
     ${field('name', 'Kontoname', a?.name || 'Girokonto', 'text', h`required maxlength="80"`)}
     ${select('role', 'Verwendung', roles, a?.role)}
-    ${a?.iban ? note('Der Saldo wird über den Bankabruf aktualisiert.') : cash('balance', a ? 'Aktueller Saldo in €' : 'Startsaldo vor der ersten Buchung in €', a?.balance || 0, true)}
+    ${a?.csv && h`<div>${csvStatus(a)}</div>${btn('csv', h`${icon('file-up')} Neue CSV importieren`, 'secondary', a.id)}`}
+    ${!a?.iban ? cash('balance', a ? 'Aktueller Saldo in €' : 'Startsaldo vor der ersten Buchung in €', a?.balance || 0, true) : !a.csv && note('Saldo ' + euro(a.balance) + (a.asof ? ' vom ' + long(a.asof) : ''))}
     ${note('Nur Haushaltskonten fließen in Budget und Kontoprognose ein.')}
     ${submit('Konto speichern')}</form>`,
   )
@@ -185,18 +188,20 @@ pages.wizard = () => {
     1: h`<div class="safe">${icon('vault', 60)}</div><h1>Tresor einrichten</h1>
       ${note(info.demo ? 'In der Demo brauchst du kein Passwort. Persönliche Finanzdaten liegen später in einem eigenen verschlüsselten Tresor.' : 'Dein Tresor ist eingerichtet und entsperrt.')}
       ${btn('step', 'Weiter zur Kontoauswahl', 'primary full', '2')}`,
-    2: h`<h1>Konto verbinden</h1><p>${info.demo ? 'Im Demomodus sind drei Beispielkonten vorbereitet.' : info.fints ? 'Du kannst die DKB anbinden oder mit einem manuellen Konto beginnen.' : 'FinTS ist ausgeschaltet. Lege ein manuelles Konto an und starte ohne Bankverbindung.'}</p>
+    2: h`<h1>Konto verbinden</h1><p>${info.demo ? 'Im Demomodus sind drei Beispielkonten vorbereitet.' : 'Du kannst direkt mit einer DKB-CSV starten. Das Konto wird beim ersten Import angelegt. Dafür brauchst du keine Banking-PIN.'}</p>
       ${
         info.demo
           ? btn('step', 'Beispielkonten ansehen', 'primary full', '3')
           : h`
-      ${info.fints && btn('sync', 'DKB verbinden', 'primary full')}
+      ${btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'primary full')}
+      ${info.fints && btn('bankSync', 'DKB per FinTS verbinden', 'secondary full')}
       ${btn('account', 'Manuelles Konto anlegen', 'secondary full')}
       ${d.accounts.length > 0 && btn('step', 'Vorhandene Konten verwenden', 'primary full', '3')}`
       }`,
     3: h`<h1>Konten auswählen</h1><p>Tippe auf ein Konto, um seine Rolle festzulegen.</p>
       ${d.accounts.map((a) => btn('account', h`${dot('wallet')}<span class="grow"><b>${a.name}</b><small>${roles.find((r) => r[0] === a.role)[1]}</small></span>${icon('chevron-right')}`, 'row', a.id))}
       ${note('Eigene Umbuchungen zählen nicht als Ausgaben.')}
+      ${!info.demo && btn('csv', 'Weitere CSV importieren', 'secondary full')}
       ${btn('step', 'Umsätze auswerten', 'primary full', '4')}`,
     4: h`<h1>Vorschläge prüfen</h1>
       ${note(d.entries.length + ' Buchungen · ' + d.suggested.samples + ' vollständige Monate in der Auswertung')}
@@ -212,16 +217,20 @@ pages.wizard = () => {
 }
 
 actions.sync = () => {
-  if (!info.fints) {
-    show(
-      'Konten und Abruf',
-      h`<div class="stack">${note(info.demo ? 'Beispieldaten vom 27.12.2026. Die Demo nimmt keine Verbindung zur Bank auf.' : 'Der DKB-Abruf ist deaktiviert. Du kannst einen Umsatz auf einem manuellen Konto erfassen.')}
-      ${btn('newBooking', 'Buchung erfassen', 'primary')}
+  const csvAccounts = d.accounts.filter((a) => a.csv)
+  show(
+    'Umsätze aktualisieren',
+    h`<div class="stack">${info.demo && note('Beispieldaten vom 27.12.2026. Die Demo nimmt keine Verbindung zur Bank auf.')}
+      ${csvAccounts.map((a) => btn('csv', h`${dot('file-up')}<span class="grow"><b>${a.name}</b>${csvStatus(a)}</span>${icon('chevron-right')}`, 'row', a.id))}
+      ${!info.demo && btn('csv', h`${icon('file-up')} DKB-CSV importieren`, 'primary')}
+      ${info.fints && btn('bankSync', 'DKB per FinTS abrufen', 'secondary')}
+      ${d.accounts.some((a) => !a.iban) && btn('newBooking', 'Buchung erfassen', info.demo ? 'primary' : 'secondary')}
       ${btn('account', 'Manuelles Konto anlegen', 'secondary')}
       ${info.demo && btn('walk', 'Einrichtung ansehen', 'secondary')}</div>`,
-    )
-    return
-  }
+  )
+}
+actions.bankSync = () => {
+  if (!info.fints) return
   show(
     'DKB verbinden',
     h`<form class="stack" id="sync" autocomplete="off">

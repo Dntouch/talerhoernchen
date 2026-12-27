@@ -228,18 +228,27 @@ export function failure(e) {
     el.scrollIntoView({ block: 'nearest' })
   } else toast(msg)
 }
-export async function api(path, body = {}) {
+export async function api(path, body = {}, account = '') {
   const n = generation
+  const file = body instanceof Blob
   const response = await fetch('api/' + path, {
     method: 'POST',
-    headers: { 'X-Talerhoernchen': '1', 'X-Vault': token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: {
+      'X-Talerhoernchen': '1',
+      'X-Vault': token,
+      ...(file
+        ? { 'Content-Type': 'application/octet-stream', 'X-Account': account }
+        : { 'Content-Type': 'application/json' }),
+    },
+    body: file ? body : JSON.stringify(body),
   })
   const payload = await response
     .json()
     .catch(() => ({ error: 'Anfrage fehlgeschlagen. Bitte Auswahl und Verbindung prüfen.' }))
   if (n !== generation) throw new DOMException('Abgelaufen', 'AbortError')
   if (response.status === 401) clear()
+  if (file && response.status === 413)
+    throw Error('Die Datei ist zu groß. Bitte exportiere einen kürzeren Zeitraum.')
   if (!response.ok) throw Error(payload.error)
   if (path !== 'status') expires = Date.now() + info.idle * 1000
   return payload

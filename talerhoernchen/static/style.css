@@ -1501,3 +1501,66 @@ input:invalid:focus {
     gap: 14px;
   }
 }
+
+.csvSummary {
+  border-radius: 15px;
+  padding: 18px;
+  color: #fff;
+  background: linear-gradient(120deg, #003f35, #00634f);
+}
+.csvSummary small {
+  color: #c4f7e5;
+}
+.csvSummary > .spread:last-child {
+  font-size: 0.9rem;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff50;
+}
+.csvCounts,
+.csvButtons,
+.csvTarget {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.csvCounts {
+  margin: 12px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.csvCounts b {
+  display: block;
+  font-size: 1.65rem;
+}
+.csvRows summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--teal);
+}
+.csvButtons {
+  grid-template-columns: 1fr 2fr;
+}
+#csvReview .field,
+#csvReview input,
+#csvReview select,
+#csvFile input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 550px) {
+  .csvTarget,
+  .csvButtons {
+    grid-template-columns: 1fr;
+  }
+  .csvButtons .primary {
+    grid-row: 1;
+  }
+  .csvSummary {
+    padding: 14px;
+  }
+  .csvCounts {
+    gap: 4px;
+  }
+  .csvCounts small {
+    font-size: 0.77rem;
+  }
+}

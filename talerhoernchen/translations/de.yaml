@@ -1,9 +1,9 @@
 configuration:
   demo:
     name: Demomodus
-    description: Zeigt getrennte Beispieldaten ohne Bankverbindung. Deaktivieren, um einen verschlüsselten Tresor einzurichten.
+    description: Zeigt getrennte Beispieldaten. Für CSV-Import und eigene Konten ausschalten und den verschlüsselten Tresor einrichten.
   history_days:
-    name: Zeitraum pro Abruf in Tagen
+    name: Zeitraum pro FinTS-Abruf in Tagen
     description: Die verfügbare Historie hängt von der Bank ab. Vorhandene Buchungen bleiben gespeichert.
   fints:
     name: FinTS-Abruf freischalten

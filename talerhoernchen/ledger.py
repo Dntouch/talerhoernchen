@@ -4,6 +4,7 @@ import calendar
 import hashlib
 import json
 import secrets
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -76,9 +77,8 @@ def add_account(data, name, role, balance, iban=""):
         raise ValueError("Unbekannte Kontorolle.")
     key = hashlib.sha256(iban.encode()).hexdigest()[:20] if iban else uid()
     check_role(data, key, role)
-    data["accounts"][key] = dict(
-        id=key, name=label(name), role=role, balance=number(balance, -(10**12)), iban=iban
-    )
+    account = data["accounts"].setdefault(key, {})
+    account.update(id=key, name=label(name), role=role, balance=number(balance, -(10**12)), iban=iban)
     return key
 
 
@@ -87,10 +87,18 @@ def check_role(data, key, role):
         raise ValueError("Bitte zuerst unter Sparen ein anderes Zielkonto wählen.")
 
 
-def ingest(data, account, balance, rows):
+def ingest(data, account, balance, rows, *, source="", added=None):
     entries = data["entries"]
     before = len(entries)
     occurrences = Counter()
+    # CSV customer references and FinTS bank references are not interchangeable.
+    # Match across sources by the original booking text, once per occurrence.
+    other = Counter()
+    if source:
+        for r in entries.values():
+            if r["account"] != account or r.get("source", "fints") == source:
+                continue
+            other[(r["date"], r["cents"], normalize(r["name"]), normalize(r["purpose"]))] += 1
     for row in rows:
         day, name, purpose, cents, reference, *peer = row
         # The ordinal keeps genuinely identical payments within a complete statement.
@@ -101,6 +109,11 @@ def ingest(data, account, balance, rows):
         key = signature + "-" + str(occurrences[signature])
         if key in entries:
             continue
+        if source:
+            identity = (day, cents, normalize(name), normalize(purpose))
+            if other[identity]:
+                other[identity] -= 1
+                continue
         data["sequence"] += 1
         entries[key] = dict(
             id=key,
@@ -112,8 +125,14 @@ def ingest(data, account, balance, rows):
             peer=peer[0] if peer else "",
             seq=data["sequence"],
         )
+        if source:
+            entries[key]["source"] = source
+        if added is not None:
+            added.append(entries[key])
     data["accounts"][account]["balance"] = number(balance, -(10**12))
     data["updated"] = datetime.now(BERLIN).isoformat()
+    if source == "fints":
+        data["accounts"][account]["asof"] = data["updated"][:10]
     return len(entries) - before
 
 
@@ -133,10 +152,11 @@ def distance(day, anchor, period):
 
 
 def matches(row, anchor, period):
+    if abs(row["cents"] - anchor["cents"]) > max(50, abs(anchor["cents"]) // 20):
+        return False
     day, base = date.fromisoformat(row["date"]), date.fromisoformat(anchor["date"])
     expected = shift(base, period, distance(day, base, period))
-    close = abs(row["cents"] - anchor["cents"]) <= max(50, abs(anchor["cents"]) // 20)
-    return close and abs((day - expected).days) <= (1 if period == "week" else 4)
+    return abs((day - expected).days) <= (1 if period == "week" else 4)
 
 
 def series_for(data, rows, current):
@@ -197,12 +217,34 @@ def series_for(data, rows, current):
             setting = data["series"].get(anchor["id"])
             if setting:
                 mark(anchor, setting["period"], setting["status"], candidates)
+        # A long statement can contain thousands of payments to one merchant.
+        # Skip the full series search if even the previous due date has no match.
+        amounts = defaultdict(list)
+        for item in candidates:
+            amounts[date.fromisoformat(item["date"]).toordinal()].append(item["cents"])
+        for values in amounts.values():
+            values.sort()
+
+        def nearby(day, tolerance, value):
+            margin = max(50, abs(value) // 20)
+            for ordinal in range(day - tolerance, day + tolerance + 1):
+                values = amounts.get(ordinal, ())
+                idx = bisect_left(values, value - margin)
+                if idx < len(values) and values[idx] <= value + margin:
+                    return True
+            return False
+
         for i, anchor in enumerate(candidates):
             if "series" in anchor or i + 1 >= len(candidates):
                 continue
             # Only try plausible dates, even for frequently used shops.
+            base = date.fromisoformat(anchor["date"])
             for period in PERIODS:
-                if shift(date.fromisoformat(anchor["date"]), period) < current - timedelta(days=7):
+                if shift(base, period) < current - timedelta(days=7):
+                    continue
+                if not nearby(
+                    shift(base, period, -1).toordinal(), 1 if period == "week" else 4, anchor["cents"]
+                ):
                     continue
                 if mark(anchor, period, "suggested", candidates[i:]):
                     break
@@ -375,6 +417,8 @@ def change(data, action, fields, current):
             check_role(data, key, role)
             if not acc["iban"]:
                 acc["balance"] = number(fields["balance"], -(10**12))
+                if acc.get("csv"):
+                    acc["asof"] = current.isoformat()
             acc.update(name=name, role=role)
         else:
             add_account(data, name, role, fields["balance"])
@@ -382,7 +426,9 @@ def change(data, action, fields, current):
         account = fields["account"]
         acc = data["accounts"][account]
         if acc["iban"]:
-            raise ValueError("Bankkonten werden nur über einen manuellen Abruf aktualisiert.")
+            raise ValueError(
+                "Bankkonten werden über CSV-Import oder einen manuellen Abruf aktualisiert."
+            )
         amount = number(fields["cents"], -(10**12))
         day = checked_date(fields["date"])
         if day > current.isoformat() or not amount:
@@ -402,6 +448,8 @@ def change(data, action, fields, current):
             ],
         )
         new_id = next(reversed(data["entries"]))
+        if acc.get("csv"):
+            acc["asof"] = current.isoformat()
         data["entries"][new_id]["local"] = True
         if fields.get("category"):
             edit(data, new_id, {"category": fields["category"]})

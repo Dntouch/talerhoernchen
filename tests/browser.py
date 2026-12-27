@@ -15,6 +15,7 @@ from werkzeug.exceptions import NotFound
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
+from test_dkb_csv import ORIGINAL, BUY
 
 logging.getLogger("waitress.queue").setLevel(logging.ERROR)
 screens = os.environ.get("SCREENSHOTS")
@@ -127,6 +128,11 @@ def test_views(page, url):
             click(page, "step", str(n + 1))
     page.click("#budget button[type=submit]")
     page.wait_for_selector(".forecast")
+    click(page, "go", "entries")
+    click(page, "csv")
+    page.wait_for_selector("#dialog:has-text('persönlichen Tresor')")
+    assert not page.locator("input[type=file]").count()
+    click(page, "close")
 
 
 def test_offline(page, url):
@@ -176,11 +182,70 @@ def test_offline(page, url):
     page.wait_for_selector('#dialog:has-text("Externes Konto")')
 
 
+def test_csv(page, url):
+    page.goto(url + "csv/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    for field in ("password", "again"):
+        page.fill("#unlock [name=" + field + "]", "CSV Test mit Umlauten äöü")
+    page.click("#unlock button[type=submit]")
+
+    def select_file(data):
+        page.set_input_files(
+            "#csvFile input[type=file]", {"name": "test.csv", "mimeType": "text/csv", "buffer": data}
+        )
+        page.click("#csvFile button[type=submit]")
+        page.wait_for_selector("#csvReview")
+
+    click(page, "csv")
+    select_file(ORIGINAL)
+    assert page.locator(".csvCounts b").all_inner_texts() == ["2", "0", "1"]
+    assert page.locator("#csvReview [name=mode]").input_value() == "file"
+    capture(page, "csv-mobile")
+    page.set_viewport_size({"width": 320, "height": 740})
+    page.click("#csvReview summary")
+    assert page.locator("#csvReview .row").count() == 2
+    capture(page, "csv-320")
+    page.set_viewport_size({"width": 1380, "height": 970})
+    capture(page, "csv-desktop")
+    page.click("#csvReview button[type=submit]")
+    page.wait_for_selector('[data-act=step][data-key="4"]')
+    click(page, "exitSetup")
+    page.wait_for_selector('.forecast:has-text("2.035,71")')
+    click(page, "sync")
+    page.wait_for_selector("#dialog:has-text('Letzter CSV-Import')")
+    capture(page, "csv-update")
+    page.locator("#dialog .row[data-act=csv]").first.click()
+    assert page.locator("#csvFile [name=target]").input_value()
+    select_file(ORIGINAL)
+    assert page.locator(".csvCounts b").all_inner_texts() == ["0", "2", "1"]
+    page.click("#csvReview button[type=submit]")
+    click(page, "go", "entries")
+    click(page, "csv")
+    select_file(ORIGINAL.replace(b"23.12.2026", b"24.12.2026") + BUY.replace("22.12", "24.12").encode())
+    assert page.locator(".csvCounts b").all_inner_texts() == ["1", "2", "1"]
+    assert page.locator("#csvReview [name=mode]").input_value() == "file"
+    page.select_option("#csvReview [name=mode]", value="manual")
+    page.fill("#csvBalance input", "1.999,01")
+    page.click("#csvReview button[type=submit]")
+    page.wait_for_selector("#bookings:has-text('3 Buchungen')")
+    click(page, "go", "settings")
+    page.wait_for_selector('button.row:has-text("1.999,01")')
+    click(page, "lock")
+    page.wait_for_selector("#unlock")
+    assert "REWE" not in page.content()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+        csv_root = Path(folder) / "csv"
+        csv_root.mkdir()
         app = DispatcherMiddleware(
             NotFound(),
-            {"/demo": create_app(folder, True, True), "/offline": create_app(folder, False, True)},
+            {
+                "/demo": create_app(folder, True, True),
+                "/offline": create_app(folder, False, True),
+                "/csv": create_app(csv_root, False, True),
+            },
         )
         server = create_server(app, host="127.0.0.1", port=0)
         threading.Thread(target=server.run, daemon=True).start()
@@ -201,6 +266,7 @@ if __name__ == "__main__":
         try:
             test_views(page, url)
             test_offline(page, url)
+            test_csv(page, url)
             assert not errors, errors
             print("Browser OK")
         except Exception:

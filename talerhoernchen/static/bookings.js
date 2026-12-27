@@ -78,7 +78,7 @@ actions.matches = (rows) =>
   )
 pages.entries = () => {
   $('#main').innerHTML =
-    h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
+    h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
   <article>
     <div class="filter"><input type="search" id="query" placeholder="Händler oder Buchungstext suchen" value="${term}">
       ${select(

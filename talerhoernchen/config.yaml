@@ -1,8 +1,8 @@
 name: Talerhörnchen
-version: "0.1.0"
+version: "0.2.0"
 slug: talerhoernchen
 url: https://github.com/Dntouch/talerhoernchen
-description: Haushaltsbudget, Kontoprognose und Sparziele mit lokalem Tresor und optionalem DKB-Abruf
+description: Haushaltsplanung mit DKB-CSV-Import, Kontoprognose, Sparzielen und lokalem Tresor
 arch:
   - aarch64
   - amd64

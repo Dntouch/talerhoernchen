@@ -1,0 +1,240 @@
+"""Synthetic DKB exports. No account data, files or network required."""
+
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
+import app
+import dkb_csv
+import ledger
+
+NOW = date(2026, 12, 27)
+ACCOUNT = "DE00" + "0" * 14 + "4821"
+PREFIX = f'"Girokonto";"{ACCOUNT}"\r\n""\r\n"Kontostand vom 23.12.2026:";"2.035,71\u00a0€"\r\n""\r\n'
+HEADER = '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag\u00a0(€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\r\n'
+BUY = '22.12.26;23.12.26;Gebucht;Haushalt;REWE Markt;"Brot; Äpfel\nund ""Käse""";Ausgang;TESTSHOP;-36,70;;;Kasse 2\r\n'
+INCOME = "18.12.26;18.12.26;Gebucht;Musterbüro;Haushalt;Gehalt;Eingang;;1.800,00;;;\r\n"
+PENDING = ";;Vorgemerkt;Haushalt;Café;Karte;Ausgang;;-5,10;;;\r\n"
+ORIGINAL = (PREFIX + HEADER + BUY + INCOME + PENDING).encode("utf-8-sig")
+
+
+class CSVTests(unittest.TestCase):
+    def setUp(self):
+        self.data = ledger.empty()
+
+    def preview(self, raw=ORIGINAL, target=""):
+        return dkb_csv.Preview(self.data, raw, target, NOW)
+
+    def test_booked_amounts_multiline_and_bom(self):
+        p = self.preview()
+        s = p.summary()
+        self.assertEqual(self.data, ledger.empty())
+        self.assertEqual((s["balance"], s["asof"], s["suffix"]), (203571, "2026-12-23", "4821"))
+        self.assertEqual((s["added"], s["pending"], s["outgoing"], s["incoming"]), (2, 1, 3670, 180000))
+        self.assertEqual((s["first"], s["last"]), ("2026-12-18", "2026-12-22"))
+        self.assertEqual([x["shop"] for x in s["sample"]], ["REWE", "Musterbüro"])
+        self.assertEqual(p.added[0]["purpose"], 'Brot; Äpfel und "Käse"')
+        self.assertEqual(p.added[0]["peer"], "TESTSHOP")
+        result = p.confirm(dict(mode="file", name="Haushalt", role="budget"))
+        view = ledger.overview(result, NOW)
+        self.assertEqual(view["balance"], 203571)
+        self.assertEqual(view["entries"][0]["category"], "Lebensmittel")
+        self.assertEqual(view["accounts"][0]["csv"]["last"], "2026-12-22")
+        self.assertEqual(view["accounts"][0]["iban"], ACCOUNT)
+
+    def test_old_girokonto(self):
+        raw = (
+            f'"Kontonummer:";"{ACCOUNT} / Girokonto"\n'
+            "Buchungstag;Wertstellung;Buchungstext;Auftraggeber / Begünstigter;Verwendungszweck;Kontonummer;BLZ;Betrag (EUR);Gläubiger-ID;Mandatsreferenz;Kundenreferenz;\n"
+            "01.09.2025;01.09.2025;Lastschrift;Bäckerei Süd;Kuchen;;;-7,05;;;;\n"
+        ).encode("cp1252")
+        p = self.preview(raw)
+        self.assertEqual(p.added[0]["name"], "Bäckerei Süd")
+        self.assertEqual(p.added[0]["cents"], -705)
+        self.assertFalse(p.file_balance_ok)
+        with self.assertRaises(ValueError):
+            p.confirm(dict(mode="file", name="Giro", role="budget"))
+        self.assertEqual(
+            p.confirm(dict(mode="manual", balance=-3000, name="Giro", role="budget"))["accounts"][
+                p.account["id"]
+            ]["balance"],
+            -3000,
+        )
+
+    def test_overlap_identical_payments_rules_and_older_balance(self):
+        self.data = self.preview().confirm(dict(mode="file", name="Giro", role="budget"))
+        key = next(iter(self.data["entries"]))
+        ledger.edit(self.data, key, dict(category="Für Gäste"))
+        p = self.preview((PREFIX.replace("23.12", "22.12") + HEADER + BUY + BUY).encode())
+        self.assertEqual((p.summary()["duplicates"], len(p.added)), (1, 1))
+        self.assertFalse(p.file_balance_ok)
+        with self.assertRaises(ValueError):
+            p.confirm(dict(mode="file"))
+        self.data = p.confirm(dict(mode="keep"))
+        self.assertEqual(len(self.data["entries"]), 3)
+        self.assertEqual(self.data["entries"][key]["category"], "Für Gäste")
+        self.assertEqual(len(self.preview((PREFIX + HEADER + BUY + BUY).encode()).added), 0)
+        self.assertEqual(len(self.preview().added), 0)
+        self.assertEqual(len(self.data["accounts"]), 1)
+
+    def test_cross_source_reference_differences(self):
+        p = self.preview()
+        self.data = p.confirm(dict(mode="file", name="Giro", role="budget"))
+        row = (*p.statement.rows[0][:4], "other reference", "TESTSHOP")
+        ident = p.account["id"]
+        self.assertEqual(ledger.ingest(self.data, ident, 100, [row, row], source="fints"), 1)
+        self.assertEqual(ledger.ingest(self.data, ident, 100, [row, row], source="fints"), 0)
+        self.assertEqual(len(self.preview((PREFIX + HEADER + BUY + BUY).encode()).added), 0)
+        self.assertEqual(len(self.data["entries"]), 3)
+
+    def test_account_selection(self):
+        other = ledger.add_account(self.data, "Privat", "budget", 123)
+        with self.assertRaisesRegex(ValueError, "IBAN"):
+            self.preview(target=other)
+        raw = (HEADER + BUY).encode()
+        with self.assertRaisesRegex(ValueError, "Zielkonto"):
+            self.preview(raw)
+        self.assertEqual(self.preview(raw, other).account["id"], other)
+        self.assertNotEqual(self.preview(raw, "new").account["id"], other)
+        p = self.preview(ORIGINAL.replace(b"Girokonto", b"Tagesgeld"))
+        self.assertEqual(p.account["role"], "reserve")
+        self.data = p.confirm(dict(mode="file", name="Tagesgeld", role="reserve"))
+        with self.assertRaises(ValueError):
+            self.preview(target="new")
+
+    def test_follow_up_never_replaces_newer_balance_and_preserves_role(self):
+        self.data = self.preview().confirm(dict(mode="file", name="Rücklagen", role="reserve"))
+        raw = ORIGINAL.replace(b"23.12.2026", b"24.12.2026").replace(b"2.035,71", b"2.735,71")
+        newer = self.preview(raw)
+        self.assertEqual(newer.summary()["previousDate"], "2026-12-23")
+        self.data = newer.confirm(dict(mode="file"))
+        self.assertEqual(newer.account["asof"], "2026-12-24")
+        self.assertEqual(newer.account["balance"], 273571)
+        self.assertEqual(newer.account["role"], "reserve")
+        self.assertEqual(newer.account["name"], "Rücklagen")
+        self.assertFalse(self.preview().file_balance_ok)
+
+    def test_csv_limit_and_bulk_classification(self):
+        raw = (PREFIX + HEADER + BUY * dkb_csv.MAX_ROWS).encode()
+        p = self.preview(raw)
+        self.data = p.confirm(dict(mode="file", name="Giro", role="budget"))
+        self.assertEqual(len(ledger.overview(self.data, NOW)["entries"]), dkb_csv.MAX_ROWS)
+        with self.assertRaisesRegex(ValueError, "10.000"):
+            self.preview(raw + BUY.encode())
+
+    def test_invalid_export_does_not_change_data_or_echo_details(self):
+        for row in (
+            BUY.replace("-36,70", "-36,701"),
+            BUY.replace("22.12.26", "31.11.26"),
+            BUY.replace("Gebucht", "Fehler"),
+            "x;y\n",
+            '"a;z',
+        ):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "Zeile") as caught:
+                self.preview((PREFIX + HEADER + INCOME + row).encode())
+            self.assertNotIn("REWE", str(caught.exception))
+            self.assertEqual(self.data, ledger.empty())
+        for raw in [b"", b"PDF\x00", b"data;123\n", b"x" * (dkb_csv.MAX_BYTES + 1)]:
+            with self.assertRaises(ValueError):
+                self.preview(raw)
+        with self.assertRaises(ValueError):
+            self.preview((PREFIX + HEADER + PENDING).encode()).confirm(
+                dict(mode="file", name="x", role="budget")
+            )
+
+    def test_strict_decimal(self):
+        for value, want in [
+            ("-1.234,56", -123456),
+            ("1 000,1 EUR", 100010),
+            ("−0,01 €", -1),
+            ("0", 0),
+            ("+0,3", 30),
+        ]:
+            self.assertEqual(dkb_csv.money(value), want)
+        for value in ["130.99", "1.2.3", "1,002", "USD 300", "", "NaN"]:
+            with self.assertRaises(ValueError):
+                dkb_csv.money(value)
+
+    def test_repeated_csv_learns_rules_and_recurring(self):
+        ledger.save_rule(
+            self.data,
+            dict(name="Supermarkt", category="Essen", conditions=[dict(field="name", value="REWE")]),
+        )
+        for month in ["10", "11", "12"]:
+            p = self.preview((PREFIX + HEADER + BUY.replace(".12.26", "." + month + ".26")).encode())
+            self.data = p.confirm(dict(mode="file", name="Mein Konto", role="budget"))
+        result = ledger.overview(self.data, NOW)
+        self.assertEqual(len(result["accounts"]), 1)
+        self.assertTrue(all(x["category"] == "Essen" for x in result["entries"]))
+        self.assertEqual(result["series"][0]["period"], "month")
+
+
+class CSVApiTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.server = app.create_app(temp.name, demo=False, fints=False)
+        self.client = self.server.test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers = {"X-Talerhoernchen": "1", "X-Remote-User-Id": "test"}
+        self.clock = patch.object(ledger, "today", return_value=NOW)
+        self.clock.start()
+        self.addCleanup(self.clock.stop)
+
+    def post(self, path, **params):
+        return self.client.post("/api/" + path, json=params, headers=self.headers)
+
+    def upload(self, raw=ORIGINAL):
+        return self.client.post(
+            "/api/csv-preview", data=raw, content_type="application/octet-stream", headers=self.headers
+        )
+
+    def unlock(self):
+        self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test", create=True).json[
+            "token"
+        ]
+
+    def test_protected_and_one_use(self):
+        self.assertEqual(self.upload().status_code, 401)
+        self.unlock()
+        file = self.root / "konto.vault"
+        initial = file.read_bytes()
+        p = self.upload().json
+        self.assertFalse(self.post("state").json["accounts"])
+        self.assertEqual(initial, file.read_bytes())
+        values = dict(token=p["token"], name="Giro", role="budget", mode="file")
+        self.assertEqual(self.post("csv-import", **values).json["count"], 2)
+        self.assertEqual(self.post("csv-import", **values).status_code, 409)
+        self.assertEqual(self.post("sync").status_code, 403)
+        self.assertEqual(list(self.root.iterdir()), [file])
+        self.assertNotIn(b"REWE", file.read_bytes())
+        self.assertNotIn(ACCOUNT.encode(), file.read_bytes())
+        self.assertEqual(self.upload().json["duplicates"], 2)
+        self.post("lock")
+        self.assertIsNone(self.server.extensions["active"].csv)
+
+    def test_cancel_stale_and_large(self):
+        self.unlock()
+        raw = (PREFIX + HEADER + BUY * 2500).encode()
+        self.assertGreater(len(raw), 196608)
+        p = self.upload(raw).json
+        self.assertEqual(p["added"], 2500)
+        self.post("csv-cancel", token=p["token"])
+        self.assertEqual(self.post("csv-import", token=p["token"]).status_code, 409)
+        p = self.upload().json
+        self.post("account", name="Giro", role="budget", balance=123)
+        self.assertEqual(self.post("csv-import", token=p["token"]).status_code, 409)
+        self.assertEqual(self.post("state").json["balance"], 123)
+        self.assertEqual(self.upload(b"X" * (dkb_csv.MAX_BYTES + 1)).status_code, 413)
+
+    def test_no_upload_in_demo(self):
+        self.client = app.create_app(self.root, demo=True).test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.assertEqual(self.upload().status_code, 403)
+        self.assertEqual(self.post("csv-import").status_code, 403)
+        self.assertFalse(list(self.root.iterdir()))

@@ -68,7 +68,7 @@ def approve(client, result, notify):
 
 
 def read_dkb(login, pin, product, days, notify, choose):
-    client = FinTS3PinTanClient(BLZ, login, pin, ENDPOINT, product_id=product, product_version="0.1")
+    client = FinTS3PinTanClient(BLZ, login, pin, ENDPOINT, product_id=product, product_version="0.2")
     session = client.connection.session
     session.trust_env = False
     session.post = partial(session.post, timeout=(10, 30), allow_redirects=False)

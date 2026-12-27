@@ -17,11 +17,31 @@
    ```
 
 2. Wähle ein eigenes Tresorpasswort mit mindestens zwölf Zeichen. Verwende dafür auf keinen Fall die Banking-PIN. Sichere das Passwort getrennt vom Gerät.
-3. Lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Wähle die Rolle **Haushaltsbudget** für Girokonten, aus denen sich dein Budget zusammensetzt. Separate Rücklagen- und Kinderkonten bleiben außerhalb des verfügbaren Guthabens.
-4. Übernimm einen ersten Monatsplan. Über **Umsätze → Buchung** kannst du Einnahmen und Ausgaben erfassen. Der Kontostand ändert sich um den eingegebenen Betrag. Unter **Einstellungen → Konten** kannst du den Saldo eines manuellen Kontos korrigieren.
+3. Wähle **DKB-CSV importieren** oder lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Für CSV brauchst du vorher kein Konto anzulegen.
+4. Wähle die Rolle **Haushaltsbudget** für Girokonten, aus denen sich dein Budget zusammensetzt. Separate Rücklagen- und Kinderkonten bleiben außerhalb des verfügbaren Guthabens. Über **Umsätze → Buchung** kannst du auf manuellen Konten Einnahmen und Ausgaben erfassen. Der Kontostand ändert sich um den eingegebenen Betrag.
 5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Ein gespeicherter Monatsplan gilt ab dem ausgewählten Monat bis zum nächsten Plan.
 
-Wenn du später dasselbe Konto per FinTS abrufst, bleibt das manuelle Konto eigenständig. Stelle es auf **Nur beobachten**, damit sein Saldo nicht doppelt ins Haushaltsbudget eingeht. Die App führt manuelle und abgerufene Konten nicht automatisch zusammen.
+## DKB-Umsätze per CSV
+
+Du kannst deine Konten dauerhaft per CSV pflegen. Lass `fints` ausgeschaltet. Dafür brauchst du keine Zugangsdaten in Talerhörnchen. Der Zeitraum der Datei ist unabhängig von der Einstellung `history_days`.
+
+1. Öffne im DKB-Webbanking die Umsatzübersicht des Giro- oder Tagesgeldkontos. Wähle den gewünschten Zeitraum ohne zusätzliche Filter und exportiere die Umsätze als CSV. Verwende möglichst die unveränderte Datei. Für den Budgetvorschlag helfen mehrere vollständige Monate.
+2. Wähle in der Einrichtung **DKB-CSV importieren** oder später **Umsätze → CSV importieren**. Pro Datei sind ein Konto, bis zu 4 MiB und 10.000 Zeilen mit Umsätzen möglich. Teile größere Exporte in Zeiträume auf.
+3. Prüfe in der Vorschau die letzten vier Stellen der Konto-IBAN, die neuen Ein- und Ausgänge und den Zeitraum. **Neue Buchungen ansehen** zeigt bis zu fünf Beispiele mit der vorgeschlagenen Kategorie. Die Summen enthalten nur neue Buchungen. Vorgemerkte Umsätze werden ausgelassen.
+4. Prüfe den gebuchten Saldo vor der Bestätigung. Du kannst einen passenden Saldo aus dem Dateikopf verwenden, den bisherigen behalten oder den aktuellen Saldo eingeben. Ein gefilterter Zeitraum lässt keinen sicheren Rückschluss auf den Kontostand zu. Daher addiert die App die importierten Umsätze nicht zum Saldo. Bei einem neuen Konto ohne Saldoangabe in der Datei ist eine Eingabe nötig.
+5. Bestätige den Import. Erst jetzt landen Buchungen und Kontoinformationen im verschlüsselten Tresor. Eine ungültige Buchungszeile stoppt die gesamte Vorschau. Die App verarbeitet die Datei im Arbeitsspeicher und legt keine Kopie der CSV ab. **Deine ursprüngliche CSV im Downloadordner bleibt unverschlüsselt.** Schütze oder entferne sie nach dem Import. Sende die Datei niemals an GitHub.
+
+### Weitere Umsätze einlesen
+
+Öffne **Umsätze aktualisieren** in der Kopfzeile und tippe auf dein Konto. Du siehst den letzten Import, den Zeitraum der letzten Datei und den Stichtag des Saldos. Exportiere am besten ab dem letzten enthaltenen Buchungstag oder einige Tage davor. Bei einer passenden IBAN und einem neueren datierten Saldo schlägt die Vorschau den neuen Wert vor. Ein älterer datierter Saldo ist gesperrt. Du kannst auch ausschließlich den Saldo aktualisieren.
+
+Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag, Zahlungspartner, Verwendungszweck, Gegenkonto und Kundenreferenz. Kommen zwei identische Buchungen in derselben Datei vor, zählen beide. Individuelle Kategorien bleiben bei einem erneuten Import erhalten. Geänderte Buchungstexte, Referenzen oder unvollständige Tagesexporte können zu Abweichungen führen.
+
+Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen. Ein optionaler späterer FinTS-Abruf nutzt dieselbe IBAN. Prüfe in diesem Fall Überschneidungen, weil sich die Buchungstexte beider Quellen unterscheiden können.
+
+### Unterstützte Dateien
+
+Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buchungsdatum, getrennten Spalten für Zahler und Empfänger oder dem älteren gemeinsamen Partnerfeld. Der Import liest UTF-8 mit oder ohne BOM sowie Windows-1252, deutsche Beträge und zwei- oder vierstellige Jahreszahlen. Als Orientierung dienten [Beispiele zum DKB-Export](https://smartkontoauszug.de/blog/dkb-csv-export) und die [Diskussion zum DKB-Spaltenformat](https://homebanking-hilfe.de/forum/topic.php?t=27998). Getestet wurde mit erfundenen Buchungen. Kreditkartenabrechnungen, PDF und Excel-Arbeitsmappen werden nicht unterstützt.
 
 ## Zuordnungen und Wiederholungen
 
@@ -69,4 +89,4 @@ Die Statistik zeigt Einzahlungen abzüglich Entnahmen aus Sparzielen und Sparpl�
 
 Für eine spätere reale Abfrage sind `demo: false`, `fints: true` und eine passende [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung) erforderlich. Eine Produkt-ID ist nicht mitgeliefert. `history_days` erlaubt 1 bis 730 Tage pro Abruf, voreingestellt sind 90. Der tatsächlich verfügbare Zeitraum hängt von der Bank ab.
 
-Der vorgesehene Ablauf beginnt manuell über **DKB abrufen**. Gib bei jedem Abruf die PIN neu ein, bestätige bei Aufforderung in der DKB-App und wähle die Konten. Der Adapter fordert nur Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Die Produkt-ID und auf Wunsch der Anmeldename werden nach erfolgreichem Abruf im Tresor hinterlegt. PIN und Bankdialog werden nicht zur Wiederverwendung gespeichert. Den gemerkten Namen kannst du in den Einstellungen entfernen.
+Der vorgesehene Ablauf beginnt manuell über **Umsätze aktualisieren → DKB per FinTS abrufen**. Gib bei jedem Abruf die PIN neu ein, bestätige bei Aufforderung in der DKB-App und wähle die Konten. Der Adapter fordert nur Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Die Produkt-ID und auf Wunsch der Anmeldename werden nach erfolgreichem Abruf im Tresor hinterlegt. PIN und Bankdialog werden nicht zur Wiederverwendung gespeichert. Den gemerkten Namen kannst du in den Einstellungen entfernen.

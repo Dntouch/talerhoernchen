@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.1.0 · experimentell.** Beim ersten Start öffnet sich ein fiktiver Haushalt. Die Demo und der persönliche Tresor funktionieren ohne Bankverbindung. Der optionale DKB-Abruf ist deaktiviert. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.2.0 · experimentell.** Du kannst deinen Haushalt dauerhaft mit DKB-CSV-Dateien führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -34,7 +34,13 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 
 ## Eigener Haushalt ohne Bankabruf
 
-Setze `demo` und `fints` auf `false` und starte die App neu. Richte den Tresor ein, lege ein manuelles Haushaltskonto mit dem Startsaldo **vor** der ersten erfassten Buchung an und ergänze Einnahmen und Ausgaben. Jede manuelle Buchung ändert den Saldo. Eine Anleitung zu Auswertung, Datensicherung und Grenzen steht in der [Dokumentation](talerhoernchen/DOCS.md).
+Setze `demo` und `fints` auf `false` und starte die App neu. Richte den Tresor ein und wähle **DKB-CSV importieren**. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
+
+Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#dkb-umsätze-per-csv)
+
+[Importvorschau auf dem Handy](docs/csv-mobil.png)
+
+![Importvorschau mit erfundenen Buchungen](docs/csv-import.png)
 
 **Ohne Tresorpasswort gibt es keine Wiederherstellung.** Bitte keine echten Kontodaten, Auszüge, Zugangsdaten, Tresordateien oder privaten Screenshots in Issues, Pull Requests oder Commits teilen.
 
@@ -48,7 +54,13 @@ python3.12 -m venv .venv
 .venv/bin/python talerhoernchen/app.py --demo
 ```
 
-Mit `--offline` wird der eigene Tresor unter `.local/konto.vault` geführt. Beide lokalen Startvarianten sperren den Bankabruf serverseitig.
+Mit `--offline` wird der eigene Tresor unter `.local/konto.vault` im Arbeitsverzeichnis geführt. Beide lokalen Startvarianten sperren den Bankabruf serverseitig. Für eine parallel laufende persönliche Instanz unter [127.0.0.1:8100](http://127.0.0.1:8100) verwende im gleichen Projektverzeichnis den folgenden Befehl.
+
+```sh
+.venv/bin/python talerhoernchen/app.py --offline --port 8100
+```
+
+Starte nur einen Prozess pro Tresordatei. Der lokale Tresor und der Tresor in Home Assistant werden getrennt geführt.
 
 ### Tests
 
