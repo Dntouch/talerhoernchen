@@ -65,6 +65,54 @@ class CSVTests(unittest.TestCase):
             -3000,
         )
 
+    def test_keep_does_not_refresh_balance_and_undated_file_stays_undated(self):
+        self.data = self.preview().confirm(dict(mode="file", name="Giro", role="budget"))
+        first = next(iter(self.data["accounts"].values()))
+        self.assertEqual(first["balanceSource"], "csv")
+        self.assertEqual(first["asof"], "2026-12-23")
+        self.assertEqual(first["balanceUpdated"], first["csv"]["imported"])
+        first["balanceUpdated"] = "2026-12-24T11:30:00+01:00"
+        p = self.preview((PREFIX + HEADER + BUY + BUY).encode())
+        self.data = p.confirm(dict(mode="keep"))
+        self.assertEqual(p.account["balanceUpdated"], first["balanceUpdated"])
+        self.assertNotEqual(p.account["csv"]["imported"], first["balanceUpdated"])
+        self.assertEqual(p.account["asof"], first["asof"])
+        p = self.preview(ORIGINAL.replace(b" vom 23.12.2026", b""))
+        self.data = p.confirm(dict(mode="file"))
+        self.assertEqual(p.account["asof"], "")
+        self.assertEqual(p.account["balanceUpdated"], p.account["csv"]["imported"])
+        p = self.preview()
+        self.data = p.confirm(dict(mode="manual", balance=1234))
+        self.assertEqual(p.account["balanceSource"], "manual")
+        self.assertEqual(p.account["asof"], NOW.isoformat())
+        self.assertEqual(p.account["balance"], 1234)
+
+    def test_manual_balance_changes_and_rename(self):
+        create = dict(name="Test", role="budget", balance=1234)
+        ledger.change(self.data, "account", create, NOW)
+        key, acc = next(iter(self.data["accounts"].items()))
+        self.assertEqual(acc["asof"], NOW.isoformat())
+        self.assertEqual(acc["balanceSource"], "manual")
+        stamp = acc["balanceUpdated"]
+        tomorrow = date(2026, 12, 28)
+        renamed = dict(create, name="Giro", id=key)
+        ledger.change(self.data, "account", renamed, tomorrow)
+        self.assertEqual(acc["balanceUpdated"], stamp)
+        self.assertEqual(acc["asof"], NOW.isoformat())
+        ledger.change(self.data, "account", dict(renamed, verified=True), tomorrow)
+        self.assertEqual(acc["asof"], tomorrow.isoformat())
+        ledger.change(
+            self.data,
+            "booking",
+            dict(account=key, date="2026-12-27", name="Markt", purpose="", cents=-100),
+            tomorrow,
+        )
+        self.assertEqual(acc["balance"], 1134)
+        ledger.change(
+            self.data, "delete-booking", dict(id=next(iter(self.data["entries"]))), date(2026, 12, 29)
+        )
+        self.assertEqual((acc["balance"], acc["asof"]), (1234, "2026-12-29"))
+
     def test_overlap_identical_payments_rules_and_older_balance(self):
         self.data = self.preview().confirm(dict(mode="file", name="Giro", role="budget"))
         key = next(iter(self.data["entries"]))

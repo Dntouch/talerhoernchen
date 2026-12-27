@@ -330,7 +330,8 @@ class AdapterTests(unittest.TestCase):
                 "test", "fake", "test", 90, lambda _: None, lambda _: {"DEMO": "budget"}
             )
             self.assertEqual(
-                result, [("DEMO", "budget", -137, [("2026-10-01", "Laden", "Kauf", -137, "", "")])]
+                result[0][:-1],
+                ("DEMO", "budget", -137, [("2026-10-01", "Laden", "Kauf", -137, "", "")], ""),
             )
             self.assertFalse(client.get_transactions.call_args.kwargs["include_pending"])
 

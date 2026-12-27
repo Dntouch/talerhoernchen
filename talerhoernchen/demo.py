@@ -3,7 +3,7 @@
 from datetime import date
 from random import Random
 
-from ledger import add_account, edit, empty, ingest, save_rule, shift, uid
+from ledger import add_account, edit, empty, ingest, record_balance, save_rule, shift, uid
 from planning import DAILY, FOOD, save_goal
 
 DAY = date(2026, 12, 27)
@@ -70,11 +70,11 @@ def example():
                 rows.append((when.isoformat(), name, purpose, value * 100, ""))
 
         for line in fixed:
-            if line[2] == "Gehalt" and back < 3:
-                regular(*line[:3], 5182)
+            if line[2] == "Gehalt" and back < 4:
+                regular(*line[:3], 5182 if back else 5932)
             else:
                 regular(*line)
-        if not back:
+        if back == 12:
             regular(12, "Nordlicht Studio", "Weihnachtsgeld", 750)
         for actual, amount in (
             ("Kinderkonto Mia", 100),
@@ -135,6 +135,13 @@ def example():
     ingest(data, savings, 526500, transfers)
     ingest(data, kids, 230000, deposits)
     data["updated"] = "2026-12-27T08:15:00+01:00"
+    for key, stamp in (
+        (main, data["updated"]),
+        (savings, "2026-12-24T11:30:00+01:00"),
+        (kids, "2026-12-17T17:45:00+01:00"),
+    ):
+        acc = data["accounts"][key]
+        record_balance(acc, acc["balance"], "demo", stamp[:10], stamp)
     for row in data["entries"].values():
         if row["account"] != main:
             row["category"] = "Umbuchung"

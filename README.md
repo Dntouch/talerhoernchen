@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.4.0 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.0 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Die App startet mit einem fiktiven Haushalt. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -26,6 +26,7 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 ## In der Demo ausprobieren
 
 - **Übersicht** zeigt am 27. Dezember 2026 noch 370 € Alltagsbudget bei 5.500 € geplantem Nettoeinkommen inklusive Kindergeld. Die Prognose rechnet von 910 € Kontostand mit 40 € Fixkosten, 100 € offener Sparrate und 150 € variablen Ausgaben bis zum Monatsende. Es bleiben voraussichtlich 620 €.
+- Tippe auf **Kontostand**, um [die einzelnen Konten und ihren Stand](docs/kontostaende.png) zu sehen. Fürs Budget zählt das Girokonto. Mit Tagesgeld und Kinderkonten liegen die Salden zusammen bei 8.475 €. Aktualisierungen erfolgen manuell.
 - **Fixkosten** schlägt einen vierteljährlichen Beitrag vor. Bestätige den Sportverein und wähle **Rücklage bilden**. In der 90-Tage-Prognose erscheint die Rechnung einmal.
 - **Top-Zahlungsempfänger** fasst unterschiedliche Buchungstexte zusammen. Blende Fixkosten aus, wähle den Zeitraum oder öffne die zugrunde liegenden Umsätze.
 - **Einstellungen → Händler & Zuordnungsregeln** zeigt die lokalen Regeln. Prüfe Treffer, bevor du eine Regel auf frühere Buchungen anwendest.
@@ -34,7 +35,9 @@ Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https:/
 
 ## Gehalt, Kindergeld und Sonderzahlungen
 
-Öffne **Übersicht → Nettoeinkommen** oder **Budget → Einnahmen prüfen**. In der Demo ist das Gehalt seit Oktober von 4.982 € auf 5.182 € gestiegen. Zusammen mit 518 € Kindergeld stehen regelmäßig 5.700 € zur Verfügung. 750 € Weihnachtsgeld bringen den Dezember auf 6.450 €. Das gespeicherte Budget bleibt bei 5.500 €, bis du die Anpassung bestätigst.
+Öffne **Übersicht → Monatseinkommen** (mobil **Einkommen**) oder **Budget → Einnahmen prüfen**. In der Demo ist das Gehalt seit September von 4.982 € auf 5.182 € gestiegen. Zusammen mit 518 € Kindergeld stehen regelmäßig 5.700 € zur Verfügung. Das gespeicherte Budget bleibt bei 5.500 €, bis du die Anpassung bestätigst.
+
+Im Dezember steht im Verwendungszweck der Überweisung über 5.932 € nur „Gehalt“. Unter [**Sonderzahlung prüfen**](docs/sonderzahlung.png) schlägt die App vor, davon 750 € als Weihnachtsgeld zu behandeln. Prüfe den Betrag anhand der Abrechnung und passe bei Bedarf die Aufteilung an. Der gesamte Eingang zählt einmal zum Dezember, zusammen mit Kindergeld sind das 6.450 €. Nach Bestätigung erscheint unter **Kontoprognose → 1 Jahr** ein separater Hinweis auf eine mögliche Wiederholung im nächsten Dezember.
 
 [Einnahmen auf dem Handy](docs/einnahmen-mobil.png) · [So entsteht der Vorschlag](talerhoernchen/DOCS.md#einnahmen-prüfen)
 

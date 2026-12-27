@@ -304,7 +304,8 @@ def report(data, rows, series, current, month):
             if r["date"][:7] == m and r.get("incomeType"):
                 incoming[r["incomeGroup"]] += earnings.base_amount(r)
                 incoming["special"] += r.get("incomeExtra", 0)
-        income = incoming["regular"] + incoming["special"] + incoming["other"]
+                incoming["pending"] += r.get("incomeProposal", 0)
+        income = incoming["regular"] + incoming["special"] + incoming["other"] + incoming["pending"]
         totals = Counter()
         for movement in moves:
             if movement["date"][:7] == m:
@@ -315,6 +316,7 @@ def report(data, rows, series, current, month):
                 income=income,
                 regular=incoming["regular"],
                 special=incoming["special"],
+                pending=incoming["pending"],
                 other=incoming["other"],
                 excluded=incoming["excluded"],
                 total=totals["plan"] + totals["goal"],

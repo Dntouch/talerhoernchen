@@ -141,7 +141,7 @@ class Session:
                         if stage == "result":
                             updated = deepcopy(self.vault.data)
                             count = 0
-                            for iban, role, balance, rows in payload:
+                            for iban, role, balance, rows, asof, received in payload:
                                 old = next(
                                     (a for a in updated["accounts"].values() if a["iban"] == iban), None
                                 )
@@ -152,7 +152,15 @@ class Session:
                                 )
                                 key = ledger.add_account(updated, name, role, balance, iban)
                                 updated["accounts"][key]["bank"] = connection.bank
-                                count += ledger.ingest(updated, key, balance, rows, source="fints")
+                                count += ledger.ingest(
+                                    updated,
+                                    key,
+                                    balance,
+                                    rows,
+                                    source="fints",
+                                    asof=asof,
+                                    received=received,
+                                )
                             logins = ledger.bank_logins(updated)
                             if login:
                                 logins[connection.key] = login

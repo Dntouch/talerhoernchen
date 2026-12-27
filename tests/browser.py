@@ -68,9 +68,36 @@ def test_views(page, url):
                 click(page, "go", tab)
             assert not page.locator("#toast").is_visible(), page.locator("#toast").text_content()
             capture(page, f"{tab}-{width}")
-    page.set_viewport_size({"width": 1440, "height": 1000})
+            if tab == "home":
+                assert page.locator(".metric strong").all_inner_texts() == [
+                    "910 €",
+                    "5.500 €",
+                    "370 €",
+                    "620 €",
+                ]
+                assert "08:15" in page.locator(".balanceTile").inner_text()
+                click(page, "balances")
+                assert page.locator(".balanceList .today").count() == 1
+                assert page.locator(".balanceList .aging").count() == 1
+                assert page.locator(".balanceList .old").count() == 1
+                assert "8.475" in page.locator(".totalAll").inner_text()
+                capture(page, f"balances-{width}")
+                click(page, "close")
+                click(page, "bonusReview")
+                assert page.locator("#bonusReview [name=kind]").input_value() == "christmas"
+                assert "5.182" in page.locator("#bonusBase").inner_text()
+                capture(page, f"bonus-{width}")
+                click(page, "changeBonus")
+                page.fill("#bonusAmount input", "700")
+                assert "5.232" in page.locator("#bonusBase").inner_text()
+                page.select_option("#bonusReview [name=kind]", "raise")
+                assert page.locator("#bonusRaise [name=income]").input_value() == "6450,00"
+                click(page, "close")
+    page.set_viewport_size({"width": 1440, "height": 1150})
     click(page, "go", "home")
     capture(page, "desktop")
+    click(page, "go", "income")
+    capture(page, "income-desktop")
     click(page, "go", "settings")
     click(page, "go", "rules")
     page.locator('#merchantRows button:has-text("REWE")').first.click()
@@ -132,6 +159,17 @@ def test_views(page, url):
     page.wait_for_selector(".forecast")
     click(page, "go", "income")
     page.wait_for_selector(".raiseCard:has-text('5.182')")
+    click(page, "bonusReview")
+    page.click("#bonusReview button[type=submit]")
+    page.wait_for_selector(".bonusCard", state="detached")
+    page.wait_for_selector(".incomeDetails [data-act=bookingEdit]:has-text('Weihnachtsgeld')")
+    click(page, "go", "home")
+    assert "910" in page.locator(".balanceTile").inner_text()
+    click(page, "go", "forecast")
+    click(page, "horizon", "365")
+    page.wait_for_selector(".seasonal:has-text('750')")
+    click(page, "go", "home")
+    click(page, "go", "income")
     click(page, "incomeSpan", "12")
     assert page.locator(".incomeColumn").count() == 12
     click(page, "raiseReview")
@@ -144,17 +182,20 @@ def test_views(page, url):
     page.fill("#sourceEdit [name=expected]", "5100")
     page.click("#sourceEdit button[type=submit]")
     page.wait_for_selector(".incomeSource:has-text('5.100')")
-    page.locator("button:has-text('Weihnachtsgeld')").first.click()
-    page.select_option("#edit [name=incomeKind]", "refund")
-    page.click("#edit button[type=submit]")
-    page.wait_for_selector(".incomeDivider:has-text('Erstattungen')")
     page.locator(".incomeDetails [data-act=bookingEdit]:has-text('Gehalt')").first.click()
+    assert page.locator("#edit [name=incomeExtraKind]").input_value() == "christmas"
+    page.select_option("#edit [name=incomeExtraKind]", "special")
     page.fill("#edit [name=incomeExtra]", "100,00")
     page.click("#edit button[type=submit]")
     page.wait_for_selector(".incomeDetails :text('Sonderanteil aus Gehalt')")
     click(page, "go", "budget")
     click(page, "incomeSuggestion")
     assert page.locator("#budget [name=income]").input_value() == "5618,00"
+    click(page, "go", "income")
+    page.locator(".incomeDetails [data-act=bookingEdit]:has-text('Kindergeld')").first.click()
+    page.select_option("#edit [name=incomeKind]", "refund")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector(".incomeDivider:has-text('Erstattungen')")
     click(page, "go", "entries")
     click(page, "csv")
     page.wait_for_selector("#dialog:has-text('persönlichen Tresor')")
@@ -238,6 +279,11 @@ def test_csv(page, url):
     page.wait_for_selector('[data-act=step][data-key="4"]')
     click(page, "exitSetup")
     page.wait_for_selector('.forecast:has-text("2.035,71")')
+    assert "23.12.2026" in page.locator(".balanceTile").inner_text()
+    assert "Aktualisiert am" in page.locator(".balanceTile").inner_text()
+    click(page, "balances")
+    assert "CSV · Aktualisiert" in page.locator(".balanceList").inner_text()
+    click(page, "close")
     click(page, "sync")
     page.wait_for_selector("#dialog:has-text('Letzter CSV-Import')")
     capture(page, "csv-update")
@@ -274,9 +320,48 @@ def test_csv(page, url):
     page.locator('#account [data-act="csv"]').click()
     assert page.locator("#csvFile [name=bank]").input_value() == "ing"
     click(page, "close")
+    # Import unmarked combined pay, leave the original balance untouched and
+    # confirm a correction. Check the encrypted data after a full lock/unlock.
+    click(page, "csv")
+    page.select_option("#csvFile [name=target]", label="ING-Girokonto")
+    select_file(
+        (
+            "Buchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n"
+            + "".join(
+                f"05.{m}.2026;05.{m}.2026;Studio;Eingang;Gehalt;;EUR;{pay},00;EUR\n"
+                for m, pay in [(9, 3000), (10, 3000), (11, 3000), (12, 3900)]
+            )
+        ).encode()
+    )
+    assert page.locator("#csvReview [name=mode]").input_value() == "keep"
+    page.click("#csvReview button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "home")
+    if page.locator("[data-act=today]").count():
+        click(page, "today")
+    page.wait_for_selector(".balanceTile:has-text('Ältester Stand')")
+    assert "2.149,01" in page.locator(".balanceTile").inner_text()
+    click(page, "bonusReview")
+    click(page, "changeBonus")
+    page.fill("#bonusAmount input", "850,50")
+    page.select_option("#bonusReview [name=kind]", "bonus")
+    page.click("#bonusReview button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
     click(page, "lock")
     page.wait_for_selector("#unlock")
     assert "REWE" not in page.content()
+    page.fill("#unlock [name=password]", "CSV Test mit Umlauten äöü")
+    page.click("#unlock button[type=submit]")
+    page.wait_for_selector(".balanceTile:has-text('2.149,01')")
+    assert not page.locator("[data-act=bonusReview]").count()
+    click(page, "go", "entries")
+    page.select_option("[name=range]", "all")
+    page.locator('button.booking:has-text("Studio"):has-text("3.900")').first.click()
+    assert page.locator("#edit [name=incomeExtraKind]").input_value() == "bonus"
+    assert page.locator("#edit [name=incomeExtra]").input_value() == "850,50"
+    click(page, "close")
+    click(page, "lock")
+    page.wait_for_selector("#unlock")
 
 
 def test_security(page, url):
@@ -315,6 +400,7 @@ def test_security(page, url):
     page.set_input_files("#unlock [name=keyfile]", keyfile)
     page.click("#unlock button[type=submit]")
     page.wait_for_selector('.forecast:has-text("123,45")')
+    assert "Stand unbekannt" in page.locator(".balanceTile").inner_text()
     click(page, "lock")
 
 

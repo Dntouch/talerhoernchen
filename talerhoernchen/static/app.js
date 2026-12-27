@@ -44,6 +44,7 @@ import {
 } from './core.js'
 import { unlockFields, bindUnlock } from './security.js'
 import './overview.js'
+import { balanceStatus } from './balances.js'
 import './bookings.js'
 import './savings.js'
 import './rules.js'
@@ -114,7 +115,7 @@ pages.lock = () => {
 pages.settings = () => {
   $('#main').innerHTML = h`${title('Einstellungen', '', 'home')}<div class="grid two">
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
-    ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small></span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
+    ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small>${balanceStatus(a, true)}</span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
     ${!d.accounts.length && empty('Importiere deine erste CSV-Datei oder lege ein manuelles Konto an.')}
     ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
     ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary full')}</article>
@@ -142,13 +143,20 @@ actions.account = (key) => {
     h`<form id="account" class="stack">
     ${field('name', 'Kontoname', a?.name || 'Girokonto', 'text', h`required maxlength="80"`)}
     ${select('role', 'Verwendung', roles, a?.role)}
+    ${a && h`<div>${balanceStatus(a)}</div>`}
     ${a?.csv && h`<div>${csvStatus(a)}</div>${btn('csv', h`${icon('file-up')} Neue CSV importieren`, 'secondary', a.id)}`}
     ${!a?.iban ? cash('balance', a ? 'Aktueller Saldo in €' : 'Startsaldo vor der ersten Buchung in €', a?.balance || 0, true) : !a.csv && note('Saldo ' + euro(a.balance) + (a.asof ? ' vom ' + long(a.asof) : ''))}
+    ${a && !a.iban && check('verified', 'Saldo heute geprüft')}
     ${note('Nur Haushaltskonten fließen in Budget und Kontoprognose ein.')}
     ${submit('Konto speichern')}</form>`,
   )
   form('account', async (v) => {
-    await save('account', { ...v, id: key, balance: v.balance ? cents(v.balance) : 0 })
+    await save('account', {
+      ...v,
+      id: key,
+      balance: v.balance ? cents(v.balance) : 0,
+      verified: !!v.verified,
+    })
     if (ui.setup) actions.step('3')
   })
 }

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.0
+
+- Die Übersicht zeigt den letzten gebuchten Kontostand, das geplante Einkommen, das verfügbare Alltagsbudget und die Monatsendprognose. Ein Klick öffnet alle Konten mit Quelle, Stichtag und Aktualisierung. Fehlende Zeitangaben in bestehenden Tresoren bleiben als unbekannt gekennzeichnet.
+- Die App schlägt bei einem einzelnen deutlich höheren Gehalt eine Aufteilung vor, auch ohne Hinweis auf Weihnachtsgeld oder Bonus. Der Mehrbetrag bleibt bis zur Prüfung separat sichtbar. Betrag und Art kannst du ändern oder eine dauerhafte Gehaltserhöhung bestätigen.
+- Die Jahresansicht weist auf mögliche Wiederholungen ähnlicher Sonderzahlungen hin. Diese Beträge erhöhen die Prognose nicht. Vorhandene Buchungen werden beim Öffnen neu ausgewertet. Das Tresorformat bleibt gleich.
+
 ## 0.4.0
 
 - Eigener Bereich **Einnahmen** mit Monatsaufteilung, Verlauf über sechs oder zwölf Monate und Planwerten je Einnahmequelle.

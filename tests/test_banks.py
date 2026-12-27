@@ -137,15 +137,16 @@ class Dialog(unittest.TestCase):
             client.init_tan_response = None
             client.get_sepa_accounts.return_value = [SimpleNamespace(iban=ACCOUNT)]
             client.get_balance.return_value = SimpleNamespace(
-                amount=SimpleNamespace(currency="EUR", amount=150)
+                amount=SimpleNamespace(currency="EUR", amount=150), date=date(2026, 12, 24)
             )
             client.get_transactions.return_value = []
             cfg = banks.resolve({"bank": "ing"})
             notify = Mock(return_value="910")
-            self.assertEqual(
-                bank.read_bank(cfg, "user", "test", "id", 60, notify, lambda _: {ACCOUNT: "budget"}),
-                [(ACCOUNT, "budget", 15000, [])],
+            (result,) = bank.read_bank(
+                cfg, "user", "test", "id", 60, notify, lambda _: {ACCOUNT: "budget"}
             )
+            self.assertEqual(result[:-1], (ACCOUNT, "budget", 15000, [], "2026-12-24"))
+            self.assertIn("T", result[-1])
             self.assertEqual(factory.call_args.args[3], "https://fints.ing.de/fints/")
             self.assertFalse(client.connection.session.trust_env)
             self.assertFalse(client.connection.session.post.keywords["allow_redirects"])
@@ -186,7 +187,8 @@ class Dialog(unittest.TestCase):
             reader = Mock()
             reader.__enter__ = Mock()
             reader.__exit__ = Mock(return_value=False)
-            reader.recv.return_value = ("result", [(ACCOUNT, "budget", 100, [])])
+            received = "2026-12-27T09:10:00+01:00"
+            reader.recv.return_value = ("result", [(ACCOUNT, "budget", 100, [], "2026-12-23", received)])
             session.monitor(process, reader, banks.resolve(dict(bank="ing")), "ing-beispiel", "test")
             session.lock()
             session.vault.open("Nur ein lokales Beispiel")
@@ -195,7 +197,11 @@ class Dialog(unittest.TestCase):
                 ledger.bank_logins(data),
                 {"dkb:12030000": "dkb-beispiel", "ing:50010517": "ing-beispiel"},
             )
-            self.assertEqual(next(iter(data["accounts"].values()))["bank"], "ing")
+            account = next(iter(data["accounts"].values()))
+            self.assertEqual(account["bank"], "ing")
+            self.assertEqual(account["balanceSource"], "fints")
+            self.assertEqual(account["balanceUpdated"], received)
+            self.assertEqual(account["asof"], "2026-12-23")
             self.assertNotIn("123456", str(data))
             ledger.change(data, "forget", {}, NOW)
             self.assertFalse(ledger.bank_logins(data))

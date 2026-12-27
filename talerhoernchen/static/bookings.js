@@ -35,6 +35,7 @@ import {
   periodName,
   periods,
 } from './core.js'
+import { bonusTypes } from './income.js'
 
 let account = '',
   filter = '',
@@ -200,11 +201,13 @@ actions.bookingEdit = (id) => {
     h`<form id="edit" class="stack">
     <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
     <div>${r.name !== r.shop && h`<b>${r.name}</b>`}<small class="wrap">${r.purpose} ${r.peer}</small></div>
+    ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
     ${select('cat', 'Kategorie', choices, chosen)}
     ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...Object.entries(d.income.types)], r.incomeKind || '')}
     ${
       r.incomeType &&
-      h`<div id="salaryExtra">${cash('incomeExtra', 'Davon einmalige Sonderzahlung in €', r.incomeExtra || 0)}
+      h`<div id="salaryExtra" class="stack">${cash('incomeExtra', 'Davon einmalige Sonderzahlung in €', r.incomeExtra || 0)}
+    <div id="extraKind">${select('incomeExtraKind', 'Art der Sonderzahlung', bonusTypes(), r.incomeExtraKind || 'special')}</div>
     <small>Nur ausfüllen, wenn ein Bonus im selben Gehaltseingang enthalten ist.</small></div>`
     }
     ${r.incomeMixed && note(r.incomeExtra ? 'Aufteilung anhand der letzten drei Gehälter geschätzt. Prüfe den Sonderanteil.' : 'Mögliche Sammelzahlung. Wähle Gehalt, um den Sonderanteil selbst anzugeben.', 'amber')}
@@ -234,9 +237,14 @@ actions.bookingEdit = (id) => {
       const extra = cents(v.incomeExtra)
       if (extra < 0 || extra >= r.cents)
         throw Error('Der Sonderanteil muss kleiner als der Eingang und mindestens null sein.')
-      if (extra !== (r.incomeExtra || 0) || v.incomeKind === 'salary') {
+      if (
+        extra !== (r.incomeExtra || 0) ||
+        v.incomeKind === 'salary' ||
+        (extra && v.incomeExtraKind !== r.incomeExtraKind)
+      ) {
         params.incomeKind = 'salary'
         params.incomeExtra = extra
+        if (extra) params.incomeExtraKind = v.incomeExtraKind
       }
     }
     if (v.period && (!recurring || v.period !== r.period)) {
@@ -258,7 +266,13 @@ actions.bookingEdit = (id) => {
         kind,
       )
       $('#salaryExtra').hidden = f.elements.incomeExtra.disabled = kind !== 'salary'
+      try {
+        $('#extraKind').hidden = cents(f.elements.incomeExtra.value) <= 0
+      } catch {
+        $('#extraKind').hidden = true
+      }
     }
+    f.elements.incomeExtra.oninput = sync
     f.elements.incomeKind.onchange = sync
     sync()
   }

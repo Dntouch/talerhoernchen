@@ -91,8 +91,7 @@ class Statement:
             self.iban = iban
         if first.startswith(("kontostand", "saldo", "endsaldo")):
             stamp = DAY.search(text)
-            if stamp:
-                self.asof = day(stamp.group())
+            self.asof = day(stamp.group()) if stamp else ""
             tail = text[stamp.end() :] if stamp else " ".join(cells[1:])
             try:
                 self.balance = money(tail.strip(" :"))
@@ -413,17 +412,20 @@ class Preview:
         if not self.added and not (self.existing and self.statement.rows):
             raise ValueError("Die Datei enthält keine gebuchten Umsätze.")
         mode = fields.get("mode")
+        updated = datetime.now(ledger.BERLIN).isoformat()
         if mode == "file" and self.file_balance_ok:
-            self.account.update(balance=self.statement.balance, asof=self.statement.asof or "")
+            ledger.record_balance(
+                self.account, self.statement.balance, "csv", self.statement.asof, updated
+            )
         elif mode == "manual":
-            self.account.update(balance=number(fields["balance"], -(10**12)), asof=self.current)
+            ledger.record_balance(self.account, fields["balance"], "manual", self.current, updated)
         elif mode != "keep" or not self.existing:
             raise ValueError("Bitte den aktuellen Kontostand angeben.")
         if not self.existing:
             if fields.get("role") not in ledger.ROLES:
                 raise ValueError("Bitte eine Kontorolle wählen.")
             self.account.update(name=label(fields["name"]), role=fields["role"])
-        self.data["updated"] = datetime.now(ledger.BERLIN).isoformat()
+        self.data["updated"] = updated
         dates = [r[0] for r in self.statement.rows]
         self.account["csv"] = dict(
             imported=self.data["updated"],

@@ -1622,8 +1622,7 @@ input:invalid:focus {
   margin: auto;
 }
 
-.incomeLink,
-.raiseLink {
+.incomeLink {
   display: flex;
   align-items: center;
   color: white;
@@ -1631,15 +1630,6 @@ input:invalid:focus {
   gap: 8px;
   text-align: left;
   width: 100%;
-}
-.raiseLink {
-  width: fit-content;
-  background: #d1f6d9;
-  color: #064535;
-  border-radius: 20px;
-  padding: 6px 12px;
-  font-weight: 650;
-  font-size: 0.88rem;
 }
 .incomeGrid {
   align-items: stretch;
@@ -1781,9 +1771,6 @@ input:invalid:focus {
   .incomeDetails {
     grid-template-columns: minmax(0, 1fr);
   }
-  .incomeDetails:has(.raiseCard) .raiseCard {
-    order: -1;
-  }
   .incomeDetails .row,
   .incomeSource .row {
     gap: 7px;
@@ -1820,5 +1807,323 @@ input:invalid:focus {
   }
   .incomeHistory .incomeBars:has(> :last-child:nth-child(6)) .incomeColumn {
     gap: 4px;
+  }
+}
+
+/* Current balances and the three monthly planning figures */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.metric {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  background: white;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 17px;
+  overflow-wrap: anywhere;
+}
+.metric:hover {
+  border-color: #4b9d88;
+}
+.metricTitle {
+  font-size: 1.04rem;
+  font-weight: 690;
+  letter-spacing: -0.03em;
+  gap: 4px;
+}
+.metricTitle .icon {
+  opacity: 0.72;
+}
+.metric strong {
+  font-size: clamp(1.7rem, 2.55vw, 2.6rem);
+  letter-spacing: -0.055em;
+  font-weight: 750;
+  margin-top: 1px;
+  max-width: calc(100% - 44px);
+}
+.metric > .icon {
+  position: absolute;
+  right: 20px;
+  top: 49px;
+  stroke-width: 1.65;
+  color: #288764;
+}
+.metric:nth-child(3) > .icon {
+  color: #2176bb;
+}
+.metric:nth-child(4) > .icon {
+  color: #8050c5;
+}
+.shortTitle {
+  display: none;
+}
+.balanceTile {
+  background: linear-gradient(115deg, #003d32, #005845);
+  color: white;
+  border-color: transparent;
+}
+.balanceTile > .icon {
+  color: #a0f4ca;
+  stroke-width: 1.4;
+  top: 39px;
+}
+.balanceTile small {
+  color: #e4ffef;
+}
+.balanceTile .metricDetail {
+  display: none;
+}
+.balanceStatus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.balanceStatus i {
+  background: #91a1ad;
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  flex: none;
+}
+.balanceStatus.today i {
+  background: #0cad74;
+}
+.balanceStatus.aging i {
+  background: #e5a317;
+}
+.balanceStatus.old i {
+  background: #db414c;
+}
+.balanceTile .today i {
+  background: #72fbb4;
+}
+.balanceTile .aging i {
+  background: #ffcf63;
+}
+.balanceTile .old i {
+  background: #ff9391;
+}
+.balanceTotal {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef4f8;
+  font-size: 1rem;
+  flex-wrap: wrap;
+}
+.balanceTotal strong {
+  font-size: 1.22rem;
+}
+.totalAll {
+  background: var(--mint);
+  color: var(--teal);
+}
+.balanceList .row {
+  padding: 14px 6px;
+}
+.balanceList .row small {
+  font-size: 0.84rem;
+}
+.balanceList .note {
+  margin-top: 12px;
+}
+.balanceList .row .spread {
+  font-size: 1.05rem;
+}
+.allocation .spread {
+  gap: 6px;
+  font-size: 0.94rem;
+  color: var(--sub);
+}
+.allocation .spread span:last-child {
+  text-align: right;
+}
+.allocation .spread b {
+  display: block;
+  font-size: clamp(1.45rem, 1.8vw, 1.85rem);
+  font-weight: 730;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.allocation .spread span:last-child b {
+  color: var(--teal);
+}
+.allocation .bar {
+  height: 8px;
+  margin: 12px 0 16px;
+}
+.allocation .row {
+  min-height: 44px;
+  padding: 10px;
+  gap: 8px;
+  border-radius: 11px;
+  font-size: 0.94rem;
+  font-weight: 630;
+}
+.allocation .row + .row {
+  margin-top: 8px;
+  border: 0;
+}
+.allocation .row:hover {
+  background: #c9f3dc;
+}
+.allocation .alert:hover {
+  background: #ffebbb;
+}
+.bonusCard {
+  display: grid;
+  gap: 12px;
+  background: linear-gradient(120deg, #fffcf6, #fff5de);
+  border-color: #edcf98;
+}
+.bonusCard h2 {
+  font-size: 1.22rem;
+}
+.bonusCard .payLevels > div:last-child b {
+  color: #915505;
+}
+.bonusReason {
+  padding: 13px;
+  border-radius: 11px;
+  background: #fff5de;
+  display: grid;
+  gap: 6px;
+}
+.bonusReason p {
+  color: #673c04;
+  font-size: 0.95rem;
+}
+#bonusReview .spread strong {
+  font-size: 1.25rem;
+}
+#bonusParts .spread:nth-child(2) strong {
+  color: #945806;
+}
+.incomeHistory .pending {
+  background: repeating-linear-gradient(45deg, #ffda88, #ffda88 3px, #c17902 3px, #c17902 5px);
+}
+@media (max-width: 1110px) {
+  .metrics {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .metric {
+    padding: 14px;
+  }
+  .metric > .icon {
+    display: none;
+  }
+  .metric strong {
+    max-width: 100%;
+  }
+}
+@media (min-width: 801px) and (max-width: 980px) {
+  .balanceTile small {
+    font-size: 0.79rem;
+  }
+  .metricTitle {
+    font-size: 0.94rem;
+  }
+  .metricTitle .icon {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    background: white;
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    margin-bottom: 13px;
+  }
+  .metric {
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 14px 8px;
+    gap: 4px;
+  }
+  .metric:not(.balanceTile) {
+    align-items: center;
+    text-align: center;
+    min-width: 0;
+  }
+  .metric:not(.balanceTile) .metricTitle {
+    display: none;
+  }
+  .metric:not(.balanceTile) small {
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+  .metric:not(.balanceTile) strong {
+    font-size: clamp(1.15rem, 4.9vw, 1.58rem);
+  }
+  .metric:nth-child(n + 3) {
+    border-left: 1px solid #e6edf2;
+  }
+  .shortTitle {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 625;
+  }
+  .balanceTile {
+    grid-column: 1/-1;
+    padding: 16px 19px;
+  }
+  .balanceTile .metricTitle {
+    font-size: 1.16rem;
+  }
+  .balanceTile .metricDetail {
+    display: block;
+    color: #b9e8d8;
+    font-size: 0.8rem;
+  }
+  .balanceTile > .icon {
+    display: block;
+    right: 20px;
+    top: 48px;
+  }
+  .balanceTile strong {
+    font-size: 2.55rem;
+    max-width: calc(100% - 56px);
+  }
+  .balanceTile small {
+    font-size: 0.86rem;
+  }
+  .homegrid .allocation:not(:has(.alert)) {
+    order: 1;
+  }
+  .homegrid .day {
+    order: 2;
+  }
+  .homegrid .side {
+    order: 3;
+  }
+  .homegrid .allocation .section {
+    min-height: 26px;
+    margin: 0 0 4px;
+  }
+  .allocation .bar {
+    margin: 8px 0 12px;
+  }
+}
+@media (max-width: 370px) {
+  .metric:not(.balanceTile) {
+    padding: 11px 6px;
+  }
+  .balanceTile {
+    padding: 14px 16px;
   }
 }

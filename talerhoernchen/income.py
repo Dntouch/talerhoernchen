@@ -67,33 +67,147 @@ def classify(row, own):
     row["incomeGroup"] = "special" if kind in SPECIAL else "excluded" if kind in EXCLUDED else "other"
 
 
+def same_payer(items):
+    return len({p["peer"] for p in items if p.get("peer")}) <= 1
+
+
+def adjacent_salaries(by_month, stream, stamp, step):
+    from ledger import shift
+
+    payments = []
+    for i in range(1, 4):
+        key = (*stream, shift(stamp, "month", i * step).isoformat()[:7])
+        entries = by_month.get(key, ())
+        if len(entries) != 1 or entries[0]["incomeType"] != "salary":
+            return []
+        payments.append(entries[0])
+    return payments
+
+
+def previous_peak(by_month, stream, stamp, row, extra):
+    """Compare a peak at the start of a 13-month export to the following three salaries."""
+    from ledger import shift
+
+    last_year = shift(stamp, "year", -1)
+    old = by_month.get((*stream, last_year.isoformat()[:7]), ())
+    if len(old) != 1 or old[0]["incomeType"] != "salary" or "incomeExtra" in old[0]:
+        return
+    subsequent = adjacent_salaries(by_month, stream, last_year, 1)
+    if not subsequent or not same_payer([row, old[0], *subsequent]):
+        return
+    normal = median(base_amount(p) for p in subsequent)
+    difference = old[0]["cents"] - normal
+    if (
+        all(abs(base_amount(p) - normal) * 50 <= normal for p in subsequent)
+        and abs(difference - extra) * 4 <= difference
+    ):
+        return old[0]["date"]
+
+
 def split_combined(rows):
-    """Derive a provisional split only for explicitly mixed, unambiguous wage credits."""
+    """Keep ambiguous excess amounts separate from actual, classified bonuses."""
     from ledger import shift
 
     by_month = defaultdict(list)
     for r in rows:
-        if r.get("incomeType") == "salary" or r.get("incomeMixed"):
+        if r.get("incomeType") in ("salary", "other") or r.get("incomeMixed"):
             by_month[r["account"], normalize(r["shop"]), r["date"][:7]].append(r)
     for r in reversed(rows):
-        if not r.get("incomeMixed"):
+        if "incomeExtra" in r or not (
+            r.get("incomeMixed")
+            or r.get("incomeType") == "salary"
+            or (r.get("incomeType") == "other" and not r.get("incomeKind"))
+        ):
             continue
         stamp = date.fromisoformat(r["date"])
         stream = (r["account"], normalize(r["shop"]))
-        if len(by_month[(*stream, r["date"][:7])]) != 1:
+        if stream[1] in ("", "unbekannt") or len(by_month[(*stream, r["date"][:7])]) != 1:
             continue
-        amounts = []
-        for i in range(1, 4):
-            entries = by_month[(*stream, shift(stamp, "month", -i).isoformat()[:7])]
-            if len(entries) != 1 or entries[0]["incomeType"] != "salary":
-                break
-            amounts.append(base_amount(entries[0]))
-        if len(amounts) == 3 and len(set(amounts)) == 1 and r["cents"] > amounts[0]:
-            r.update(incomeType="salary", incomeGroup="other", incomeExtra=r["cents"] - amounts[0])
+        prior = adjacent_salaries(by_month, stream, stamp, -1)
+        if not prior or not same_payer([r, *prior]):
+            continue
+        amounts = [base_amount(p) for p in prior]
+        base = median(amounts)
+        extra = r["cents"] - base
+        if r.get("incomeMixed"):
+            if len(set(amounts)) == 1 and extra > 0:
+                r.update(
+                    incomeExtraKind=r["incomeType"],
+                    incomeType="salary",
+                    incomeGroup="other",
+                    incomeExtra=extra,
+                )
+            continue
+        if extra < 10000 or extra * 10 < base:
+            continue
+        if any(abs(v - base) * 50 > base for v in amounts):
+            continue
+        if any(abs(int(p["date"][-2:]) - stamp.day) > 7 for p in prior):
+            continue
+        # A second elevated month suggests a level change, not an isolated payment.
+        following = by_month.get((*stream, shift(stamp, "month").isoformat()[:7]), ())
+        if any(base_amount(p) - base >= extra // 2 for p in following):
+            continue
+        r.update(incomeType="salary", incomeProposal=extra)
+        r["priorPeak"] = previous_peak(by_month, stream, stamp, r, extra)
 
 
 def base_amount(row):
-    return row["cents"] - row.get("incomeExtra", 0)
+    return row["cents"] - row.get("incomeExtra", 0) - row.get("incomeProposal", 0)
+
+
+def bonus_suggestions(rows, current):
+    """Compare like months locally. Seasonal amounts never enter forecast cash flows."""
+    from ledger import shift
+
+    history = defaultdict(list)
+    for r in rows:
+        if r.get("incomeType") in SPECIAL or (
+            r.get("incomeType") == "salary" and (r.get("incomeExtra") or r.get("incomeProposal"))
+        ):
+            history[r["account"], normalize(r["shop"]), r["date"][:7]].append(r)
+    offers, seasonal = [], []
+    for (account, payer, month), items in history.items():
+        stamp = date.fromisoformat(month + "-01")
+        previous = history.get((account, payer, shift(stamp, "year", -1).isoformat()[:7]), ())
+        for r in items:
+            if r.get("status") == "ignored":
+                continue
+            extra = r.get("incomeProposal") or r.get("incomeExtra") or r["cents"]
+            kind = r.get("incomeExtraKind") or ("special" if r.get("incomeExtra") else r["incomeType"])
+            # Only compare to a single, similarly sized payment from the same source.
+            prior = previous[0] if len(previous) == 1 else None
+            if prior:
+                amount = prior.get("incomeProposal") or prior.get("incomeExtra") or prior["cents"]
+                if (
+                    abs(amount - extra) * 4 > amount
+                    or prior.get("status") == "ignored"
+                    or not same_payer([r, prior])
+                ):
+                    prior = None
+            if r.get("incomeProposal"):
+                hint = (prior.get("incomeExtraKind") or prior["incomeType"]) if prior else None
+                if hint not in SPECIAL:
+                    hint = "christmas" if stamp.month in (11, 12) else "special"
+                offers.append(
+                    dict(
+                        id=r["id"],
+                        base=base_amount(r),
+                        extra=extra,
+                        kind=hint,
+                        prior=prior["date"] if prior else r.get("priorPeak") if not previous else None,
+                    )
+                )
+            elif prior and len(items) == 1 and not prior.get("incomeProposal"):
+                future = shift(date.fromisoformat(r["date"]), "year")
+                if (
+                    current < future <= current + timedelta(days=365)
+                    and (account, payer, future.isoformat()[:7]) not in history
+                ):
+                    seasonal.append(
+                        dict(name=r["shop"], month=future.isoformat()[:7], kind=kind, amount=extra)
+                    )
+    return offers, sorted(seasonal, key=lambda x: x["month"])
 
 
 def monthly_series(data, rows, current):
@@ -171,10 +285,13 @@ def detect_raise(items, current):
 
     if len(items) < 6 or date.fromisoformat(items[0]["date"]) < current - timedelta(days=45):
         return
+    # Do not let a conjectured split supply the third payment for a raise.
+    if items[0].get("incomeProposal"):
+        items = items[1:]
     last = date.fromisoformat(items[0]["date"])
     run = []
     for i, r in enumerate(items):
-        if shift(last, "month", -i).isoformat()[:7] != r["date"][:7]:
+        if r.get("incomeProposal") or shift(last, "month", -i).isoformat()[:7] != r["date"][:7]:
             break
         run.append(r)
     if len(run) < 6:
@@ -198,6 +315,8 @@ def detect_raise(items, current):
 def summarize(data, rows, series, current):
     by_series = defaultdict(list)
     for row in rows:
+        if row.get("status") == "ignored" or row.get("period", "month") != "month":
+            row.pop("incomeProposal", None)
         if row.get("incomeType") and row.get("series") and row["status"] != "ignored":
             by_series[row["series"]].append(row)
     sources = []
@@ -252,8 +371,11 @@ def summarize(data, rows, series, current):
             and date.fromisoformat(row["date"]) >= current - timedelta(days=45)
         ):
             candidates.setdefault((row["account"], row["shop"], row["incomeType"]), row["id"])
+    bonuses, seasonal = bonus_suggestions(rows, current)
     return dict(
         types=TYPES,
+        bonuses=bonuses,
+        seasonal=seasonal,
         sources=sources,
         candidates=list(candidates.values()),
         raises=offers,
@@ -261,24 +383,53 @@ def summarize(data, rows, series, current):
     )
 
 
+def decide_bonus(data, fields, current):
+    from ledger import edit, overview
+
+    view = overview(data, current)
+    offer = next((o for o in view["income"]["bonuses"] if o["id"] == fields["id"]), None)
+    if not offer or fields.get("base") != offer["base"]:
+        raise ValueError("Die Aufteilung hat sich geändert. Bitte neu laden.")
+    key = offer["id"]
+    kind = fields["kind"]
+    if kind == "raise":
+        source = next(
+            (s for s in view["income"]["sources"] if s["last"] == key and s["period"] == "month"), None
+        )
+        if not source:
+            raise ValueError("Nur das letzte Monatsgehalt kann als neue Gehaltshöhe übernommen werden.")
+        expected = data["entries"][key]["cents"]
+        apply_raise(data, fields, current, view, expected, source["id"])
+        data["series"][source["id"]]["expected"] = expected
+        data.setdefault("incomeDecisions", {})[key] = "accept"
+    elif kind != "salary" and kind not in SPECIAL:
+        raise ValueError("Bitte eine gültige Art der Sonderzahlung auswählen.")
+    extra = number(fields["extra"], 1) if kind in SPECIAL else 0
+    edit(data, key, dict(incomeKind="salary", incomeExtra=extra, incomeExtraKind=kind))
+
+
+def apply_raise(data, fields, current, view, amount, series):
+    now = current.isoformat()[:7]
+    plan = view["plan"]
+    if fields.get("previous") != plan["income"] or fields.get("amount") != amount:
+        raise ValueError("Die Beträge haben sich geändert. Bitte neu laden.")
+    data["budgets"][now] = dict(
+        income=number(fields["income"]),
+        housing=plan["housing"],
+        fixed=plan["fixed"],
+        limits=plan["limits"].copy(),
+    )
+    data["series"][series] = dict(period="month", status="confirmed")
+
+
 def decide(data, fields, current):
     from ledger import overview
 
-    now = current.isoformat()[:7]
     view = overview(data, current)
     offer = next((o for o in view["income"]["raises"] if o["id"] == fields["id"]), None)
     action = fields.get("decision")
     if not offer or action not in ("accept", "ignore"):
         raise ValueError("Dieser Vorschlag ist nicht mehr verfügbar.")
     if action == "accept":
-        plan = view["plan"]
-        if fields.get("previous") != plan["income"] or fields.get("amount") != offer["new"]:
-            raise ValueError("Die Beträge haben sich geändert. Bitte neu laden.")
-        data["budgets"][now] = dict(
-            income=number(fields["income"]),
-            housing=plan["housing"],
-            fixed=plan["fixed"],
-            limits=plan["limits"].copy(),
-        )
-        data["series"][offer["series"]] = dict(period="month", status="confirmed")
+        apply_raise(data, fields, current, view, offer["new"], offer["series"])
     data.setdefault("incomeDecisions", {})[offer["id"]] = action

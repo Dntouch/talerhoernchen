@@ -203,7 +203,7 @@ export function form(id, fn) {
       ui.busy = true
       buttons.forEach((b) => (b.disabled = true))
       const values = Object.fromEntries(new FormData(el))
-      for (const field of el.querySelectorAll('[data-positive]')) {
+      for (const field of el.querySelectorAll('[data-positive]:enabled')) {
         if (cents(field.value) < 0) throw Error('Bitte einen positiven Betrag angeben.')
       }
       await fn(values, el)

@@ -4,7 +4,7 @@ import base64
 import logging
 import time
 import warnings
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 
@@ -13,7 +13,7 @@ from fints.client import FinTS3PinTanClient, NeedTANResponse
 from fints.exceptions import FinTSClientPINError, FinTSClientTemporaryAuthError, FinTSConnectionError
 
 from banks import resolve
-from ledger import today
+from ledger import BERLIN, today
 
 APP = "940"
 
@@ -115,7 +115,7 @@ def read_bank(connection, login, pin, product, days, notify, choose, medium=None
         pin,
         connection.url,
         product_id=product,
-        product_version="0.4",
+        product_version="0.5",
         tan_medium=medium,
         customer_id=customer,
     )
@@ -133,8 +133,9 @@ def read_bank(connection, login, pin, product, days, notify, choose, medium=None
             results = []
             for account in accounts:
                 if account.iban in selected:
-                    balance, records = statement(client, account, days, notify)
-                    results.append((account.iban, selected[account.iban], balance, records))
+                    results.append(
+                        (account.iban, selected[account.iban], *statement(client, account, days, notify))
+                    )
             if not results:
                 raise BankError("Kein Konto ausgewählt.")
             return results
@@ -144,6 +145,9 @@ def statement(client, account, days, notify):
     balance = approve(client, client.get_balance(account), notify)
     if balance is None:
         raise BankError("Die Bank hat keinen gebuchten Saldo geliefert.")
+    received = datetime.now(BERLIN).isoformat()
+    stamp = getattr(balance, "date", None)
+    asof = stamp.isoformat()[:10] if isinstance(stamp, date) else ""
     end = today()
     result = approve(
         client,
@@ -157,7 +161,7 @@ def statement(client, account, days, notify):
         records = (r for stream in result[0] for r in camt053_to_dict(stream))
     else:
         records = (t.data for t in result)
-    return cents(balance.amount), [convert(r) for r in records]
+    return cents(balance.amount), [convert(r) for r in records], asof, received
 
 
 def worker(pipe, connection, login, pin, product, days, medium, customer):

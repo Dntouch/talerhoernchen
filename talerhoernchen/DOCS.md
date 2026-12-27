@@ -54,9 +54,26 @@ Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buc
 - Unter **Fixkosten** erscheinen Vorschläge für regelmäßige Ausgaben und Einnahmen. Bei jährlichen Zahlungen genügen zwei ähnliche Termine, sonst werden mindestens drei gesucht. Du kannst schon für eine einzelne Buchung eine Wiederholung festlegen. Prüfe vor allem Gehalt, Miete und größere Rechnungen. Nur bestätigte Serien fließen als wiederkehrende Zahlungen in die Prognose ein.
 - Unter **Top-Zahlungsempfänger** siehst du Ausgänge eines, dreier oder zwölf Monate mit Vergleich zum vorherigen Zeitraum. Eigene Umbuchungen und zugeordnete Sparraten fallen heraus. Erstattungen werden nicht mit den Ausgängen verrechnet.
 
+## Kontostand und letzte Aktualisierung
+
+Im laufenden Monat steht der **Kontostand** oben in der Übersicht. Er zeigt die Summe der zuletzt erfassten gebuchten Salden der Haushaltskonten. Bei mehreren Haushaltskonten siehst du den ältesten Stichtag, bei fehlendem Datum „Stand unbekannt“. Der Betrag kann von der Bank-App abweichen, etwa durch neue oder vorgemerkte Umsätze. Der Abruf erfolgt nur auf deinen Wunsch.
+
+Öffne **Kontostand**, um jedes Konto samt Quelle, Stichtag und Aktualisierung zu prüfen. Rücklagen, Kinderkonten und beobachtete Konten erscheinen separat. **Alle Konten** addiert auch diese Salden. Verwendest du dieselbe Bankverbindung mehrfach, zählt jedes angelegte Konto mit. Beim Blättern in andere Monate kommst du über **Letzte Kontostände** zu den zuletzt erfassten Werten.
+
+| Markierung | Saldo-Stichtag |
+| --- | --- |
+| Grün | Heute |
+| Gelb | Vor einem bis sechs Tagen |
+| Rot | Vor mindestens sieben Tagen |
+| Grau | Unbekannt oder nicht plausibel |
+
+Der **Stand** stammt bei CSV aus dem Dateikopf und bei FinTS aus dem gebuchten Banksaldo, sofern die Quelle ein Datum liefert. **Aktualisiert am** nennt den Zeitpunkt der Übernahme in Berliner Zeit. Auch ein heute importierter Auszug kann einen älteren Saldo enthalten. **Bisherigen Saldo behalten** belässt dessen Zeitangaben. Fehlen sie bei älteren Tresoren, zeigt die App nur bekannte Informationen.
+
+Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen von Buchungen. Du kannst einen unveränderten Saldo im Kontodialog mit **Saldo heute geprüft** bestätigen. Eine Umbenennung allein ändert den Stand nicht.
+
 ## Einnahmen prüfen
 
-Tippe auf **Nettoeinkommen** in der Übersicht oder auf **Einnahmen prüfen** im Budget. Wähle den Monat für die gebuchten Eingänge und den Verlauf über sechs oder zwölf Monate. Ein Balken öffnet die zugehörigen Buchungen. **Monatlich planbar** zeigt immer den aktuellen Vorschlag für die Haushaltskonten. CSV, FinTS und manuell erfasste Buchungen werden gleich ausgewertet. Für vorhandene Umsätze reicht das Öffnen des Tresors nach dem Update.
+Tippe auf **Monatseinkommen** in der Übersicht (mobil **Einkommen**) oder auf **Einnahmen prüfen** im Budget. Wähle den Monat für die gebuchten Eingänge und den Verlauf über sechs oder zwölf Monate. Ein Balken öffnet die zugehörigen Buchungen. **Monatlich planbar** zeigt immer den aktuellen Vorschlag für die Haushaltskonten. CSV, FinTS und manuell erfasste Buchungen werden gleich ausgewertet. Für vorhandene Umsätze reicht das Öffnen des Tresors nach dem Update.
 
 | Zahlung | Auswirkung auf die Planung |
 | --- | --- |
@@ -76,9 +93,21 @@ Talerhörnchen sucht je Gehaltsserie mindestens drei ähnlich hohe Zahlungen gef
 
 Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget ab dem aktuellen Monat bis zum nächsten bereits gespeicherten Plan. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
 
+### Gehalt und Sonderzahlung in einer Überweisung
+
+Überweist der Arbeitgeber im Dezember 5.932 € und in den drei Vormonaten jeweils 5.182 €, zeigt **Sonderzahlung prüfen** den Mehrbetrag von 750 €. Auch „Gehalt“ oder ein leerer Verwendungszweck kann dafür genügen. Bis zur Entscheidung erscheint der Mehrbetrag unter **Noch zu prüfen** und als schraffierter Anteil im Verlauf. Der gesamte Zahlungseingang zählt genau einmal. Das gespeicherte Monatsbudget bleibt gleich.
+
+- Die drei vorausgehenden Monate müssen jeweils ein erkennbares Gehalt desselben Zahlers auf demselben Haushaltskonto enthalten. Die Beträge dürfen höchstens 2 % vom mittleren Wert (Median) abweichen, die Buchungstage höchstens sieben Tage vom untersuchten Monatstag. Bei mehreren möglichen Eingängen, unterschiedlichen bekannten Absenderkonten oder Lücken entfällt der Vorschlag.
+- Ein einzelner Mehrbetrag von mindestens 10 % und mindestens 100 € löst die Prüfung aus. Liegt der nächste Eingang ebenfalls mindestens um die Hälfte des Mehrbetrags über dem üblichen Gehalt, entfällt dieser Hinweis. Die Erkennung dauerhafter Gehaltserhöhungen läuft getrennt.
+- Die App prüft, ob es im selben Monat des Vorjahrs einen ähnlichen Mehrbetrag gab (bis zu 25 % Abweichung). Beginnt ein Export mit dem damaligen Gehalt, können auch die drei Folgemonate als Vergleich dienen. Im November und Dezember schlägt die App ohne genaueren Hinweis Weihnachtsgeld vor. Die tatsächliche Ursache und der Nettoanteil lassen sich nur mit weiteren Informationen wie der Abrechnung klären.
+
+Wähle die Art der Sonderzahlung und bei Bedarf **Beträge bearbeiten**. Gib den einmaligen Anteil ein. Der reguläre Rest wird automatisch berechnet. Mit **Aufteilung bestätigen** speicherst du die Zuordnung im Tresor. Alternativ kannst du den gesamten Eingang einmalig als Gehalt zählen. Für das jüngste Monatsgehalt kannst du auch **Dauerhafte Gehaltserhöhung** wählen. Prüfe dann das neue Haushaltseinkommen vor der Übernahme. Der neue Betrag wird dabei als eigener Planwert für diese Gehaltsserie gespeichert.
+
+Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeinanderfolgender Jahre zeigt **Kontoprognose → 1 Jahr** eine mögliche Wiederholung an. Diese Information bleibt separat. Der erwartete Kontostand und der reguläre Budgetvorschlag enthalten keine künftigen Boni.
+
 ### Zuordnung korrigieren
 
-Öffne einen gebuchten Eingang und ändere **Art des Eingangs**. Mit **Automatisch** verwendest du wieder die lokale Erkennung. Enthält eine Überweisung Gehalt und Bonus, wähle **Gehalt** und gib den einmaligen Anteil in Euro an. Die App schätzt diesen Anteil nur, wenn der Verwendungszweck auf beides hinweist, es nur einen solchen Eingang im Monat gibt und die drei vorangegangenen Monatsgehälter gleich hoch waren. Kontrolliere die Aufteilung anhand der Abrechnung. Die Originalbuchung und der Kontostand bleiben unverändert.
+Öffne einen gebuchten Eingang und ändere **Art des Eingangs**. Mit **Automatisch** verwendest du wieder die lokale Erkennung. Wähle **Gehalt**, um einen einmaligen Anteil in Euro und dessen Art einzutragen. Nennt der Buchungstext ausdrücklich Gehalt und Sonderzahlung, schätzt die App den Anteil bei drei identischen vorherigen Gehältern und eindeutiger Zuordnung direkt. Kontrolliere die Aufteilung anhand der Abrechnung. Die Originalbuchung und der Kontostand bleiben unverändert.
 
 ## Budget und Prognose lesen
 

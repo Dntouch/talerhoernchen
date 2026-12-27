@@ -196,3 +196,154 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(v["stats"][-1]["income"], 400000)
         self.assertEqual(dkb_csv.Preview(self.data, raw.encode(), self.key, NOW).summary()["added"], 0)
         self.assertEqual(self.view()["stats"][-1]["income"], 400000)
+
+    def test_unmarked_salary_excess_review_and_annual_history(self):
+        ledger.ingest(
+            self.data, self.key, 123400, [("2025-12-10", "Studio", "Weihnachtsgeld", 240000, "")]
+        )
+        ids = self.salary([498200] * 5 + [748200])
+        ledger.edit(self.data, ids[0], dict(period="month"))
+        before = deepcopy(self.data)
+        v = self.view()
+        (offer,) = v["income"]["bonuses"]
+        self.assertEqual(
+            offer, dict(id=ids[-1], base=498200, extra=250000, kind="christmas", prior="2025-12-10")
+        )
+        self.assertEqual(self.data, before)
+        self.assertNotIn("incomeExtra", v["entries"][0])
+        self.assertEqual(v["stats"][-1]["pending"], 250000)
+        self.assertEqual(v["stats"][-1]["special"], 0)
+        self.assertEqual(v["stats"][-1]["income"], 748200)
+        self.assertEqual(v["suggested"]["income"], 498200)
+        self.assertFalse(v["income"]["seasonal"])
+        self.assertFalse(v["income"]["raises"])
+        self.assertTrue(all(e["cents"] == 498200 for e in v["forecast"]["events"]))
+        ledger.change(self.data, "bonus-decision", offer, NOW)
+        after = self.view()
+        self.assertFalse(after["income"]["bonuses"])
+        self.assertEqual(after["stats"][-1]["special"], 250000)
+        self.assertEqual(after["stats"][-1]["regular"], 498200)
+        self.assertEqual(after["stats"][-1]["pending"], 0)
+        self.assertEqual(after["forecast"], v["forecast"])
+        self.assertEqual(after["balance"], v["balance"])
+        self.assertEqual(
+            after["income"]["seasonal"],
+            [dict(name="Studio", kind="christmas", month="2027-12", amount=250000)],
+        )
+        self.assertEqual(self.data["entries"][ids[-1]]["incomeExtraKind"], "christmas")
+        self.assertEqual(self.data["entries"][ids[-1]]["cents"], 748200)
+        self.assertEqual(len(after["entries"]), len(v["entries"]))
+        with self.assertRaises(ValueError):
+            ledger.change(self.data, "bonus-decision", offer, NOW)
+
+    def test_no_hint_and_corrected_split_csv(self):
+        raw = "Buchungsdatum;Auftraggeber / Begünstigter;Verwendungszweck;Betrag (EUR)\n"
+        for m in (9, 10, 11):
+            raw += f"05.{m}.2026;Studio;Gehalt;3000,00\n"
+        raw += "06.12.2026;Studio;;4000,45\n"
+        self.data = dkb_csv.Preview(self.data, raw.encode(), self.key, NOW).confirm(dict(mode="keep"))
+        (offer,) = self.view()["income"]["bonuses"]
+        self.assertEqual(offer["extra"], 100045)
+        self.assertIsNone(offer["prior"])
+        for bad in [dict(extra=0), dict(extra=400045), dict(kind="other"), dict(base=123)]:
+            with self.assertRaises(ValueError):
+                ledger.change(self.data, "bonus-decision", dict(offer, **bad), NOW)
+        ledger.change(self.data, "bonus-decision", dict(offer, kind="bonus", extra=98045), NOW)
+        self.data = dkb_csv.Preview(self.data, raw.encode(), self.key, NOW).confirm(dict(mode="keep"))
+        v = self.view()
+        self.assertEqual(v["entries"][0]["incomeExtraKind"], "bonus")
+        self.assertEqual(v["stats"][-1]["regular"], 302000)
+        self.assertEqual(v["stats"][-1]["special"], 98045)
+        self.assertEqual(v["stats"][-1]["income"], 400045)
+        self.assertEqual(v["income"]["monthly"], 300000)
+        self.assertFalse(v["income"]["bonuses"])
+        ledger.edit(self.data, offer["id"], dict(incomeKind=None))
+        self.assertEqual(self.view()["income"]["bonuses"], [offer])
+
+    def test_salary_increase_or_dismiss_one_time_spike(self):
+        self.salary([300000] * 3 + [350000])
+        (offer,) = self.view()["income"]["bonuses"]
+        ledger.change(self.data, "bonus-decision", dict(offer, kind="salary"), NOW)
+        self.assertFalse(self.view()["income"]["bonuses"])
+        self.assertEqual(self.view()["stats"][-1]["regular"], 350000)
+        self.assertFalse(self.data["budgets"])
+        ledger.edit(self.data, offer["id"], dict(incomeKind=None))
+        params = dict(offer, kind="raise", amount=350000, previous=300000, income=350000)
+        ledger.change(self.data, "bonus-decision", params, NOW)
+        v = self.view()
+        self.assertFalse(v["income"]["bonuses"])
+        self.assertEqual(v["forecast"]["events"][0]["cents"], 350000)
+        self.assertEqual(v["plan"]["income"], 350000)
+        self.assertEqual(v["stats"][-1]["pending"], 0)
+        self.assertEqual(v["balance"], 123400)
+
+    def test_no_proposals_for_ineligible_or_ambiguous_payments(self):
+        for amounts in [
+            [300000, 300000, 400000],
+            [300000, 300000, 300000, 310000],
+            [300000, 300000, 300000, 400000, 400000],
+            [300000, 300000, 300000, 400000, 400000, 400000],
+            [300000, 300000, 310000, 400000],
+            [60000, 60000, 60000, 68000],
+        ]:
+            with self.subTest(amounts=amounts):
+                self.setUp()
+                self.salary(amounts)
+                self.assertFalse(self.view()["income"]["bonuses"])
+        for kw in [
+            dict(name="Fremd"),
+            dict(text="Kindergeld"),
+            dict(text="Bonus"),
+            dict(text="Erstattung"),
+            dict(day=25),
+            dict(peer="TEST1"),
+        ]:
+            with self.subTest(kw=kw):
+                self.setUp()
+                for m in [9, 10, 11]:
+                    self.book(m, 300000)
+                self.book(12, 400000, **kw)
+                self.assertFalse(self.view()["income"]["bonuses"])
+        self.setUp()
+        self.salary([300000] * 3 + [400000])
+        self.book(12, 100000)
+        self.assertFalse(self.view()["income"]["bonuses"])
+
+    def test_historical_bump_then_regular_months(self):
+        self.salary([300000] * 3 + [400000] + [300000] * 3)
+        (offer,) = self.view()["income"]["bonuses"]
+        self.assertEqual(offer["kind"], "special")
+        self.assertEqual(self.view()["stats"][-4]["pending"], 100000)
+        self.assertEqual(self.view()["income"]["monthly"], 300000)
+        with self.assertRaises(ValueError):
+            ledger.change(self.data, "bonus-decision", dict(offer, kind="raise"), NOW)
+
+    def test_compare_unlabelled_peak_at_start_of_export_without_splitting_history(self):
+        ledger.ingest(self.data, self.key, 123400, [("2025-12-04", "Studio", "Gehalt", 390000, "")])
+        self.salary([300000] * 11 + [395000])
+        v = self.view()
+        (offer,) = v["income"]["bonuses"]
+        self.assertEqual(offer["prior"], "2025-12-04")
+        self.assertEqual(v["stats"][-13]["pending"], 0)
+        self.assertEqual(v["stats"][-13]["special"], 0)
+        self.assertFalse(v["income"]["seasonal"])
+        ledger.change(self.data, "bonus-decision", offer, NOW)
+        self.assertFalse(self.view()["income"]["seasonal"])
+
+    def test_manual_split_leaves_household_and_different_senders_are_ignored(self):
+        for m in (9, 10, 11):
+            self.book(m, 300000, peer="STUDIO")
+        key = self.book(12, 400000, peer="ANOTHER")
+        self.assertFalse(self.view()["income"]["bonuses"])
+        ledger.edit(self.data, key, dict(incomeKind="salary", incomeExtra=100000))
+        ledger.change(self.data, "account", dict(id=self.key, name="Giro", role="other"), NOW)
+        self.assertEqual(self.view()["stats"][-1]["income"], 0)
+        self.assertFalse(self.view()["income"]["seasonal"])
+
+    def test_ignored_salary_and_nearly_equal_pay(self):
+        ids = self.salary([301700, 299800, 300000, 330000])
+        v = self.view()
+        self.assertEqual(v["income"]["bonuses"][0]["extra"], 30000)
+        ledger.edit(self.data, ids[0], dict(period="month", status="ignored"))
+        self.assertFalse(self.view()["income"]["bonuses"])
+        self.assertEqual(self.view()["stats"][-1]["pending"], 0)

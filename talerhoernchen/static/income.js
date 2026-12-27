@@ -16,6 +16,7 @@ import {
   euro,
   cents,
   cash,
+  select,
   check,
   form,
   submit,
@@ -48,6 +49,113 @@ const sourceTitle = (s) => (s.kind === 'other' ? s.name : d.income.types[s.kind]
 const sourceDetail = (s) => (s.kind === 'other' ? '' : s.name + ' · ') + periodName(s.period)
 const sourceById = (id) => d.income.sources.find((s) => s.id === id)
 const offerById = (id) => d.income.raises.find((o) => o.id === id)
+export const bonusTypes = () =>
+  ['christmas', 'holiday', 'bonus', 'special'].map((k) => [k, d.income.types[k]])
+
+function adjustedPlan(source, amount) {
+  const plan = d.income.budget
+  const difference = amount - source.expected
+  return plan === d.income.monthly + difference ? plan : Math.max(0, plan + difference)
+}
+
+function bonusCard(o) {
+  const r = entry(o.id)
+  return h`<article class="bonusCard">
+    <div class="line">${dot('gift', 'orange')}<div class="grow"><h2>Mögliche Sonderzahlung</h2>
+    <small>${r.shop} · ${long(r.date)} · ${euro(r.cents)}</small></div></div>
+    <div class="payLevels"><div><small>Übliches Gehalt</small><b>${euro(o.base)}</b></div>${icon('plus', 18)}
+    <div><small>Zur Prüfung</small><b>${euro(o.extra)}</b></div></div>
+    ${o.prior && h`<small>Ähnlicher Betrag im Vorjahr am ${long(o.prior)}.</small>`}
+    ${btn('bonusReview', 'Aufteilung prüfen', 'secondary', o.id)}
+  </article>`
+}
+
+actions.bonusReview = (id) => {
+  const o = d.income.bonuses.find((x) => x.id === id)
+  const r = entry(id)
+  const source = d.income.sources.find((s) => s.last === id && s.period === 'month')
+  const choices = [...bonusTypes(), ['salary', 'Nur für diesen Monat als Gehalt zählen']]
+  if (source) choices.push(['raise', 'Dauerhafte Gehaltserhöhung'])
+  const account = d.accounts.find((a) => a.id === r.account)
+  show(
+    'Mögliche Sonderzahlung',
+    h`<form class="stack" id="bonusReview">
+    <div class="spread wrap"><div class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${account.name}</small></div><strong>${euro(r.cents)}</strong></div>
+    <div class="bonusReason">
+      <p>In den drei Vormonaten lag das Gehalt bei rund <b>${euro(o.base)}</b>. Dieser Eingang ist <b>${euro(o.extra)}</b> höher.</p>
+      ${o.prior && h`<p>Am ${long(o.prior)} gab es bereits einen ähnlichen Mehrbetrag.</p>`}
+      <small>Die Ursache ist unklar. Prüfe den Vorschlag anhand deiner Abrechnung.</small>
+    </div>
+    ${select('kind', 'Wie möchtest du den Mehrbetrag zuordnen?', choices, o.kind)}
+    <div id="bonusParts" class="stack">
+      <div class="spread wrap"><span>Reguläres Gehalt</span><strong id="bonusBase"></strong></div>
+      <div class="spread wrap"><span>Einmaliger Anteil</span><strong>${euro(o.extra)}</strong></div>
+      ${btn('changeBonus', h`${icon('pencil', 16)} Beträge bearbeiten`, 'secondary')}
+      <div id="bonusAmount" hidden>${cash('extra', 'Einmaliger Anteil in €', o.extra)}</div>
+    </div>
+    ${
+      source &&
+      h`<div id="bonusRaise" class="stack" hidden>
+      ${note('Du bestätigst ' + euro(r.cents) + ' als neues Monatsgehalt für die Prognose. Das Haushaltsbudget wird ab diesem Monat angepasst.')}
+      ${cash('income', 'Gesamteinkommen ab ' + monthName(current()) + ' in €', adjustedPlan(source, r.cents))}
+    </div>`
+    }
+    <small id="bonusNotice"></small>
+    ${submit('Aufteilung bestätigen')}
+  </form>`,
+  )
+  const f = form('bonusReview', (v) => {
+    const params = { id, base: o.base, kind: v.kind }
+    if (v.kind === 'raise')
+      Object.assign(params, { amount: r.cents, previous: d.income.budget, income: cents(v.income) })
+    else if (v.kind !== 'salary') {
+      const extra = cents(v.extra)
+      if (extra <= 0 || extra >= r.cents)
+        throw Error('Der Sonderanteil muss größer als null und kleiner als der Eingang sein.')
+      params.extra = extra
+    }
+    return save(
+      'bonus-decision',
+      params,
+      v.kind === 'raise'
+        ? 'Gehalt und Budget aktualisiert'
+        : v.kind === 'salary'
+          ? 'Als Gehalt übernommen'
+          : 'Aufteilung gespeichert',
+    )
+  })
+  const update = () => {
+    const kind = f.elements.kind.value
+    const split = !['raise', 'salary'].includes(kind)
+    $('#bonusParts').hidden = f.elements.extra.disabled = !split
+    if (source) $('#bonusRaise').hidden = f.elements.income.disabled = kind !== 'raise'
+    $('#bonusNotice').textContent =
+      kind === 'salary'
+        ? 'Der gesamte Eingang zählt als Gehalt. Dein gespeichertes Budget bleibt gleich.'
+        : kind === 'raise'
+          ? 'Ausgabenlimits und Sparziele bleiben erhalten.'
+          : 'Der einmalige Anteil erhöht dein regelmäßiges Budget nicht. Die Buchung und der Kontostand bleiben unverändert.'
+    f.querySelector('[type=submit]').textContent = split
+      ? 'Aufteilung bestätigen'
+      : kind === 'raise'
+        ? 'Gehalt und Budget übernehmen'
+        : 'Als Gehalt übernehmen'
+    try {
+      const amount = cents(f.elements.extra.value)
+      $('#bonusBase').textContent = amount > 0 && amount < r.cents ? euro(r.cents - amount) : '–'
+    } catch {
+      $('#bonusBase').textContent = '–'
+    }
+  }
+  f.oninput = update
+  update()
+}
+actions.changeBonus = (_, button) => {
+  button.hidden = true
+  button.previousElementSibling.hidden = true
+  $('#bonusAmount').hidden = false
+  $('#bonusAmount input').select()
+}
 
 export function sourceRow(s) {
   const confirmed = s.status === 'confirmed'
@@ -84,8 +192,7 @@ actions.raiseReview = (id) => {
   const o = offerById(id)
   const s = sourceById(o.series)
   const plan = d.income.budget
-  const difference = o.new - s.expected
-  const updated = plan === d.income.monthly + difference ? plan : Math.max(0, plan + difference)
+  const updated = adjustedPlan(s, o.new)
   show(
     'Gehalt übernehmen',
     h`<form class="stack" id="raiseReview">
@@ -149,6 +256,7 @@ const groups = [
   ['regular', 'Regelmäßige Einnahmen'],
   ['special', 'Sonderzahlungen'],
   ['other', 'Weitere Eingänge'],
+  ['pending', 'Noch zu prüfen'],
   ['excluded', 'Erstattungen'],
 ]
 
@@ -163,14 +271,14 @@ function chart() {
         'incomeMonth',
         h`<small>${euro(s.income)}</small>
       <span class="incomeBar" style="height:${Math.max(1, (s.income / high) * 105)}px">
-        ${['regular', 'other', 'special'].map((k) => h`<i class="${k}" style="flex:${s[k]}"></i>`)}</span>
+        ${['regular', 'other', 'special', 'pending'].map((k) => h`<i class="${k}" style="flex:${s[k] || 0}"></i>`)}</span>
       <small>${monthName(s.month).slice(0, 3)} ${s.month.slice(2, 4)}</small>`,
         'incomeColumn',
         s.month,
         monthName(s.month) + ' · ' + euro(s.income),
       ),
     )}</div>
-    <div class="line wrap incomeLegend">${groups.slice(0, 3).map(([k, name]) => h`<small><i class="${k}"></i>${name}</small>`)}</div></article>`
+    <div class="line wrap incomeLegend">${groups.slice(0, values.some((s) => s.pending) ? 4 : 3).map(([k, name]) => h`<small><i class="${k}"></i>${name}</small>`)}</div></article>`
 }
 
 actions.incomeSpan = (n) => {
@@ -187,14 +295,23 @@ function incomingRows(group) {
     (r) =>
       r.incomeType &&
       r.date.startsWith(d.month) &&
-      (r.incomeGroup === group || (group === 'special' && r.incomeExtra)),
+      (r.incomeGroup === group ||
+        (group === 'special' && r.incomeExtra) ||
+        (group === 'pending' && r.incomeProposal)),
   )
   return rows.map((r) => {
     const split = group === 'special' && r.incomeExtra
+    const pending = group === 'pending'
+    const kind = split ? r.incomeExtraKind || 'special' : r.incomeType
+    const amount = pending
+      ? r.incomeProposal
+      : split
+        ? r.incomeExtra
+        : r.cents - (r.incomeExtra || r.incomeProposal || 0)
     return btn(
-      'bookingEdit',
-      h`${dot(...incomeIcon(split ? 'special' : r.incomeType))}<span class="grow"><b>${split ? 'Sonderanteil aus Gehalt' : d.income.types[r.incomeType]}</b>
-    <small>${r.shop} · ${long(r.date)}${r.incomeMixed ? ' · Aufteilung prüfen' : ''}</small></span><b>${euro(split ? r.incomeExtra : r.cents - (r.incomeExtra || 0))}</b>${icon('chevron-right', 16)}`,
+      pending ? 'bonusReview' : 'bookingEdit',
+      h`${pending ? dot('gift', 'orange') : dot(...incomeIcon(kind))}<span class="grow"><b>${pending ? 'Mögliche Sonderzahlung' : split && kind === 'special' ? 'Sonderanteil aus Gehalt' : d.income.types[kind]}</b>
+    <small>${r.shop} · ${long(r.date)}${r.incomeMixed || r.incomeProposal ? ' · Aufteilung prüfen' : split ? ' · im Gehalt' : ''}</small></span><b>${euro(amount)}</b>${icon('chevron-right', 16)}`,
       'row',
       r.id,
     )
@@ -204,17 +321,21 @@ function incomingRows(group) {
 pages.income = () => {
   const x = d.income,
     month = d.stats.at(-1)
+  const bonuses = x.bonuses || []
   $('#main').innerHTML = h`${title('Einnahmen', monthPicker(), 'home')}
     <div class="grid two incomeGrid">
       <article class="hero">${header('Eingegangen im ' + monthName(d.month))}
         <div class="spread amount"><strong>${euro(month.income)}</strong>${icon('banknote', 55)}</div>
         <div class="pair"><span>Regelmäßig<b>${euro(month.regular)}</b></span><span>Sonderzahlungen<b>${euro(month.special)}</b></span></div>
         ${month.other > 0 && h`<small>Weitere Eingänge · ${euro(month.other)}</small>`}
+        ${month.pending > 0 && h`<small>Noch zu prüfen · ${euro(month.pending)}</small>`}
       </article>
       ${chart()}
     </div>
     <div class="grid two bottom incomeDetails">
-      <div class="stack">${x.raises.map(raiseCard)}
+      <div class="stack">${bonuses.slice(0, 1).map(bonusCard)}
+      ${bonuses.length > 1 && h`<details><summary>Weitere Vorschläge (${bonuses.length - 1})</summary>${bonuses.slice(1).map(bonusCard)}</details>`}
+      ${x.raises.map(raiseCard)}
       <article>${header('Monatlich planbar', h`<strong>${euro(x.monthly)}</strong>`)}
       <small>Aktueller Vorschlag · im Budget für ${monthName(current())} stehen ${euro(x.budget)}.</small>
       ${x.sources.map(sourceRow)}

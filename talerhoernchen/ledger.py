@@ -90,12 +90,27 @@ def add_account(data, name, role, balance, iban=""):
     return key
 
 
+def record_balance(account, balance, source, asof, updated):
+    """Keep the balance's effective day separate from the time it was recorded."""
+    account.update(
+        balance=number(balance, -(10**12)),
+        asof=checked_date(asof) if asof else "",
+        balanceSource=source,
+        balanceUpdated=updated,
+    )
+
+
+def manual_balance(data, key, amount, current):
+    data["updated"] = datetime.now(BERLIN).isoformat()
+    record_balance(data["accounts"][key], amount, "manual", current.isoformat(), data["updated"])
+
+
 def check_role(data, key, role):
     if role == "budget" and any(g["account"] == key for g in data["goals"].values()):
         raise ValueError("Bitte zuerst unter Sparen ein anderes Zielkonto wählen.")
 
 
-def ingest(data, account, balance, rows, *, source="", added=None):
+def ingest(data, account, balance, rows, *, source="", added=None, asof="", received=None):
     entries = data["entries"]
     before = len(entries)
     occurrences = Counter()
@@ -137,10 +152,11 @@ def ingest(data, account, balance, rows, *, source="", added=None):
             entries[key]["source"] = source
         if added is not None:
             added.append(entries[key])
-    data["accounts"][account]["balance"] = number(balance, -(10**12))
     data["updated"] = datetime.now(BERLIN).isoformat()
     if source == "fints":
-        data["accounts"][account]["asof"] = data["updated"][:10]
+        record_balance(data["accounts"][account], balance, source, asof, received or data["updated"])
+    elif source != "csv":
+        data["accounts"][account]["balance"] = number(balance, -(10**12))
     return len(entries) - before
 
 
@@ -332,9 +348,19 @@ def edit(data, key, change):
         kind = change["incomeKind"]
         if row["cents"] <= 0 or (kind is not None and kind not in income.TYPES):
             raise ValueError("Bitte eine gültige Einnahmeart wählen.")
-        row.pop("incomeExtra", None)
+        extra, extra_kind = None, None
         if kind == "salary" and change.get("incomeExtra") is not None:
-            row["incomeExtra"] = number(change["incomeExtra"], 0, row["cents"] - 1)
+            extra = number(change["incomeExtra"], 0, row["cents"] - 1)
+            if extra:
+                extra_kind = change.get("incomeExtraKind", "special")
+                if extra_kind not in income.SPECIAL:
+                    raise ValueError("Bitte eine gültige Art der Sonderzahlung auswählen.")
+        row.pop("incomeExtra", None)
+        row.pop("incomeExtraKind", None)
+        if extra is not None:
+            row["incomeExtra"] = extra
+        if extra_kind:
+            row["incomeExtraKind"] = extra_kind
         if kind is None:
             row.pop("incomeKind", None)
         else:
@@ -430,6 +456,8 @@ def change(data, action, fields, current):
             )
     elif action == "income-decision":
         income.decide(data, fields, current)
+    elif action == "bonus-decision":
+        income.decide_bonus(data, fields, current)
     elif action == "rule":
         save_rule(data, fields)
     elif action == "delete-rule":
@@ -446,12 +474,13 @@ def change(data, action, fields, current):
                 raise ValueError("Unbekannte Kontorolle.")
             check_role(data, key, role)
             if not acc["iban"]:
-                acc["balance"] = number(fields["balance"], -(10**12))
-                if acc.get("csv"):
-                    acc["asof"] = current.isoformat()
+                balance = number(fields["balance"], -(10**12))
+                if balance != acc["balance"] or fields.get("verified") is True:
+                    manual_balance(data, key, balance, current)
             acc.update(name=name, role=role)
         else:
-            add_account(data, name, role, fields["balance"])
+            key = add_account(data, name, role, fields["balance"])
+            manual_balance(data, key, fields["balance"], current)
     elif action == "booking":
         account = fields["account"]
         acc = data["accounts"][account]
@@ -478,8 +507,7 @@ def change(data, action, fields, current):
             ],
         )
         new_id = next(reversed(data["entries"]))
-        if acc.get("csv"):
-            acc["asof"] = current.isoformat()
+        manual_balance(data, account, acc["balance"], current)
         data["entries"][new_id]["local"] = True
         if fields.get("category"):
             edit(data, new_id, {"category": fields["category"]})
@@ -487,7 +515,8 @@ def change(data, action, fields, current):
         row = data["entries"][key]
         if not row.get("local"):
             raise ValueError("Nur manuell erfasste Buchungen können gelöscht werden.")
-        data["accounts"][row["account"]]["balance"] -= row["cents"]
+        account = row["account"]
+        manual_balance(data, account, data["accounts"][account]["balance"] - row["cents"], current)
         del data["entries"][key]
         data["series"].pop(key, None)
         for goal in data["goals"].values():
