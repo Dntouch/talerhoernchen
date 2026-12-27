@@ -407,6 +407,8 @@ article .section {
 }
 .forecast .section {
   margin-bottom: 3px;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .plot {
   flex: 1;
@@ -419,18 +421,37 @@ article .section {
   width: 100%;
   height: 100%;
 }
+.plot.withMinus,
+.plot.withMinus + .axis {
+  margin-left: 29px;
+}
+.zeroLabel {
+  position: absolute;
+  right: 100%;
+  transform: translateY(-50%);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: var(--sub);
+  padding-right: 5px;
+}
 .plot i {
   position: absolute;
   border-radius: 50%;
   width: 13px;
   height: 13px;
-  background: #006445;
+  background: var(--tone, #006445);
   transform: translate(-50%, -50%);
+}
+.plot .firstMinus {
+  box-shadow: 0 0 0 2px white, 0 0 0 5px #ce48413d;
 }
 .plot strong {
   position: absolute;
   color: var(--teal);
   font-size: 1.19rem;
+  transform: translateY(calc(-100% - 11px));
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px white;
   z-index: 1;
 }
 .plot .last {
@@ -438,6 +459,35 @@ article .section {
 }
 .plot .first {
   left: 1%;
+}
+.minusDetails {
+  color: var(--tone);
+  background: var(--tint);
+  padding: 9px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 0.92rem;
+}
+.minusDetails small {
+  color: inherit;
+  margin-top: 3px;
+}
+.forecastBudget.orange,
+.budgetWarning {
+  color: var(--tone);
+  font-weight: 620;
+}
+.budgetWarning {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.88rem;
+  margin-bottom: 10px;
+}
+.budgetWarning::before {
+  content: '';
+  border-left: 2px dashed #c97500;
+  height: 1.1em;
 }
 .axis,
 .legend {
@@ -449,8 +499,20 @@ article .section {
   color: #344357;
 }
 .axis {
+  display: grid;
+  grid-template-columns: 1fr;
   border-top: 1px solid var(--line);
-  padding: 6px 6px 12px;
+  padding: 6px 0 12px;
+}
+.axis span {
+  grid-area: 1 / 1;
+  position: relative;
+  justify-self: start;
+  left: var(--at);
+  transform: translateX(calc(-1 * var(--at)));
+}
+.axis .negative {
+  font-weight: 700;
 }
 .legend {
   border-top: 1px solid var(--line);

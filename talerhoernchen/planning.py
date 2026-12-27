@@ -676,22 +676,36 @@ def report(data, rows, series, current, month, budget_offset):
 
     plan = saved_plan(data, period["month"], proposed)
     # Forecasts always start today, even when opened from a different budget.
-    active_plan = plan
+    active = period
+    limits = period_limits(data, plan, proposed, period)
+    active_plan, active_limits = plan, limits
     if period["offset"]:
         active = budget_period(rows, current, current, 0, payday, salaries, dates, monthly)
         active_plan = saved_plan(data, active["month"], proposed)
+        active_limits = period_limits(data, active_plan, proposed, active)
     earnings_view["budget"] = saved_plan(data, month_of(current), proposed)["income"]
     earnings_view["nextBudget"] = saved_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday)
-    limits = period_limits(data, plan, proposed, period)
+    budget_left = sum(active_limits.values())
     spending = Counter()
     choices = {}
     for row in rows:
         if variable(row):
             row["bucket"] = bucket(row, limits)
+            if active["start"] <= row["date"] <= active["through"]:
+                budget_left += row["cents"]
             if period["start"] <= row["date"] <= period["through"]:
                 choices[row["category"]] = bucket_choices(row["category"])
                 spending[row["bucket"]] -= row["cents"]
+    # Only variable spending consumes the current period's category limits.
+    # Don't carry a deficit into a later period or guess a missing payday.
+    projection["budgetLeft"] = budget_left
+    if active["end"]:
+        for point in projection["points"]:
+            if point["date"] > active["end"]:
+                break
+            budget_left += point["variable"]
+            point["budgetLeft"] = budget_left
     stats = []
     for back in range(35, -1, -1):
         m = month_of(shift(month, "month", -back))

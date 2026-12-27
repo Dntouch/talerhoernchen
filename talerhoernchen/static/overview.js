@@ -109,28 +109,68 @@ function ledgerTotals() {
 }
 const statusIcon = (done) =>
   done ? h`<span class="tick">${icon('check', 16)}</span>` : h`<span class="pill orange">offen</span>`
-function timeline(points) {
-  const values = [d.balance, ...points.map((x) => x.balance)]
-  const dates = [d.today, ...points.map((x) => x.date)]
+function balanceLines(values, coords, x, zero) {
+  // Split the centreline at zero. Clipping a thick stroke vertically would
+  // colour small positive amounts red when the chart spans thousands of euros.
+  const lines = [{ negative: values[0] < 0, points: [coords[0]] }]
+  for (let i = 1; i < values.length; i++) {
+    const negative = values[i] < 0
+    const previous = lines.at(-1)
+    if (previous.negative !== negative) {
+      const start = values[i - 1]
+      const crossing = [x(i - 1 + start / (start - values[i])), zero].join(',')
+      previous.points.push(crossing)
+      lines.push({ negative, points: [crossing] })
+    }
+    lines.at(-1).points.push(coords[i])
+  }
+  return lines.map(({ negative, points }) =>
+    h`<polyline stroke="${negative ? '#b32723' : '#047653'}" stroke-dasharray="${negative ? 'none' : '8 7'}"
+      vector-effect="non-scaling-stroke" points="${points.join(' ')}"/>`
+  )
+}
+function timeline(balances, firstMinus, overBudget) {
+  const values = balances.map((x) => x.balance)
+  const last = values.length - 1
   const low = Math.min(...values),
-    high = Math.max(...values)
-  const x = (i) => 18 + (664 * i) / (values.length - 1)
+    high = Math.max(0, ...values)
+  const x = (i) => 18 + (664 * i) / last
   const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
-  const path = values.map((v, i) => [x(i), y(v)].join(',')).join(' ')
-  const indices =
-    points.length <= 5
-      ? values.map((_, i) => i)
-      : [0, ...[1, 2, 3, 4].map((f) => Math.round((f * points.length) / 4))]
-  return h`<div class="plot">
-    <strong class="first" style="top:${((y(values[0]) - 29) / 140) * 100}%">${euro(d.balance)}</strong>
-    <strong class="last" style="top:${((y(values.at(-1)) - 29) / 140) * 100}%">${euro(values.at(-1))}</strong>
+  const zero = low < 0 ? y(0) : 138
+  const coords = values.map((v, i) => [x(i), y(v)].join(','))
+  // Give the first negative date priority over nearby ticks on small screens.
+  const ticks = last <= 5 ? values.map((_, i) => i) : [1, 2, 3].map((f) => Math.round((f * last) / 4))
+  const indices = []
+  for (const i of [firstMinus, 0, last, ...ticks]) {
+    if (i >= 0 && indices.every((j) => Math.abs(j - i) >= last / 5)) indices.push(i)
+  }
+  indices.sort((a, b) => a - b)
+  const markers = new Set([0, last])
+  if (firstMinus >= 0) markers.add(firstMinus)
+  return h`<div class="plot ${low < 0 ? 'withMinus' : ''}">
+    ${[0, last].map((i) => h`<strong class="${i ? 'last' : 'first'} ${values[i] < 0 ? 'negative' : ''}" style="top:${y(values[i]) / 1.4}%">${euro(values[i])}</strong>`)}
     <svg viewBox="0 0 700 140" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#88f8bf" stop-opacity=".68"/><stop offset="1" stop-color="#c1fadd" stop-opacity=".16"/></linearGradient></defs>
-      <polygon fill="url(#fade)" points="18,138 ${path} 682,138"/>
-      <polyline stroke="#047653" stroke-dasharray="8 7" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round" fill="none" points="${path}"/>
+      <defs>
+        <linearGradient id="fade" gradientUnits="userSpaceOnUse" x2="0" y2="140">
+          <stop stop-color="#88f8bf" stop-opacity=".68"/>
+          <stop offset="${zero / 140}" stop-color="#c1fadd" stop-opacity=".16"/>
+          <stop offset="${zero / 140}" stop-color="#ffe6e4" stop-opacity=".45"/>
+          <stop offset="1" stop-color="#ff8982" stop-opacity=".65"/>
+        </linearGradient>
+      </defs>
+      <polygon fill="url(#fade)" points="18,${zero} ${coords.join(' ')} 682,${zero}"/>
+      ${low < 0 && h`<line class="zeroLine" y1="${zero}" y2="${zero}" x2="700" stroke="#8594a6" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`}
+      ${overBudget > 0 && h`<line class="budgetLine" x1="${x(overBudget)}" x2="${x(overBudget)}" y1="27" y2="140" stroke="#c97500" stroke-dasharray="4 3" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+      <g fill="none" stroke-width="3" stroke-linecap="round">
+        ${balanceLines(values, coords, x, zero)}
+      </g>
     </svg>
-    ${[0, points.length].map((i) => h`<i style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
-  </div><div class="axis">${indices.map((i) => h`<span>${i ? short(dates[i]) : 'Saldo'}</span>`)}</div>`
+    ${low < 0 && h`<span class="zeroLabel" style="top:${zero / 1.4}%">0 €</span>`}
+    ${Array.from(markers, (i) => h`<i class="${values[i] < 0 ? 'red' : ''} ${i === firstMinus ? 'firstMinus' : ''}" style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
+  </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : 'Saldo'}</span>`)}</div>
+  ${overBudget >= 0 && h`<div class="budgetWarning orange">
+    Alltagsbudget ${overBudget ? 'ab ' + short(balances[overBudget].date) : 'bereits'} überschritten
+  </div>`}`
 }
 const flowNames = {
   income: 'Einnahmen',
@@ -147,6 +187,16 @@ function forecastPoints(horizon = defaultHorizon()) {
   if (horizon === 'month') return points.filter((p) => p.date.startsWith(current()))
   return points.slice(0, Number(horizon) + 1)
 }
+function minusDetails(point, previous) {
+  const changes = d.forecast.events
+    .filter((e) => e.date === point.date)
+    .map((e) => e.name + ' ' + euro(e.cents))
+  if (point.variable) changes.push('Variable Ausgaben ' + euro(point.variable))
+  return h`<div class="minusDetails red">
+    <div class="spread"><b>Kontostand am ${long(point.date)}</b><b>${euro(point.balance)}</b></div>
+    <small>${previous.date ? 'Vortag' : 'Letzter Saldo'} ${euro(previous.balance)} · ${changes.join(' · ')}</small>
+  </div>`
+}
 function forecastCard(points) {
   const last = points.at(-1)
   if (!last)
@@ -155,18 +205,26 @@ function forecastCard(points) {
       <p>Das erwartete Gehalt steht noch aus. Nach dem Eingang berechnen wir das neue Zeitraumende.</p>
       ${btn('go', 'Prognose bis Monatsende', 'secondary', 'forecast')}
     </article>`
-  const lowest = points.reduce((a, x) => (x.balance < a.balance ? x : a))
+  const balances = [{ balance: d.balance, budgetLeft: d.forecast.budgetLeft }, ...points]
+  const firstMinus = balances.findIndex((p) => p.balance < 0)
+  const overBudget = balances.findIndex((p) => p.budgetLeft < 0)
   const gap = bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
-  const warning = lowest.balance < 0
-  const stale = household().filter((a) => a.asof !== d.today)
+  const accounts = household()
+  const stale = accounts.filter((a) => a.asof !== d.today)
+  const subject = accounts.length > 1 ? 'Gesamtsaldo' : 'Konto'
+  const warning = firstMinus >= 0
+  const status = warning
+    ? subject + (firstMinus ? ' am ' + short(balances[firstMinus].date) + ' erstmals im Minus' : ' bereits im Minus')
+    : gapLabel(gap)
   return h`<article class="forecast">
     ${header(
       'Kontoprognose',
-      h`<div class="line"><span class="pill ${warning || gap < 0 ? 'orange' : 'green'}">
-      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${warning ? euro(lowest.balance) + ' am ' + short(lowest.date) : gapLabel(gap)}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
+      h`<div class="line"><span class="pill ${warning ? 'red' : gap < 0 ? 'orange' : 'green'}">
+      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${status}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
     )}
-    ${timeline(points)}
+    ${timeline(balances, firstMinus, overBudget)}
+    ${ui.page === 'forecast' && firstMinus > 0 && minusDetails(balances[firstMinus], balances[firstMinus - 1])}
     <div class="legend">${sums.filter(([k, v]) => k !== 'income' || v).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
     ${last.salaryHeld > 0 && h`<small>Nach Abzug von ${euro(last.salaryHeld)} ${salaryLabel(last.date)} bleiben ${euro(last.balance - last.salaryHeld)} für den Vergleich mit dem Puffer.</small>`}
     ${stale.length > 0 && btn('balances', h`${icon('calendar-clock', 17)}${stale.length === 1 ? (stale[0].asof ? 'Saldo vom ' + long(stale[0].asof) : 'Saldo ohne Stichtag') : stale.length + ' Kontostände prüfen'} · Details`, 'textbtn')}
@@ -364,6 +422,14 @@ actions.budgetStep = async (step) => {
   await reload()
   render()
 }
+function forecastBudget(points) {
+  const end = points.filter((p) => p.budgetLeft != null).at(-1)
+  const left = end?.budgetLeft ?? d.forecast.budgetLeft
+  return h`<div class="row spread forecastBudget ${left < 0 ? 'orange' : ''}">
+    <span>${end ? 'Rest im Alltagsbudget am ' + short(end.date) : 'Aktueller Rest im Alltagsbudget'}</span>
+    <b>${euro(left)}</b>
+  </div>`
+}
 pages.forecast = () => {
   const period = defaultHorizon() === 'period' && d.payday.days > 0
   const horizons = [
@@ -379,6 +445,8 @@ pages.forecast = () => {
   const events = d.forecast.events.filter((e) => e.date <= last.date)
   const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
   const virtual = last.reserved - last.salaryHeld
+  const buffer = planned(d.activePlan)
+  const after = last.balance - last.reserved
   const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date)
   getMain().innerHTML = h`${title(
     'Kontoprognose',
@@ -387,12 +455,14 @@ pages.forecast = () => {
   )}
     <div class="grid forecastGrid">${forecastCard(points)}
     <article>${header('Prognose für den ' + long(last.date))}
-      <strong class="big">${euro(last.balance)}</strong>
-      <div class="row spread">Freier Puffer im Monatsplan <b>${euro(planned(d.activePlan))}</b></div>
-      <div class="row spread">Tiefstand am ${short(low.date)}<b>${euro(low.balance)}</b></div>
+      <div class="spread wrap"><strong class="big ${last.balance < 0 ? 'negative' : ''}">${euro(last.balance)}</strong>
+        <small>${household().length > 1 ? 'Kontostand Haushalt' : 'Kontostand'}</small></div>
+      <div class="row spread">Tiefstand am ${short(low.date)}<b class="${low.balance < 0 ? 'negative' : ''}">${euro(low.balance)}</b></div>
       <div class="row spread">Virtuelle Reservierungen <b>${euro(virtual)}</b></div>
       ${last.salaryHeld > 0 && h`<div class="row spread">${salaryLabel(last.date)} <b>${euro(last.salaryHeld)}</b></div>`}
-      <div class="row spread">Nach Reservierungen <b>${euro(last.balance - last.reserved)}</b></div>
+      <div class="row spread">Nach Reservierungen <b class="${after < 0 ? 'negative' : ''}">${euro(after)}</b></div>
+      <div class="row spread">Freier Puffer im Monatsplan <b class="${buffer < 0 ? 'negative' : ''}">${euro(buffer)}</b></div>
+      ${forecastBudget(points)}
     </article></div>
     ${
       horizon === '365' &&

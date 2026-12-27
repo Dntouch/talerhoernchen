@@ -216,6 +216,21 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(calendar["activePlan"], december)
         self.assertEqual(calendar["forecast"]["pace"], 1000)
 
+    def test_forecast_budget_only_counts_variable_spending_until_period_end(self):
+        self.data["budgets"]["2026-12"] = dict(income=300000, fixed=0, housing=0, limits={"Kino": 31000})
+        self.book(12, -29000, "Kino", "Kino", day=27)
+        rent = self.book(11, -130000, "Miete", "Hausverwaltung", day=28)
+        ledger.edit(self.data, rent, dict(period="month"))
+        view = self.view()
+        forecast = view["forecast"]
+        self.assertEqual(forecast["budgetLeft"], view["allowance"]["left"])
+        self.assertEqual(forecast["budgetLeft"], 2000)
+        points = forecast["points"]
+        self.assertLess(points[1]["balance"], 0)
+        self.assertEqual([p["budgetLeft"] for p in points[:5]], [1000, 0, -1000, -2000, -3000])
+        self.assertNotIn("budgetLeft", points[5])
+        self.assertEqual(ledger.overview(self.data, NOW, budget_offset=-1)["forecast"], forecast)
+
     def test_forecast_includes_late_secondary_salary_until_selected_payday(self):
         main = self.book(11, 350000, day=30)
         other = self.book(11, 120000, name="Werkstatt", day=28)
@@ -260,6 +275,7 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(self.view()["payday"]["days"], 0)
         self.assertEqual(self.view()["allowance"]["days"], 0)
         self.assertIsNone(self.view()["budgetPeriod"]["end"])
+        self.assertFalse(any("budgetLeft" in p for p in self.view()["forecast"]["points"]))
         self.assertNotIn("daily", self.view()["allowance"])
         late = self.view(date(2026, 12, 28))["payday"]
         # The previous payment came from Studio, the next is due from Werkstatt.
@@ -315,6 +331,7 @@ class IncomeTests(unittest.TestCase):
             self.assertEqual((period["start"], period["end"]), (start, end))
             self.assertEqual(v["budgetLimits"], {"Kino": amount})
             self.assertEqual(v["allowance"]["left"], amount)
+            self.assertEqual(v["forecast"]["budgetLeft"], 60001 - 60001 * 26 // 31 + 31003 * 9 // 31)
         self.assertEqual(self.view()["budgetLimits"], self.view(date(2027, 1, 2))["budgetLimits"])
         self.assertEqual(self.data, before)
 

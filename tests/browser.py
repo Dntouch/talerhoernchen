@@ -418,10 +418,11 @@ def test_missing_logos(page, url):
     assert page.locator('.booking [data-logo="shopapotheke"]').count() == 1
 
 
-def payday_demo(folder, *, pending=False):
+def payday_demo(folder, *, pending=False, dip=False):
     app = create_app(folder, True, True)
     data = ledger.empty()
-    account = ledger.add_account(data, "Giro", "budget", 303000)
+    balance = 242500 if dip else 303000
+    account = ledger.add_account(data, "Giro", "budget", balance)
     rows = [
         (f"2026-{m:02}-{day}", "Studio", "Gehalt", 300000, "")
         for m, day in ((10, 27), (11, 27), (9, 27) if pending else (12, 22))
@@ -431,9 +432,14 @@ def payday_demo(folder, *, pending=False):
         rows.append((f"2026-{m}-15", "Familienkasse", "Kindergeld", 51800, ""))
         rows.append((f"2026-{m}-02", "Hausverwaltung", "Miete", -235000, ""))
     rows.append(("2026-12-27", "Kino", "Kino", -40000, ""))
-    ledger.ingest(data, account, 303000, rows)
+    ledger.ingest(data, account, balance, rows)
     ledger.edit(data, next(reversed(data["entries"])), dict(category="Freizeit"))
-    ledger.record_balance(data["accounts"][account], 303000, "demo", NOW.isoformat(), "")
+    if dip:
+        entries = ledger.overview(data, NOW)["entries"]
+        for shop in ("Hausverwaltung", "Werkstatt", "Studio"):
+            key = next(row["id"] for row in entries if row["shop"] == shop)
+            ledger.edit(data, key, dict(period="month"))
+    ledger.record_balance(data["accounts"][account], balance, "demo", NOW.isoformat(), "")
     ledger.change(
         data,
         "budget",
@@ -442,6 +448,42 @@ def payday_demo(folder, *, pending=False):
     )
     app.extensions["active"].vault.data = data
     return app
+
+
+def test_forecast_minus(page, url):
+    page.goto(url + "drop/")
+    warning = page.locator(".forecast .pill.red")
+    assert "Konto am 02.01. erstmals im Minus" in warning.inner_text()
+    click(page, "go", "forecast")
+    # Rent puts the account in the red before the budget runs out. A later
+    # salary covers the overdraft, but must not hide that first negative day.
+    assert page.locator(".forecastGrid .big").inner_text() == "675,03 €"
+    assert page.locator(".axis .negative").inner_text() == "02.01."
+    assert page.locator(".plot .firstMinus.red").count() == 1
+    assert page.locator(".plot .zeroLine").count() == 1
+    lines = page.locator(".plot polyline")
+    colors = lines.evaluate_all("lines => lines.map(line => line.getAttribute('stroke'))")
+    assert colors == ["#047653", "#b32723", "#047653"]
+    zero = page.locator(".zeroLine").get_attribute("y1")
+    red = lines.nth(1).get_attribute("points").split()
+    assert red[0].split(",")[1] == red[-1].split(",")[1] == zero
+    assert all(float(point.split(",")[1]) > float(zero) for point in red[1:-1])
+    assert "Hausverwaltung -2.350 €" in page.locator(".minusDetails").inner_text()
+    assert "-60,45 €" in page.locator(".minusDetails").inner_text()
+    assert "Tiefstand am 09.01." in page.locator(".forecastGrid").inner_text()
+    assert "06.01." in page.locator(".budgetWarning").inner_text()
+    assert page.locator(".plot .budgetLine").count() == 1
+    for width in (1380, 320):
+        page.set_viewport_size({"width": width, "height": 940})
+        capture(page, f"forecast-dip-{width}")
+    click(page, "horizon", "month")
+    assert not warning.count()
+    assert not page.locator(".zeroLine, .firstMinus, .minusDetails, .budgetLine, .budgetWarning").count()
+    assert page.locator(".forecastBudget b").inner_text() == "103,25 €"
+    click(page, "horizon", "365")
+    assert "02.01." in warning.inner_text()
+    assert "26.01." in page.locator(".forecastBudget").inner_text()
+    assert page.locator(".forecastBudget b").inner_text() == "-399,97 €"
 
 
 def test_payday(page, url):
@@ -462,6 +504,8 @@ def test_payday(page, url):
         assert "1.530,03 € über dem Puffer" in forecast.inner_text()
         assert page.locator(".forecast .last").inner_text() == "2.430,03 €"
         assert page.locator(".forecast .pill").inner_text() == "1.530,03 € über dem Puffer"
+        assert "Alltagsbudget ab 06.01. überschritten" in page.locator(".budgetWarning").inner_text()
+        assert not page.locator(".plot.withMinus").count()
         forecast.click()
         assert page.locator(".seg .chosen").inner_text() == "Zeitraumende"
         assert "Prognose für den 26.1.2027" in page.locator(".forecastGrid").inner_text()
@@ -615,6 +659,8 @@ def test_payday(page, url):
     page.wait_for_selector(".payday")
     click(page, "go", "forecast")
     assert "Prognose für den 9.1.2027" in page.locator(".forecastGrid").inner_text()
+    assert "bereits überschritten" in page.locator(".budgetWarning").inner_text()
+    assert not page.locator(".budgetLine").count()
     assert "Gehalt für Januar 2027" not in page.locator(".forecastGrid").inner_text()
     click(page, "go", "home")
     click(page, "go", "income")
@@ -1445,6 +1491,7 @@ if __name__ == "__main__":
                 "/notes": create_app(folder, True, True),
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
+                "/drop": payday_demo(folder, dip=True),
                 "/pending": payday_demo(folder, pending=True),
                 "/logos": logo_demo(folder),
                 "/offline": create_app(folder, False, True),
@@ -1476,6 +1523,7 @@ if __name__ == "__main__":
             test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_views(page, url)
+            test_forecast_minus(page, url)
             test_payday(page, url)
             test_category_scope(page, url)
             test_notes_and_categories(page, url)

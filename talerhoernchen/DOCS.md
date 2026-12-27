@@ -267,6 +267,10 @@ Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **M
 
 Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bis Monatsende wird das Ausgabentempo der letzten sieben abgeschlossenen Tage fortgeschrieben. Fehlen Ausgaben, wird das geplante Alltagsbudget auf den Monat verteilt. Für spätere Monate gilt das aktuelle Alltagsbudget.
 
+**Rot** zeigt, wann der gemeinsame Kontostand der Haushaltskonten unter 0 € fällt. Der rote Punkt markiert den ersten Minustag. In der Detailansicht siehst du den Saldo davor und die für diesen Tag erwarteten Zahlungen und variablen Ausgaben. Der Tiefstand kann später folgen. Lag schon der zuletzt erfasste Saldo im Minus, ist der Startpunkt rot.
+
+Die **orange gestrichelte Linie** markiert den ersten Tag, an dem die variablen Ausgaben voraussichtlich die Summe der Kategorienlimits übersteigen. Das kann auch bei positivem Kontostand passieren. Für das Alltagsbudget zählen die bereits gebuchten und die bis zum gewählten Stichtag geschätzten Ausgaben, höchstens bis zum Ende des laufenden Ausgabenzeitraums. Ist das Budget bereits überschritten, steht der Hinweis direkt unter der Kurve.
+
 Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt braucht sie eine bestätigte Einkommensserie für das nächste Gehalt. Unbekannte Zahlungen, abweichende Buchungstage oder ein veralteter Saldo verändern das Ergebnis. Die Ansichten für andere Monate verwenden den jeweiligen Budgetplan und die aktuell hinterlegten Sparraten.
 
 ## Rücklagen, Ziele und Sparpläne

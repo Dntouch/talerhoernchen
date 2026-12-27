@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.12
+
+- Die **Kontoprognose** markiert den ersten Tag mit negativem Kontostand. Unter 0 € verläuft die Kurve rot. Sobald sich der Saldo erholt und 0 € erreicht, wird sie wieder grün. In den Details siehst du den vorherigen Saldo und die erwarteten Zahlungen und Ausgaben am ersten Minustag.
+- Eine **orange gestrichelte Linie** zeigt, wann die variablen Ausgaben voraussichtlich das Alltagsbudget überschreiten. Der Restbetrag bezieht sich auf den laufenden Ausgabenzeitraum und steht getrennt vom Kontostand und vom freien Puffer im Monatsplan.
+
 ## 0.5.11
 
 - Die **Kontoprognose** in der Übersicht zeigt den erwarteten Saldo am Ende des gewählten Ausgabenzeitraums. Bei einem Gehaltszeitraum ist das der Tag vor dem nächsten Zahltag. Steht ein fälliges Gehalt noch aus, bleibt der Puffervergleich bis zur Buchung offen.
