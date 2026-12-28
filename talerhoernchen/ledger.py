@@ -638,6 +638,13 @@ def change(data, action, fields, current):
             check_role(data, key, role)
             if not acc["iban"]:
                 balance = number(fields["balance"], -(10**12))
+                if balance != acc["balance"] and any(
+                    g["account"] == key and g.get("shareFrom") for g in data["goals"].values()
+                ):
+                    # Direct balance edits have no booking to contribute to the monthly net change.
+                    changes = acc.setdefault("balanceChanges", {})
+                    day = current.isoformat()
+                    changes[day] = changes.get(day, 0) + balance - acc["balance"]
                 if balance != acc["balance"] or fields.get("verified") is True:
                     manual_balance(data, key, balance, current)
             acc.update(name=name, role=role)
@@ -717,6 +724,9 @@ def change(data, action, fields, current):
     elif action == "delete-movement":
         del data["movements"][key]
     elif action == "delete-goal":
+        from savings import keep_shares
+
+        keep_shares(data, current, data["goals"][key], {})
         del data["goals"][key]
         data["movements"] = {k: v for k, v in data["movements"].items() if v["goal"] != key}
         for row in data["entries"].values():

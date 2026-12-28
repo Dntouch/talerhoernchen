@@ -285,7 +285,7 @@ actions.bankSync = () => {
     <details class="securityOptions"><summary>Optionale Angaben der Bank</summary><div class="stack">
     ${field('medium', 'Bezeichnung des TAN-Mediums', '', 'text', h`maxlength="128"`)}
     ${field('customer', 'Abweichende Kunden-ID', '', 'text', h`maxlength="128"`)}</div></details>
-    ${field('product', 'FinTS-Produkt-ID', d.product, 'text', h`required maxlength="128"`)}
+    ${!info.bundledProduct && field('product', 'FinTS-Produkt-ID', d.product, 'text', h`required maxlength="25"`)}
     ${field('pin', 'Banking-PIN', '', 'password', h`required maxlength="128" autocomplete="off"`)}
     <small>Nur für diesen Abruf. Die PIN wird nicht gespeichert.</small>
     ${submit('Konten abrufen', 'arrow-right')}</form>`,

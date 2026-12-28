@@ -21,6 +21,7 @@ import budget_update
 import dkb_csv
 import demo as sample
 import ledger
+from product import bundled_id, valid_id
 from vault import CIPHERS, PROFILES, Vault, VaultError
 
 IDLE = 15 * 60
@@ -76,7 +77,7 @@ class Session:
         else:
             self.save(updated)
 
-    def start(self, fields):
+    def start(self, fields, image_product=""):
         if self.demo or self.process is not None:
             abort(409)
         data = self.vault.data
@@ -84,9 +85,12 @@ class Session:
         medium, customer = fields.get("medium", ""), fields.get("customer", "")
         if not all(isinstance(s, str) and len(s) <= 128 for s in (medium, customer)):
             raise ValueError("Bitte TAN-Medium und Kunden-ID prüfen.")
-        login, pin, product = (fields.get(k, "") for k in ("login", "pin", "product"))
-        if not all(isinstance(s, str) and 0 < len(s) <= 128 for s in (login, pin, product)):
-            raise ValueError("Anmeldename, PIN und Produkt-ID sind erforderlich.")
+        login, pin = fields.get("login"), fields.get("pin")
+        if not all(isinstance(s, str) and 0 < len(s) <= 128 for s in (login, pin)):
+            raise ValueError("Anmeldename und PIN sind erforderlich.")
+        product = image_product or fields.get("product")
+        if not valid_id(product):
+            raise ValueError("Bitte eine gültige FinTS-Produkt-ID eintragen.")
         if fields.get("remember") is not True:
             logins = ledger.bank_logins(data)
             if connection.key in logins:
@@ -103,10 +107,11 @@ class Session:
         writer.close()
         self.process = process
         self.status = {"stage": "loading"}
+        remembered_login = login if fields.get("remember") is True else ""
         threading.Thread(
             target=self.monitor,
             daemon=True,
-            args=(process, reader, connection, login if fields.get("remember") is True else "", product),
+            args=(process, reader, connection, remembered_login, None if image_product else product),
         ).start()
 
     def select(self, fields):
@@ -177,7 +182,9 @@ class Session:
                             logins = ledger.bank_logins(updated)
                             if login:
                                 logins[connection.key] = login
-                            updated.update(login="", logins=logins, product=product)
+                            updated.update(login="", logins=logins)
+                            if product is not None:
+                                updated["product"] = product
                             self.save(updated)
                             self.status = {"stage": "done", "count": count}
                             self.process = None
@@ -201,6 +208,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
     vault_path = Path(folder) / "konto.vault"
     # FinTS still requires an explicit opt-out of demo in Home Assistant.
     fints = fints and not demo and not local
+    image_product = bundled_id() if fints else ""
     # A reset option must not hide an installed vault. Keep local --demo isolated.
     if not local and demo and vault_path.exists():
         demo = False
@@ -255,6 +263,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             idle=IDLE,
             days=days,
             fints=fints,
+            bundledProduct=bool(image_product),
             keyfile=needs_file,
             banks=banks.public(),
             profiles={k: dict(memory=m // 1024, passes=p) for k, (_, p, m) in PROFILES.items()},
@@ -263,6 +272,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
     def state_for(data, current, fields):
         state = ledger.overview(data, current, fields.get("month"), fields.get("budgetOffset"))
+        if image_product:
+            state.pop("product", None)
         if not demo:
             state["vault"] = active.vault.spec.describe()
             if not state["budgetPeriod"]["offset"] and (report := budget_update.visible(data, state)):
@@ -390,7 +401,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     if not fints:
                         return jsonify(error="FinTS ist ausgeschaltet."), 403
                     if action == "sync":
-                        active.start(fields)
+                        active.start(fields, image_product)
                     else:
                         active.select(fields)
                 elif action == "cancel":

@@ -1,0 +1,148 @@
+name: Talerhörnchen-Images
+
+on:
+  push:
+    branches: [main, codex/image-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/dntouch/talerhoernchen
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'Dntouch/talerhoernchen' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/image-release')
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.config.outputs.version }}
+      published: ${{ steps.config.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: config
+        name: Version und Image aus der App-Konfiguration prüfen
+        run: |
+          config=talerhoernchen/config.yaml
+          version=$(sed -n 's/^version: "\([0-9.]*\)"$/\1/p' "$config")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fxq "image: $IMAGE" "$config"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A push to main normally promotes the commit already built on codex/image-release.
+          if docker buildx imagetools inspect --raw "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.published != 'true'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            ha_arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            ha_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PLATFORM: linux/${{ matrix.arch }}
+      HA_ARCH: ${{ matrix.ha_arch }}
+      TAG: build-${{ github.run_id }}-${{ matrix.arch }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: App ohne Produkt-ID im Container testen
+        run: |
+          docker buildx build --load --platform "$PLATFORM" --target standalone -t app:test talerhoernchen
+          docker run --rm --network none -v "$PWD/tests:/tests:ro" app:test python -m unittest discover -s /tests
+      - name: Offizielles Image bauen
+        env:
+          FINTS_PRODUCT_ID: ${{ secrets.FINTS_PRODUCT_ID }}
+        run: |
+          options=(--target standalone)
+          expected=0
+          if [[ -n "$FINTS_PRODUCT_ID" ]]; then
+            options=(--target registered --no-cache-filter registered --secret id=fints_product_id,env=FINTS_PRODUCT_ID)
+            expected=1
+          fi
+          docker buildx build --load --platform "$PLATFORM" --provenance=false \
+            "${options[@]}" \
+            --label io.hass.type=app --label "io.hass.version=$VERSION" --label "io.hass.arch=$HA_ARCH" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$TAG" talerhoernchen
+          docker run --rm -i --network none "$IMAGE:$TAG" python - "$expected" <<'PY'
+          import sys
+          import app
+          from product import bundled_id
+          value = bundled_id()
+          assert bool(value) == (sys.argv[1] == "1")
+          server = app.create_app("/tmp", demo=False, fints=True)
+          response = server.test_client().get("/api/info", environ_base={"REMOTE_ADDR": "172.30.32.2"})
+          assert response.status_code == 200 and response.json["bundledProduct"] == bool(value)
+          assert not value or value.encode() not in response.data
+          PY
+      - name: Getestetes Image in GHCR bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG"
+
+  publish:
+    needs: [prepare, build]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.build.result == 'success' || needs.prepare.outputs.published == 'true')
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    concurrency: ghcr-talerhoernchen-${{ needs.prepare.outputs.version }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Gemeinsamen Versionstag einmalig veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:$VERSION"
+          if docker buildx imagetools inspect --raw "$ref" >/dev/null 2>error.log; then
+            docker pull --platform linux/amd64 "$ref"
+            revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")
+            if [[ "$revision" != "$GITHUB_SHA" ]]; then
+              echo "::error::Diese Version ist bereits vergeben. Bitte die App-Version erhöhen."
+              exit 1
+            fi
+          elif [[ "${{ needs.build.result }}" == success ]] && grep -Eiq 'not found|manifest unknown' error.log; then
+            docker buildx imagetools create --tag "$ref" \
+              "$IMAGE:build-$GITHUB_RUN_ID-amd64" "$IMAGE:build-$GITHUB_RUN_ID-arm64"
+          else
+            cat error.log >&2
+            exit 1
+          fi
+      - name: Beide Plattformen ohne Anmeldung prüfen
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          if ! docker buildx imagetools inspect --raw "$IMAGE:$VERSION" >public.json; then
+            echo "::error::GHCR-Paket auf Public stellen und diesen Job erneut starten."
+            exit 1
+          fi
+          jq -e '
+            ([.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"])
+          ' public.json

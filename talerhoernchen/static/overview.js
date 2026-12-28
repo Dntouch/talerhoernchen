@@ -50,6 +50,7 @@ import {
 } from './core.js'
 import { balanceTile, household } from './balances.js'
 import { paydayCard } from './payday.js'
+import { goalWarning } from './savings.js'
 import { editBooking, isFixedExpense } from './bookings.js'
 import { shopWatch, watchBanner } from './watches.js'
 
@@ -438,13 +439,14 @@ function savingsCard() {
   const upcoming = d.payday?.events?.filter((e) => e.kind === 'saving')
   const items = d.goals.map((g) => ({
     ...g,
+    warning: g.kind === 'goal' && goalWarning(g),
     paid: sum(movements.filter((m) => m.goal === g.id && m.cents > 0), (m) => m.cents),
     open: g.account && upcoming ? sum(upcoming.filter((e) => e.goal === g.id), (e) => -e.cents) : g.open,
   }))
   const goals = items.filter((g) => g.kind === 'goal')
   return h`<article class="miniGoals">
     ${header('Sparziele', btn('go', euro(sum(goals, (g) => g.paid)) + ' gespart', 'textbtn', 'saving'))}
-    ${goals.slice(0, 3).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name}</b><b>${euro(g.paid)}</b>${statusIcon(!g.open)}`, 'row', g.id))}
+    ${goals.slice(0, 3).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name}</b><b>${euro(g.paid)}</b>${g.warning ? h`<span class="pill red">gefährdet</span>` : statusIcon(!g.open)}`, 'row', g.id))}
     ${!goals.length && btn('goalAdd', 'Sparziel anlegen', 'secondary full', 'goal')}
     ${items.filter((g) => g.kind === 'plan' && g.open > 0).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name} · ${euro(g.open)} offen</b>${icon('chevron-right', 17)}`, 'row alert', g.id))}
   </article>`

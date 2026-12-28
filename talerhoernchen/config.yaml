@@ -1,6 +1,7 @@
 name: Talerhörnchen
-version: "0.5.15"
+version: "0.5.16"
 slug: talerhoernchen
+image: ghcr.io/dntouch/talerhoernchen
 url: https://github.com/Dntouch/talerhoernchen
 description: Haushaltsplanung mit CSV für 11 Bankprofile, Kontoprognose, Sparzielen und verschlüsseltem Tresor
 arch:

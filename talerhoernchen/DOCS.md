@@ -310,7 +310,7 @@ Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt brau
 | Art | Beispiel | So funktioniert es |
 | --- | --- | --- |
 | Rücklage | 720 € Kfz-Versicherung im Jahr | Wähle Betrag, Fälligkeit und Intervall. Die App schlägt eine Monatsrate vor. |
-| Sparziel | 3.000 € für den Familienurlaub | Gib die Monatsrate oder einen Zieltermin an. Die App zeigt den Fortschritt. |
+| Sparziel | 300 € für Badarmaturen | Mit Zieldatum berechnet Talerhörnchen die Monatsrate. Du kannst auch selbst eine Rate festlegen. |
 | Sparplan | 100 € monatlich fürs Kind | Der Plan läuft ohne Zielbetrag. Über den Buchungstext lassen sich Einzahlungen zuordnen. |
 
 Wähle für jedes Ziel die Aufbewahrung. **Virtuell** bindet Geld im Haushaltsbudget. **Externes Konto ohne Abruf** berücksichtigt die ausgehende Rate. Alternativ kannst du ein erfasstes separates Konto wählen. Talerhörnchen führt keine Überweisungen aus. Für Rechnungen vom Girokonto musst du Geld vom separaten Konto selbst bereitstellen. Rücküberweisungen werden nicht vorausgesetzt.
@@ -320,6 +320,24 @@ Lege die Rücklage für eine bereits bestätigte Rechnung über **Fixkosten → 
 Den **Vorschlag** siehst du direkt im Feld **Monatsrate**. Für eine Rechnung über 720 € im Juli bleiben ab Dezember sieben Raten bis einschließlich Juni. Hast du schon 160 € zurückgelegt, trage sie als **Anfangsbestand** ein. Dann schlägt Talerhörnchen 80 € pro Monat vor. Die App rundet auf volle Cent auf. Ist die Rechnung noch diesen Monat fällig, schlägt sie den ganzen Restbetrag vor.
 
 Mit **Rate automatisch anpassen** berücksichtigt Talerhörnchen auch nach dem Speichern den Sparstand und die verbleibende Zeit. Gib für eine feste Rate deinen eigenen Betrag ein. Damit schaltest du die Automatik aus. Setze das Häkchen wieder, um den aktuellen Vorschlag zu übernehmen.
+
+### Sparziele und Folgeraten
+
+Gib **Zielbetrag**, **Anfangsbestand** und **Zieldatum** ein. Der laufende Kalendermonat zählt mit. Das Geld soll vor dem Zielmonat bereitstehen. Für 300 € bis zum 31. März schlägt Talerhörnchen ab Dezember drei Raten zu 100 € vor. Der **Tag der Rate** legt den Buchungstag für die Kontoprognose fest.
+
+Öffne das Sparziel, um die bisherige Einzahlung, den offenen Betrag und die Rate für den nächsten Monat zu sehen. Die Vorschau zeigt, was du brauchst, falls bis Monatsende nichts mehr eingeht. Beim Monatswechsel verteilt die Automatik den tatsächlichen Restbetrag auf die verbleibenden Monate. Ausgefallene oder zu kleine Raten erhöhen den Bedarf, zusätzliche Einzahlungen senken ihn. Die Kontoprognose rechnet weiter damit, dass du die offene Rate noch einzahlst.
+
+**Rot** markiert ein gefährdetes Ziel, wenn das Datum verstrichen ist, die feste Rate bis dahin nicht reicht oder die gemeinsamen Sparraten das Monatsbudget übersteigen. Für den Folgemonat gilt auch hier die Annahme, dass keine weiteren Einzahlungen mehr eingehen. Der Budgetvergleich zieht Wohnen, Fixkosten und Ausgabenlimits vom geplanten Einkommen ab. Ohne gespeicherten Plan oder erkennbares Einkommen entfällt dieser Vergleich. Unter **Sparziel anpassen** siehst du vor dem Speichern, wie sich ein anderer Zielbetrag oder Termin auf die Raten auswirkt.
+
+### Mehrere Ziele auf einem Sparkonto
+
+Wähle für jedes Ziel unter **Aufbewahrung** dasselbe erfasste Sparkonto. Bei neuen Zielen ist **Kontozuwachs anteilig anrechnen** vorausgewählt. Bei bestehenden Zielen kannst du die Option beim Bearbeiten einschalten. Für virtuelle Ziele und externe Konten ohne Abruf zählen die manuell erfassten und zugeordneten Einzahlungen.
+
+Ab der Aktivierung zählt für das Konto pro Kalendermonat die Summe der erfassten Eingänge abzüglich der Ausgänge. Auf manuellen Konten zählen auch direkte Änderungen des Saldos. Vorhandenes Guthaben kannst du über den Anfangsbestand aufteilen. Aktualisiere die Kontoumsätze vollständig, denn auch Zinsen und andere Gutschriften fließen in den Zuwachs ein.
+
+Talerhörnchen berücksichtigt zuerst die dem Konto bereits zugeordneten Sparbewegungen. Es verteilt den übrigen positiven Zuwachs nach den offenen Raten. Überschüsse verteilt es nach den Monatsraten bis zu den Zielbeträgen. Die Aufteilung steht unter **Bewegungen** als **Anteil am Kontozuwachs**. Sie löst keine Überweisung aus.
+
+Bei drei Zielen zu je 100 € und vier Sparmonaten sind zusammen 75 € pro Monat geplant. Steigt der Kontostand im ersten Monat um 60 €, bekommt jedes Ziel 20 € angerechnet. Es fehlen je 5 €. Ohne weitere Einzahlung steigt die automatische Rate für die drei verbleibenden Monate auf je 26,67 €. Bei 75 € Zuwachs sind alle drei Raten erreicht.
 
 Ein Suchbegriff für Sparraten wirkt auf alle passenden Ausgänge, auch rückwirkend. Wähle ihn möglichst eindeutig. Prüfe ältere Einzahlungen, bevor du einen Anfangsbestand angibst. Manuelle Einzahlungen und Entnahmen verändern nur die Zuordnung zum Ziel. Erfasse bereits zugeordnete Buchungen nicht noch einmal als Sparbewegung.
 
@@ -346,8 +364,10 @@ Der Download ist eine Kopie der Tresordatei. Es gibt keinen Importknopf für Sic
 
 **Dieser Teil ist experimentell und wurde nur mit einem simulierten Bankclient geprüft.** Lass `fints` für die erste Erprobung ausgeschaltet. Weder Demo noch lokale Entwicklungsstarts erlauben einen Abruf.
 
-Für eine spätere reale Abfrage sind `demo: false`, `fints: true` und eine passende [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung) erforderlich. Eine Produkt-ID ist nicht mitgeliefert. `history_days` erlaubt 1 bis 730 Tage pro Abruf, voreingestellt sind 90. Der tatsächlich verfügbare Zeitraum hängt von der Bank ab.
+Für eine reale Abfrage sind `demo: false`, `fints: true` und eine passende [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung) erforderlich. `history_days` erlaubt 1 bis 730 Tage pro Abruf, voreingestellt sind 90. Der tatsächlich verfügbare Zeitraum hängt von der Bank ab.
+
+Enthält das offizielle Image bereits eine Produkt-ID, verwendet die App sie automatisch. Dann entfällt das Eingabefeld. Die eingebettete ID gelangt weder in den Browser noch in den Tresor. Eine früher manuell eingegebene ID bleibt im Tresor erhalten. Bei einem Image ohne eingebettete ID, etwa einem eigenen Build, erscheint das Feld für eine eigene Produkt-ID wieder.
 
 Starte den Abruf manuell über **Umsätze aktualisieren → Per FinTS abrufen**. Wähle die Bank und prüfe BLZ und Server anhand der Informationen deiner Bank. Falls die Bank eine abweichende Kunden-ID oder die Bezeichnung des TAN-Mediums verlangt, trage sie unter **Optionale Angaben der Bank** ein. Gib die PIN bei jedem Abruf neu ein. Wähle gegebenenfalls das Verfahren und anschließend die Konten. Bestätige ausschließlich die selbst angeforderte Abfrage. Brich bei unerwarteten Zahlungs- oder Gerätefreigaben ab.
 
-Die App fordert nur Konten, Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Die Produkt-ID und auf Wunsch der Anmeldename je Bank und BLZ werden nach erfolgreichem Abruf im Tresor hinterlegt. PIN, TAN, Kunden-ID, TAN-Medium und Bankdialog werden nicht zur Wiederverwendung gespeichert. Unter **Einstellungen** kannst du alle gemerkten Anmeldenamen entfernen.
+Die App fordert nur Konten, Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Nach erfolgreichem Abruf speichert die App eine manuell eingegebene Produkt-ID und auf Wunsch den Anmeldenamen je Bank und BLZ im Tresor. PIN, TAN, Kunden-ID, TAN-Medium und Bankdialog werden nicht zur Wiederverwendung gespeichert. Unter **Einstellungen** kannst du alle gemerkten Anmeldenamen entfernen.

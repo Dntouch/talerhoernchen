@@ -304,8 +304,31 @@ nav .active,
   color: inherit;
   text-wrap: balance;
 }
-#reserveSuggestion input {
+#rateSuggestion input {
   margin: 0;
+}
+.goalAccount {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: #f0f6fc;
+}
+.goalStatus {
+  margin: 6px 0;
+}
+.goalOutlook {
+  display: grid;
+  line-height: 1.4;
+  font-size: 0.94rem;
+}
+.goalOutlook small {
+  color: inherit;
+}
+.goalOutlook.atRisk {
+  background: #ffe6e4;
+  color: #a4211d;
 }
 article,
 .box,

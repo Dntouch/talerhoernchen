@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.16
+
+- Home Assistant lädt für `amd64` und `aarch64` ein vorgefertigtes Image. Bei einer Installation über dasselbe Repository genügt das normale Update. Der Tresor und die App-Einstellungen bleiben erhalten.
+- Die ersten Images enthalten keine gemeinsame FinTS-Produkt-ID. Für den optionalen Abruf kannst du weiterhin eine eigene ID eingeben. FinTS bleibt ab Werk ausgeschaltet.
+- Sparziele mit Zieldatum zeigen die offene Rate und den voraussichtlichen Bedarf im Folgemonat. Nach ausgefallenen oder zusätzlichen Einzahlungen passt sich die automatische Rate an. Bei gefährdeten Zielen kannst du Änderungen an Betrag und Termin vorab prüfen.
+- Mehrere Sparziele können sich ein Sparkonto teilen. Auf Wunsch verteilt die App dessen monatlichen Zuwachs anteilig und berücksichtigt bereits zugeordnete Einzahlungen.
+
 ## 0.5.15
 
 - Nach dem Update gleicht die App frühere Zuordnungen wöchentlicher und monatlicher Zahlungen einmalig mit dem aktiven Monatsplan ab. Erkennbare fehlende Beträge verschiebt sie automatisch. Alle übrigen Planbeträge bleiben gleich.

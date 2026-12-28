@@ -81,6 +81,102 @@ def check_reserve_suggestion(page):
     click(page, "close")
 
 
+def savings_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    ledger.add_account(data, "Giro", "budget", 500000)
+    ledger.add_account(data, "Tagesgeld", "reserve", 100000)
+    data["setup"] = True
+    data["budgets"]["2026-12"] = dict(income=100000, housing=80000, fixed=12500, limits={})
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_savings(page, url):
+    page.goto(url + "savings/")
+    page.set_viewport_size({"width": 1380, "height": 940})
+    click(page, "go", "saving")
+    rate = page.locator("#goal [name=rate]")
+    auto = page.locator("#goal [name=autoRate]")
+    due = page.locator("#goal [name=due]")
+    click(page, "goalAdd", "goal")
+    page.fill("#goal [name=name]", "Badarmaturen")
+    page.fill("#goal [name=target]", "300")
+    assert not auto.is_visible()
+    due.fill("2027-03-31")
+    assert auto.is_checked() and rate.input_value() == "100,00"
+    assert "150" in page.locator("#goalPreview").inner_text()
+    capture(page, "goal-suggestion")
+    page.fill("#goal [name=opening]", "60,01")
+    assert rate.input_value() == "80,00"
+    rate.fill("50")
+    assert not auto.is_checked() and "89,99" in page.locator("#goalPreview.atRisk").inner_text()
+    due.fill("2027-06-01")
+    assert rate.input_value() == "50" and not page.locator("#goalPreview.atRisk").count()
+    auto.check()
+    assert rate.input_value() == "40,00"
+    due.fill("2026-12-01")
+    assert rate.input_value() == "239,99" and "vorbei" in page.locator("#goalPreview").inner_text()
+    click(page, "close")
+
+    for name in ("Rad", "Reise", "Garten"):
+        click(page, "goalAdd", "goal")
+        page.fill("#goal [name=name]", name)
+        page.fill("#goal [name=target]", "100")
+        due.fill("2027-04-01")
+        assert auto.is_checked() and rate.input_value() == "25,00"
+        assert not page.locator("#shareGrowth").is_visible()
+        page.select_option("#goal [name=account]", label="Tagesgeld")
+        assert page.locator("#goal [name=share]").is_checked()
+        with page.expect_request("**/api/goal") as request:
+            page.click("#goal button[type=submit]")
+        assert request.value.post_data_json["rate"] == 0 and request.value.post_data_json["share"]
+        page.wait_for_selector("#goal", state="hidden")
+
+    click(page, "go", "settings")
+    page.locator('[data-act=account]:has-text("Tagesgeld")').click()
+    page.fill("#account [name=balance]", "1060")
+    page.click("#account button[type=submit]")
+    page.wait_for_selector("#account", state="hidden")
+    page.set_viewport_size({"width": 390, "height": 900})
+    click(page, "go", "saving")
+    click(page, "goSavings", "goal")
+    summary = page.locator(".goalAccount")
+    assert "+60 € von +75 €" in summary.inner_text()
+    assert "80,01" in summary.inner_text()
+    assert page.locator(".savingGroup.picked .pill.red").count() == 3
+    for width in (1380, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        capture(page, f"shared-goals-{width}")
+    page.locator('[data-act=goalDetail]:has-text("Rad")').click()
+    detail = page.locator("#dialog")
+    assert "20 € von 25 €" in detail.inner_text()
+    assert "Anteil am Kontozuwachs" in detail.inner_text()
+    assert "26,67" in detail.inner_text() and "5,01" in detail.inner_text()
+    capture(page, "goal-outlook")
+    click(page, "goalEdit")
+    assert auto.is_checked() and rate.input_value() == "25,00"
+    due.fill("2027-05-01")
+    assert rate.input_value() == "20,00"
+    assert "20 €" in page.locator("#goalPreview").inner_text()
+    assert not page.locator("#goalPreview.atRisk").count()
+    page.click("#goal button[type=submit]")
+    page.wait_for_selector("#goal", state="hidden")
+    assert not page.locator(".savingGroup.picked .pill.red").count()
+    page.locator('[data-act=goalDetail]:has-text("Rad")').click()
+    assert "Rate erreicht" in detail.inner_text() and "20 € von 20 €" in detail.inner_text()
+    click(page, "close")
+    click(page, "go", "settings")
+    page.locator('[data-act=account]:has-text("Tagesgeld")').click()
+    page.fill("#account [name=balance]", "1070")
+    page.click("#account button[type=submit]")
+    page.wait_for_selector("#account", state="hidden")
+    click(page, "go", "saving")
+    click(page, "goSavings", "goal")
+    assert "Monatsziel erreicht" in summary.inner_text()
+    assert page.locator('.goalStatus:has-text("Rate erreicht")').count() == 3
+
+
 def check_logo_format(page):
     files = sorted({logo["file"] for logo in LOGOS.values()})
     page.evaluate(
@@ -1664,11 +1760,11 @@ def test_security(page, url):
     click(page, "lock")
 
 
-def test_bank_steps(page, url):
+def test_bank_steps(page, url, bundled=False):
     # The backend remains offline. Simulate only the browser conversation.
     def show_bank_ui(route):
         response = route.fetch()
-        route.fulfill(response=response, json={**response.json(), "fints": True})
+        route.fulfill(response=response, json={**response.json(), "fints": True, "bundledProduct": bundled})
 
     page.route("**/csv/api/info", show_bank_ui)
     responses = iter(
@@ -1700,8 +1796,11 @@ def test_bank_steps(page, url):
     page.select_option("#sync [name=route]", "10050000")
     assert page.locator("#sync [name=blz]").input_value() == "10050000"
     assert "banking-be3." in page.locator("#bankUrl").inner_text()
-    capture(page, "fints-mobile")
-    for key in ["login", "pin", "product"]:
+    capture(page, "fints-bundled-mobile" if bundled else "fints-mobile")
+    assert page.locator("#sync [name=product]").count() == (0 if bundled else 1)
+    if not bundled:
+        page.fill("#sync [name=product]", "manual-test")
+    for key in ["login", "pin"]:
         page.fill("#sync [name=" + key + "]", "test")
     page.click("#sync button[type=submit]")
     page.select_option("#bankStep [name=method]", "901")
@@ -1713,6 +1812,10 @@ def test_bank_steps(page, url):
     page.click("#selectAccounts button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
     assert replies[0]["bank"] == "sparkasse"
+    if bundled:
+        assert "product" not in replies[0]
+    else:
+        assert replies[0]["product"] == "manual-test"
     assert replies[1:] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": "budget"}}]
     click(page, "lock")
 
@@ -1740,6 +1843,7 @@ if __name__ == "__main__":
             NotFound(),
             {
                 "/demo": create_app(folder, True, True),
+                "/savings": savings_demo(folder),
                 "/budget": create_app(folder, True, True),
                 "/mobility": create_app(folder, True, True),
                 "/old-budget": old_budget_app(folder),
@@ -1774,6 +1878,7 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_savings(page, url)
             test_budget_update(page, url)
             test_booking_dates(page, url)
             test_watches(page, url)
@@ -1793,6 +1898,9 @@ if __name__ == "__main__":
             test_csv(page, url)
             test_security(page, url)
             test_bank_steps(page, url)
+            # The second variant unlocks the same vault with a one-second throttle.
+            page.wait_for_timeout(1050)
+            test_bank_steps(page, url, bundled=True)
             assert not errors, errors
             print("Browser OK")
         except Exception:

@@ -7,4 +7,4 @@ configuration:
     description: Die verfügbare Historie hängt von der Bank ab. Vorhandene Buchungen bleiben gespeichert.
   fints:
     name: FinTS-Abruf freischalten
-    description: Erfordert einen ausgeschalteten Demomodus in der Konfiguration. Manueller Abruf mit PIN und eigener Produkt-ID. Noch nicht mit einem echten Konto erprobt.
+    description: Erfordert einen ausgeschalteten Demomodus in der Konfiguration. Manueller Abruf mit PIN. Nur bei Images ohne Produkt-ID ist eine eigene ID erforderlich. Noch nicht mit einem echten Konto erprobt.
