@@ -175,6 +175,16 @@ export const periodName = (key) => periods.find((x) => x[0] === key)?.[1]
 export const monthPicker = (label = monthName(d.month), action = 'month') =>
   h`<div class="picker">${ib(action, 'chevron-left', 'Vorheriger Zeitraum', '-1')}<span>${label}</span>${ib(action, 'chevron-right', 'Nächster Zeitraum', '1')}</div>`
 
+export function download(blob, name) {
+  const el = document.createElement('a')
+  el.href = URL.createObjectURL(blob)
+  el.download = name
+  document.body.append(el)
+  el.click()
+  el.remove()
+  setTimeout(() => URL.revokeObjectURL(el.href), 10000)
+}
+
 export function toast(text) {
   const el = $('#toast')
   clearTimeout(timeout)

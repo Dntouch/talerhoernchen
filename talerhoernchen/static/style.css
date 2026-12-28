@@ -1400,6 +1400,48 @@ body:has(dialog[open]) {
 .directory .tabs button {
   padding-inline: 5px;
 }
+#exportPayees {
+  flex: none;
+  font-size: 0.91rem;
+}
+.directory .spread small {
+  text-wrap: balance;
+}
+#payeeExport .checkbox {
+  min-height: 42px;
+  padding-block: 6px;
+}
+#payeeExport a {
+  color: var(--teal);
+  font-weight: 650;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.payeeList {
+  max-height: 42dvh;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.logoSuggestion + .logoSuggestion {
+  border-top: 1px solid #e4eaf0;
+}
+.logoSuggestion .line,
+.logoSuggestion .field {
+  margin-left: 39px;
+}
+.logoSuggestion .field {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--sub);
+  margin-bottom: 12px;
+}
+.logoSuggestion input[type='text'] {
+  color: var(--ink);
+}
+#exportPayees:disabled,
+#payeeExport button:disabled {
+  cursor: default;
+}
 @media (max-width: 1050px) {
   .directory .tabs {
     grid-template-columns: repeat(2, 1fr);

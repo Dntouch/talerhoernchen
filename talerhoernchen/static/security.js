@@ -17,6 +17,7 @@ import {
   confirmAction,
   form,
   api,
+  download,
   unlock,
   rotateVault,
   toast,
@@ -100,16 +101,6 @@ function watch(input) {
     el.value = 0
     label.textContent = prompt
   })
-}
-
-function download(blob, name) {
-  const el = document.createElement('a')
-  el.href = URL.createObjectURL(blob)
-  el.download = name
-  document.body.append(el)
-  el.click()
-  el.remove()
-  setTimeout(() => URL.revokeObjectURL(el.href), 10000)
 }
 
 function fileFields(hasFile) {

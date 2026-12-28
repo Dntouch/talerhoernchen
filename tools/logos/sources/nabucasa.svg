@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="512px" height="512px" viewBox="0 0 512 512" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;"><metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:creator>RealFaviconGenerator</dc:creator><dc:source>https://realfavicongenerator.net</dc:source></rdf:Description></rdf:RDF></metadata><style>
+        .mark { fill: #1f1f1c; fill-rule: nonzero; }
+        @media (prefers-color-scheme: dark) {
+            .mark { fill: #ecebe7; }
+        }
+    </style><g transform="matrix(3.097961,0,0,3.097961,-54.493126,-55.526077)">
+        <path d="M21.84,78.66C19.99,77.51 17.59,78.85 17.59,81.03L17.59,124.12C17.59,125.06 18.06,125.93 18.84,126.44L93.49,175.59C95.34,176.81 97.81,175.48 97.81,173.27L97.81,127.17C97.81,126.21 97.31,125.31 96.49,124.8L21.84,78.66Z" class="mark"></path>
+    </g><g transform="matrix(3.097961,0,0,3.097961,-54.493126,-55.526077)">
+        <path d="M178.6,78.66L103.87,124.8C103.05,125.31 102.55,126.2 102.55,127.17L102.55,173.27C102.55,175.48 105.01,176.81 106.87,175.59L131.99,158.79C133.08,158.08 133.73,156.86 133.73,155.56L133.73,129.48C133.73,128.68 134.13,127.93 134.81,127.49L154.13,114.86C155.11,114.22 156.41,114.92 156.41,116.09L156.41,140.34C156.41,141.37 157.55,141.99 158.42,141.42L181.61,126.43C182.39,125.91 182.86,125.04 182.86,124.11L182.86,81.02C182.86,78.84 180.47,77.51 178.61,78.65L178.6,78.66Z" class="mark"></path>
+    </g><g transform="matrix(3.097961,0,0,3.097961,-54.493126,-55.526077)">
+        <path d="M97.76,27.13C97.76,25.23 95.72,24.51 94.11,25.52L23.14,69.99C21.3,71.04 21.26,73.68 23.07,74.78L94.44,118.39C95.89,119.28 97.76,118.23 97.76,116.53L97.76,27.13Z" class="mark"></path>
+    </g><g transform="matrix(3.097961,0,0,3.097961,-54.493126,-55.526077)">
+        <path d="M177.17,70.05L106.2,25.56C104.59,24.55 102.55,25.28 102.55,27.17L102.55,116.53C102.55,118.23 104.41,119.27 105.87,118.39L177.24,74.82C179.05,73.72 179.01,71.08 177.18,70.03L177.17,70.05Z" class="mark"></path>
+    </g></svg>

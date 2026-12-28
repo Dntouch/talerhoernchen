@@ -176,11 +176,24 @@ Wenn du eine automatisch zugewiesene Notiz änderst oder leerst, gilt das zunäc
 - Prüfe mit **Passende Buchungen prüfen** die Treffer, bevor du die Regel rückwirkend anwendest. Bei Zahlungsdiensten wie PayPal hilft ein zusätzlicher Begriff aus dem Verwendungszweck.
 - Bei PayPal zeigt die App den im Buchungstext erkennbaren Händler an, etwa Microsoft, fraenk oder Buhl Data Service. Auch bei einer Regel namens „PayPal“ mit automatischem Logo bleibt der Händler sichtbar. Eigene Händlernamen und ausdrücklich gewählte Logos haben Vorrang. Den ursprünglichen Zahlungspartner findest du weiterhin in den Buchungsdetails.
 - Ohne eindeutige Händlerangabe bleibt PayPal stehen. „UBER LASTSCHRIFT“ ist ein Zahlungshinweis. Für eine Fahrt mit „PAYPAL *UBER BV“ erscheint weiterhin Uber.
-- Auch frühere Buchungen erhalten die neuen Logos ohne erneuten Import. Bei „Aldi“ ohne Zusatz und der Filiale am Kurierweg in Voerde erscheint das Logo von ALDI Süd, bei „ALDI Nord“ weiterhin das von ALDI Nord. „Getraenkesupermarkt/Voerde“ zeigt das Logo von trinkgut, die beiden Stepper-Märkte 1039 und 1083 das von EDEKA. Name und Kategorie bleiben dabei erhalten.
+- Auch frühere Buchungen erhalten die neuen Logos ohne erneuten Import. Bei direkten Buchungen bleiben Name und Kategorie erhalten. Die App erkennt zum Beispiel Nabu Casa, Wüstenrot, Westnetz und die beiden Stepper-Märkte 1039 und 1083 (EDEKA).
+- „Aldi“, „ALDI SE U. CO. KG“ und die Filialen am Kurierweg und an der Bahnhofstraße 145a in Voerde zeigen ALDI Süd. Bei „ALDI Nord“ erscheint weiterhin das Logo von ALDI Nord.
+- „Getraenkesupermarkt/Voerde“ und „Getr.nkesupermarkt/Voerde“ zeigen trinkgut. Ohne Orts- oder Händlerzusatz bleibt das allgemeine Getränkemarkt-Symbol. Die Kurzform „Landeshauptkasse des Landes“ zeigt das NRW-Logo. Nennt die Buchung ein anderes Bundesland, greift diese Zuordnung nicht.
 - Bei allgemeinen Bezeichnungen wie „Baeckerei“, „Imbiss“ oder „Parkhaus“ zeigt die App ein passendes Symbol. Fehlt ein Händlerlogo, erkennt die App auch Buchungstexte wie „Taschengeld“, „Teilzahlung Darlehen“ oder „Girokartenumsatz“. Unter **Logo ändern** kannst du ein Logo, ein Symbol, die Initialen oder ein eigenes Bild wählen.
 - Alle Logos, Symbole und Schriften liegen in der App. Die Händlerlogos verwenden ein einheitliches PNG-Format mit 128 × 128 Pixeln. Neue eigene Bilder passt der Browser proportional auf eine weiße Fläche mit 8 Pixeln Rand ein. Im persönlichen Modus speichert die App sie zusammen mit der Regel verschlüsselt. Bereits gespeicherte Bilder bleiben unverändert.
 - Unter **Fixkosten** erscheinen Vorschläge für regelmäßige Ausgaben und Einnahmen. Bei jährlichen Zahlungen genügen zwei ähnliche Termine, sonst werden mindestens drei gesucht. Du kannst schon für eine einzelne Buchung eine Wiederholung festlegen. Prüfe vor allem Gehalt, Miete und größere Rechnungen. Nur bestätigte Serien fließen als wiederkehrende Zahlungen in die Prognose ein.
 - Unter **Top-Zahlungsempfänger** siehst du Ausgänge eines, dreier oder zwölf Monate mit Vergleich zum vorherigen Zeitraum. Eigene Umbuchungen und zugeordnete Sparraten fallen heraus. Erstattungen werden nicht mit den Ausgängen verrechnet.
+
+### Fehlende Händlerlogos vorschlagen
+
+1. Öffne **Einstellungen → Händler & Zuordnungsregeln → Ohne Logo → Export**. Mit der Suche kannst du die Liste vorher eingrenzen. Der Export berücksichtigt nur Empfänger von Ausgaben.
+2. Wähle die Firmen aus, für die du dir ein Logo wünschst. Prüfe auch die Namen unter **Auch als**. Dort siehst du zum Beispiel verschiedene Filialen, die eine eigene Regel zusammenfasst, oder den erkannten Händler hinter PayPal. Mit **×** entfernst du einzelne Schreibweisen nur aus dem Export.
+3. Ergänze bei Bedarf die Marke, den Ort der Filiale oder die offizielle Domain. Wenn auf dem Kontoauszug nur der Name eines Marktbetreibers steht, hilft uns zum Beispiel die Angabe „EDEKA“.
+4. Wähle **TXT herunterladen**. Die Datei enthält die gewählten Namen, Schreibweisen und deine Ergänzungen. Beträge, Buchungstage, Kontodaten, Verwendungszwecke, Notizen und Buchungshäufigkeiten gehören nicht zum Export. Die App verschickt nichts.
+
+**Prüfe die Textdatei vor dem Teilen.** Die App filtert typische Zahlungsreferenzen, kann aber Privatnamen und persönliche Angaben im Händlernamen nicht zuverlässig erkennen. Auch Filialangaben können Rückschlüsse auf deinen Wohnort zulassen.
+
+Wenn du uns die Datei schicken möchtest, wähle unter dem Downloadknopf [**neues GitHub-Issue**](https://github.com/Dntouch/talerhoernchen/issues/new). GitHub öffnet sich in einem neuen Tab. Gib einen Titel wie „Fehlende Händlerlogos“ ein und hänge die geprüfte TXT-Datei selbst an. **Issue und Anhang sind öffentlich.**
 
 ## Kontostand und letzte Aktualisierung
 

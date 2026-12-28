@@ -618,6 +618,123 @@ def test_missing_logos(page, url):
     assert page.locator('.booking [data-logo="shopapotheke"]').count() == 1
 
 
+def payee_demo(folder):
+    app = logo_demo(folder)
+    data = app.extensions["active"].vault.data
+    account = next(iter(data["accounts"]))
+    purpose = "Privater Buchungstext"
+    long_purpose = "Vertraulich REF " + "x" * 170
+    added = []
+    ledger.ingest(data, account, 40000, [
+        ("2026-12-18", "Atelier Öl & Farbe", "Auftrag 123", -4321, "Referenz", "DE00123456789012345678"),
+        ("2026-12-18", "Arbeitgeber", "Gehalt", 50000, ""),
+        ("2026-12-18", purpose, purpose, -300, ""),
+        ("2026-12-18", long_purpose[:160], long_purpose, -350, ""),
+        ("2026-12-18", "Unbekannt", "", -400, ""),
+        ("2026-12-18", "Privat\nZweite Zeile", "", -500, ""),
+        ("2026-12-18", "Firma DE00 1234 5678 9012 3456 78", "", -600, ""),
+        ("2026-12-18", "Shop 12,34 EUR", "", -700, ""),
+        ("2026-12-18", "Max Muster", "", -800, ""),
+        ("2026-12-19", "1039 Beispielmarkt/Neustadt", "Privat", -900, ""),
+        ("2026-12-19", "1083 Beispielmarkt/Neustadt GIR 12345678", "Privat", -900, ""),
+        ("2026-12-19", "Beispielmarkt Privat", "", -900, ""),
+        ("2026-12-19", "PayPal Europe", "Ihr Einkauf bei Marktinsel, Bestellnummer 98541", -900, ""),
+        ("2026-12-19", "Fahrradladen/12345678", "", -900, ""),
+        ("2026-12-19", "Beispielmarkt/Marktstr. 14-18", "", -900, ""),
+    ], added=added)
+    ledger.edit(data, added[0]["id"], dict(note="Private Notiz"))
+    ledger.save_rule(data, dict(
+        name="Stadtmarkt", retro=True,
+        conditions=[dict(field="name", value="Beispielmarkt"), dict(field="shop", value="Marktinsel")],
+    ))
+    return app
+
+
+def test_payee_export(page, url):
+    page.goto(url + "payees/")
+    click(page, "go", "settings")
+    click(page, "go", "rules")
+    assert not page.locator("#exportPayees").count()
+    click(page, "ruleTab", "missing")
+    page.wait_for_load_state("networkidle")
+    requests = []
+    record = requests.append
+    page.on("request", record)
+    page.click("#exportPayees")
+    dialog = page.locator("#payeeExport")
+    submit = dialog.locator("button[type=submit]")
+    assert submit.is_disabled()
+    issue = dialog.get_by_role("link", name="neues GitHub-Issue")
+    assert issue.is_visible()
+    assert "Issue und Anhang sind öffentlich" in dialog.inner_text()
+    names = dialog.locator(".logoSuggestion .checkbox")
+    assert names.all_text_contents() == [
+        "Atelier Öl & Farbe", "Bäckerei Sonnenschein", "Fahrradladen", "KLEINER.LADEN", "Max Muster",
+        "Stadtmarkt",
+    ]
+    assert dialog.locator(".logoSuggestion .line b").all_text_contents() == [
+        "Kleiner Laden", "1039 Beispielmarkt/Neustadt", "1083 Beispielmarkt/Neustadt",
+        "Beispielmarkt Privat", "Beispielmarkt/Marktstr.", "Marktinsel",
+    ]
+    dialog.get_by_label("Stadtmarkt").check()
+    dialog.get_by_label("Schreibweise Beispielmarkt Privat entfernen").click()
+    hint = dialog.locator(".logoSuggestion").last.locator("input[type=text]")
+    hint.fill("DE00 1234 5678 9012 3456 78")
+    submit.click()
+    page.wait_for_selector("#dialog .error")
+    hint.fill("Beispiel AG, beispiel.de")
+    dialog.get_by_label("Alle auswählen").click()
+    dialog.get_by_label("Max Muster").uncheck()
+    assert dialog.locator("output").inner_text() == "5 von 6"
+    for width in (1380, 320):
+        page.set_viewport_size({"width": width, "height": 740})
+        capture(page, f"payee-export-{width}")
+    with page.expect_download() as downloaded:
+        submit.click()
+    page.remove_listener("request", record)
+    assert not [r.url for r in requests if not r.url.startswith("blob:")]
+    assert downloaded.value.suggested_filename == "Talerhoernchen-Logowuensche.txt"
+    assert downloaded.value.path().read_text(encoding="utf-8") == (
+        "Atelier Öl & Farbe\n\nBäckerei Sonnenschein\n\nFahrradladen\n\n"
+        "KLEINER.LADEN\n  Auch als · Kleiner Laden\n\nStadtmarkt\n"
+        "  Auch als · 1039 Beispielmarkt/Neustadt\n  Auch als · 1083 Beispielmarkt/Neustadt\n"
+        "  Auch als · Beispielmarkt/Marktstr.\n  Auch als · Marktinsel\n"
+        "  Marke, Ort oder Domain · Beispiel AG, beispiel.de\n"
+    )
+    assert issue.is_visible()
+    issue_url = "https://github.com/Dntouch/talerhoernchen/issues/new"
+    assert issue.get_attribute("href") == issue_url
+
+    # A popup's first request must be intercepted on the browser context.
+    def mock_github(route):
+        route.fulfill(content_type="text/html", body="<title>GitHub</title>")
+
+    page.context.route(issue_url, mock_github)
+    try:
+        with page.expect_popup() as opened:
+            issue.click()
+        tab = opened.value
+        assert tab.url == issue_url
+        assert tab.evaluate("window.opener === null && document.referrer === ''")
+        tab.close()
+    finally:
+        page.context.unroute(issue_url, mock_github)
+    assert dialog.locator("output").inner_text() == "5 von 6"
+    click(page, "close")
+    page.fill("#ruleSearch", "Private Notiz")
+    page.click("#exportPayees")
+    assert names.all_text_contents() == ["Atelier Öl & Farbe"]
+    assert submit.is_disabled()
+    click(page, "close")
+    page.fill("#ruleSearch", "Arbeitgeber")
+    page.click("#exportPayees")
+    assert "Keine passenden Empfänger" in page.locator("#dialog").inner_text()
+    assert not submit.count()
+    click(page, "close")
+    page.fill("#ruleSearch", "Kein Treffer")
+    assert page.locator("#exportPayees").is_disabled()
+
+
 def payday_demo(folder, *, pending=False, dip=False):
     app = create_app(folder, True, True)
     data = ledger.empty()
@@ -2216,6 +2333,7 @@ if __name__ == "__main__":
                 "/drop": payday_demo(folder, dip=True),
                 "/pending": payday_demo(folder, pending=True),
                 "/logos": logo_demo(folder),
+                "/payees": payee_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
                 "/history": create_app(history_root, False, True),
@@ -2250,6 +2368,7 @@ if __name__ == "__main__":
             test_automatic_rates(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
+            test_payee_export(page, url)
             test_views(page, url)
             test_forecast_minus(page, url)
             test_forecast_days(page, url)

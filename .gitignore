@@ -9,6 +9,7 @@ options.json
 .local/
 Talerhoernchen-FinTS-*.pdf
 Talerhoernchen-FinTS-*.eml
+Talerhoernchen-Logowuensche*.txt
 .fints-product-id
 .pytest_cache/
 *.vault*

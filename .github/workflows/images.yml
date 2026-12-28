@@ -97,11 +97,20 @@ jobs:
           assert not value or value.encode() not in response.data
           PY
       - name: Getestetes Image in GHCR bereitstellen
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$TAG"
+          log="$RUNNER_TEMP/ghcr-push.log"
+          if ! docker push "$IMAGE:$TAG" 2>&1 | tee "$log"; then
+            if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]] || ! grep -Eiq 'unknown blob|blob[_ ]unknown' "$log"; then
+              exit 1
+            fi
+            echo "::warning::GHCR meldet einen unbekannten Blob. Erneuter Upload in 20 Sekunden."
+            sleep 20
+            docker push "$IMAGE:$TAG"
+          fi
 
   publish:
     needs: [prepare, build]

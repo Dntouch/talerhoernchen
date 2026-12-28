@@ -37,6 +37,7 @@ import {
   save,
   render,
 } from './core.js'
+import { exportPayees } from './logo-export.js'
 
 let filter = 'all',
   search = '',
@@ -167,8 +168,11 @@ pages.rules = () => {
           ['open', 'Zu prüfen', items.filter((i) => i.unresolved).length],
           ['missing', 'Ohne Logo', missing.length],
         ].map(([k, t, n]) => btn('ruleTab', t + ' ' + n, filter === k ? 'active' : '', k))}</div>
-        ${byLogo && h`<small>Häufigste zuerst · Alle Konten und Monate<br>
-          Gezählt werden Buchungen mit Initialen, allgemeinen Symbolen oder PayPal als Ersatzlogo.</small>`}
+        ${byLogo && h`<div class="spread">
+          <small>Häufigste zuerst · Alle Konten und Monate</small>
+          <button type="button" class="textbtn" id="exportPayees" aria-label="Empfänger exportieren">${icon('file-down', 17)} Export</button>
+        </div>
+        <small>Gezählt werden Buchungen mit Initialen, allgemeinen Symbolen oder PayPal als Ersatzlogo.</small>`}
         <div id="merchantRows"></div>
       </article>
       <article id="editor"></article>
@@ -189,6 +193,10 @@ pages.rules = () => {
     )
     $('#merchantRows').innerHTML =
       h`${visible.map(merchantRow)}${!visible.length && empty(byLogo && !missing.length ? 'Keine fehlenden Händlerlogos.' : 'Keine passenden Händler.')}`
+    if (byLogo) {
+      $('#exportPayees').disabled = !visible.length
+      $('#exportPayees').onclick = () => exportPayees(visible)
+    }
     return visible[0]
   }
   $('#ruleSearch').oninput = (e) => {

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.23
+
+- 131 neue Händlerlogos erweitern die lokale Sammlung auf 400 individuelle Motive. Talerhörnchen erkennt weitere Filialen, abgekürzte Buchungstexte und Händler hinter PayPal. Auch frühere Buchungen erhalten die Logos ohne erneuten Import.
+- Unter **Einstellungen → Händler & Zuordnungsregeln → Ohne Logo → Export** kannst du fehlende Firmen auswählen, Schreibweisen prüfen und Hinweise wie Marke oder Ort ergänzen. Die App erstellt eine lokale Textdatei. Prüfe sie vor dem Teilen auf private Angaben.
+- Meldet die GitHub Container Registry beim ersten Upload einen unbekannten Blob, versucht der Build den Upload nach 20 Sekunden einmal erneut.
+
 ## 0.5.22
 
 - Bei **Auto** rechnet Talerhörnchen bestätigte wöchentliche und monatliche Fixkosten zum Grundbetrag des passenden Kategorienlimits hinzu. Das gilt auch für eigene Kategorien. Manuelle Zuordnungen bleiben erhalten. Ohne passendes Limit bleibt die Zahlung bei den Fixkosten.

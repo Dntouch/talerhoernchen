@@ -41,7 +41,26 @@ async function build() {
         #adac, #adobestock, #alditalk, #bolt, #comdirect, #dak, #devk, #europcar, #ing,
         #lidlconnect, #octopus, #otelo, #pizzahut, #postbank, #roller, #rtlplus, #rwe,
         #sixt, #tk, #wolt, #xxxlutz { border-radius: 24px; }
+        #allego, #backwerk, #berlyn, #bufkes, #comet, #debeka, #defretpot, #hansemerkur,
+        #houseofu, #immergruen, #landal, #mars, #obelink, #orderyoyo, #princenkeet,
+        #senec, #spangenberg, #stettler, #tibber, #vreehorst { border-radius: 24px; }
+        #easynews, #lichtburg, #perfunctio, #residenz { border-radius: 24px; background: #192435; }
+        #perfunctio { background: #342d6d; }
+        #easynews { background: #3467db; }
+        #easynews img, #lichtburg img, #perfunctio img, #residenz img { width: 100px; }
+        #praxisterai { background: #b82181; border-radius: 24px; }
+        #praxisterai img { height: 112px; }
         /* Use the compact mark from horizontal logos. */
+        #galeria img, #jdsports img, #haftpflichtkasse img,
+        #eisprinzessin img, #maseizik img { object-fit: cover; object-position: left; }
+        #baederservice img { height: 55px; object-fit: cover; object-position: left; }
+        #gar img { height: 54px; object-fit: cover; object-position: left; }
+        #hallesche img { height: 212px; object-fit: cover; align-self: start; clip-path: inset(0 0 52%); }
+        #muelheim img { height: 172px; object-fit: cover; object-position: left; margin-block: -30px; }
+        #spar img { object-fit: cover; object-position: right; }
+        #tigerjump img { height: 120px; object-fit: cover; object-position: left; margin-block: -4px; }
+        #puzzles { border-radius: 24px; }
+        #puzzles img { height: 142px; object-fit: cover; object-position: 5% top; }
         #deutschegiganetz img, #kreiswesel img, #dominos img { object-fit: cover; object-position: left; }
         #drv img { object-fit: cover; object-position: left; }
         #bbbank img { height: 78px; object-fit: cover; object-position: left; }
