@@ -87,7 +87,7 @@ function booking(r, edit = 'bookingEdit') {
   return btn(
     edit,
     h`${logo(r)}<div class="grow"><b>${watchMark(r)}${r.shop}</b>
-    <small>${long(r.date)} · ${r.purpose || r.name}</small>${notePreview(r.note)}</div>
+    <small>${long(r.date)} · ${r.periodCost && periodName(r.period) + ' · '}${r.purpose || r.name}</small>${notePreview(r.note)}</div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon(edit === 'editMatch' ? 'pencil' : 'chevron-right', 16)}`,

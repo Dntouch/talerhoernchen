@@ -105,7 +105,9 @@ def test_savings(page, url):
     assert not auto.is_visible()
     due.fill("2027-03-31")
     assert auto.is_checked() and rate.input_value() == "100,00"
-    assert "150" in page.locator("#goalPreview").inner_text()
+    assert "100 €" in page.locator("#goalPreview").inner_text()
+    page.select_option("#goal [name=account]", "external")
+    assert "150 €" in page.locator("#goalPreview").inner_text()
     capture(page, "goal-suggestion")
     page.fill("#goal [name=opening]", "60,01")
     assert rate.input_value() == "80,00"
@@ -185,12 +187,14 @@ def test_savings_in_budget(page, url):
     page.fill("#goal [name=name]", "Reisekasse")
     page.fill("#goal [name=rate]", "35,50")
     assert not page.locator("#shareGrowth").is_visible()
+    assert "automatisch" in page.locator("#virtualHint").inner_text()
     page.click("#goal button[type=submit]")
     page.wait_for_selector("#goal", state="hidden")
     click(page, "goalDetail")
-    click(page, "move")
-    page.click("#movement button[type=submit]")
-    page.wait_for_selector("#movement", state="hidden")
+    assert not page.locator('#dialog [data-act="move"]').count()
+    assert "Automatisch zurückgelegt" in page.locator("#dialog").inner_text()
+    assert "35,50 € von 35,50 €" in page.locator("#dialog").inner_text()
+    click(page, "close")
 
     # A fully paid plan still belongs in the budget at its full monthly rate.
     for tab, selector in (("home", ".plan"), ("budget", "#budget")):
@@ -251,6 +255,28 @@ def test_savings_in_budget(page, url):
     click(page, "go", "budget")
     assert "12,50 €" in page.locator('#budget [data-key="reserve"] small').inner_text()
     assert "2 €" in page.locator("#budgetSummary strong").inner_text()
+    # The linked account already received more than its revised rate.
+    page.fill("#budget [name=income]", "1010")
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    click(page, "budgetGoal", "reserve")
+    click(page, "goalAdd", "reserve")
+    page.fill("#goal [name=name]", "Notgroschen")
+    page.fill("#goal [name=target]", "8")
+    page.fill("#goal [name=due]", "2027-04-01")
+    page.fill("#goal [name=day]", "31")
+    page.click("#goal button[type=submit]")
+    page.wait_for_selector("#goal", state="hidden")
+    reserve = group.locator('[data-act=goalDetail]:has-text("Notgroschen")')
+    assert "Automatisch am 31.12.2026" in reserve.inner_text()
+    capture(page, "virtual-reserve")
+    reserve.click()
+    assert not detail.locator('[data-act="move"]').count()
+    assert "automatisch 2 €" in detail.inner_text()
+    click(page, "deleteGoal")
+    click(page, "confirm")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert not reserve.count()
 
 
 def check_logo_format(page):
@@ -1031,6 +1057,61 @@ def test_budget_update(page, url):
     assert page.locator("#budget [name=fixed]").input_value() == "300,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     click(page, "lock")
+
+
+def annual_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 100000)
+    for day, name, category, amount in (
+        ("2025-12-29", "Kfz-Beitrag", "Mobilität", -30000),
+        ("2025-12-31", "Haftpflicht", "Versicherungen", -5000),
+        ("2026-12-07", "Sportverein", "Sport", -6000),
+    ):
+        ledger.ingest(data, account, 100000, [(day, name, "Beitrag", amount, "")])
+        ledger.edit(data, next(reversed(data["entries"])), dict(category=category, period="year"))
+    ledger.change(data, "budget", dict(
+        month="2026-12", income=100000, housing=0, fixed=5000, limits={"Mobilität": 20000, "Sport": 10000}
+    ), NOW)
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_annual_bills(page, url):
+    page.goto(url + "annual/")
+    page.wait_for_selector(".plan")
+    mobility = page.locator('.plan [data-key="Mobilität"]')
+    assert "500 €" in mobility.inner_text() and "Kfz-Beitrag" in mobility.inner_text()
+    assert "offen" in mobility.inner_text()
+    assert "gebucht" in page.locator('.plan [data-key="Sport"]').inner_text()
+    assert "100 €" in page.locator('.plan [data-key="fixed"]').inner_text()
+    mobility.click()
+    assert "Jährlich" in page.locator("#dialog .periodCost").inner_text()
+    assert "29.12.2026" in page.locator("#dialog .periodCost").inner_text()
+    click(page, "close")
+    click(page, "costDetails", "fixed")
+    assert "Haftpflicht" in page.locator("#dialog .periodCost").inner_text()
+    click(page, "close")
+    click(page, "go", "budget")
+    field = page.locator('#budget [name="Mobilität"]')
+    assert field.input_value() == "200,00"
+    assert "240 €" in page.locator("#budgetSummary").inner_text()
+    assert "500 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
+    click(page, "limitDetails", "Sport")
+    assert page.locator('#dialog .booking:has-text("Sportverein")').count() == 1
+    assert not page.locator("#dialog .periodCost").count()
+    click(page, "close")
+    for width in (1380, 320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"annual-budget-{width}")
+    field.fill("210")
+    assert "510 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("510")')
+    click(page, "budgetStep", "1")
+    page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("210")')
+    assert "Kfz-Beitrag" not in mobility.inner_text()
+    assert "Haftpflicht" not in page.locator(".plan").inner_text()
 
 
 def test_recurring_mobility(page, url):
@@ -2070,6 +2151,7 @@ if __name__ == "__main__":
                 "/saving-plan": savings_demo(folder),
                 "/budget": create_app(folder, True, True),
                 "/mobility": create_app(folder, True, True),
+                "/annual": annual_demo(folder),
                 "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
@@ -2109,6 +2191,7 @@ if __name__ == "__main__":
             test_watches(page, url)
             test_cost_assignment(page, url)
             test_recurring_mobility(page, url)
+            test_annual_bills(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_views(page, url)

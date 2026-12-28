@@ -1,5 +1,6 @@
 """Monthly savings rates and allocation of shared savings account growth."""
 
+import calendar
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -37,6 +38,18 @@ def automatic_rate(remaining, due, month):
     return (max(0, remaining) + months - 1) // months
 
 
+def rate_day(goal, month):
+    return month.replace(day=min(goal["day"], calendar.monthrange(month.year, month.month)[1]))
+
+
+def monthly_rate(goal, funded_before_deposits, day):
+    if goal["kind"] == "plan":
+        return goal["rate"]
+    remaining = max(0, goal["target"] - funded_before_deposits)
+    rate = goal["rate"] or automatic_rate(remaining, due_date(goal, day), day)
+    return min(rate, remaining)
+
+
 def split_cents(amount, weights, limits):
     """Proportional shares with capped targets and deterministic largest remainders."""
     shares = Counter()
@@ -57,6 +70,19 @@ def split_cents(amount, weights, limits):
             shares[k] += 1
         break
     return shares
+
+
+def cover_rates(amount, unpaid):
+    """Cover savings first, then reserves, proportionally within each group."""
+    if amount is None:
+        return unpaid["goal"] | unpaid["reserve"]
+    payment = Counter()
+    for kind in ("goal", "reserve"):
+        outstanding = unpaid[kind]
+        part = split_cents(amount, outstanding, outstanding)
+        payment.update(part)
+        amount -= sum(part.values())
+    return payment
 
 
 def payments(data, rows, current):
@@ -106,18 +132,12 @@ def monthly_shares(amount, group, day, saved, paid, previous):
             continue
         remaining[k] = g["target"] - saved[k] - shares[k]
         credited = paid[k] + shares[k]
-        before = remaining[k] + credited
-        rate = g["rate"] or automatic_rate(before, due_date(g, asof), asof)
-        rates[k] = min(rate, before)
+        rates[k] = monthly_rate(g, saved[k] - paid[k], asof)
         unpaid[g["kind"]][k] = max(0, rates[k] - credited)
 
     # Fund goal instalments before reserves. Only then share any surplus.
-    payment = Counter()
-    for kind in ("goal", "reserve"):
-        outstanding = unpaid[kind]
-        part = split_cents(amount, outstanding, outstanding)
-        payment.update(part)
-        amount -= sum(part.values())
+    payment = cover_rates(amount, unpaid)
+    amount -= sum(payment.values())
     if amount:
         payment.update(split_cents(amount, rates, {k: remaining[k] - payment[k] for k in rates}))
     shares.update(payment)

@@ -274,15 +274,15 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 ### Kategorien zuordnen
 
-Öffne **Budget → Kategorien zuordnen** oder **Einstellungen → Kategorien zuordnen**. Wähle eine Ausgabenkategorie und lege getrennt fest, wohin Einzelbuchungen und wöchentliche oder monatliche Zahlungen zählen. Mit **Zuordnung speichern** gilt die Wahl für alle Monate und Haushaltskonten. Unter **Eigene Zuordnungen** kannst du sie ändern oder mit **Auto** zurücksetzen.
+Öffne **Budget → Kategorien zuordnen** oder **Einstellungen → Kategorien zuordnen**. Wähle eine Ausgabenkategorie und lege getrennt fest, wohin Einzelbuchungen und wiederkehrende Zahlungen zählen. Mit **Zuordnung speichern** gilt die Wahl für alle Monate und Haushaltskonten. Unter **Eigene Zuordnungen** kannst du sie ändern oder mit **Auto** zurücksetzen.
 
 Wenn zum Beispiel ein Möbelkauf der Kategorie „Wohnen“ unter „Freizeit & Alltag“ erscheint, wähle für **Wohnen → Einzelbuchungen** den Posten **Wohnen & Nebenkosten**. Dort erscheint der Kauf im passenden Budgetzeitraum unter **Einzelbuchungen**. Er belastet das Alltagsbudget nicht mehr und erzeugt keine künftigen Zahlungen. Der laufende Monatsbetrag für die Miete bleibt gleich.
 
 Für Einzelbuchungen und regelmäßige Zahlungen stehen **Wohnen & Nebenkosten**, **Sonstige Fixkosten** und die Monatslimits zur Auswahl. Eigene Limits kannst du nach dem Speichern des Budgets auswählen. Die manuelle Zuordnung einer einzelnen Serie hat Vorrang vor der Zuordnung ihrer Kategorie.
 
-Soll ein monatlicher Ladesäulenabschlag das Mobilitätsbudget belasten, wähle **Mobilität** als Ausgabenkategorie und unter **Wöchentliche und monatliche Zahlungen** ebenfalls **Mobilität**. Lass **Einzelbuchungen** auf **Auto · Mobilität**, wenn Tankquittungen weiter wie bisher zählen sollen. Nach dem Speichern zählt jede Abbuchung einmal zum Mobilitätslimit. Die Wiederholung bleibt erhalten. Unter **Fixkosten → Im Monatslimit** kannst du bestätigte Serien weiterhin einsehen.
+Soll ein monatlicher Ladesäulenabschlag das Mobilitätsbudget belasten, wähle **Mobilität** als Ausgabenkategorie und unter **Wiederkehrende Zahlungen** ebenfalls **Mobilität**. Lass **Einzelbuchungen** auf **Auto · Mobilität**, wenn Tankquittungen weiter wie bisher zählen sollen. Nach dem Speichern zählt jede Abbuchung einmal zum Mobilitätslimit. Die Wiederholung bleibt erhalten. Unter **Fixkosten → Im Monatslimit** kannst du bestätigte Serien weiterhin einsehen.
 
-**Zuordnung speichern** verschiebt den Monatsbetrag der betroffenen Serien sofort im Monatsplan. Die App zieht den Betrag beim bisherigen Posten ab und addiert ihn beim neuen. Bei einem Abschlag von 80 € sinken zum Beispiel die sonstigen Fixkosten von 500 € auf 420 € und das Mobilitätslimit steigt von 300 € auf 380 €. Alle übrigen Beträge und der freie Puffer bleiben gleich. Bei mehreren Serien zählt die Summe ihrer Monatsbeträge. Für Einzelbuchungen ändert sich nur die Auswertung.
+**Zuordnung speichern** verschiebt den Monatsbetrag der wöchentlichen und monatlichen Serien sofort im Monatsplan. Die App zieht den Betrag beim bisherigen Posten ab und addiert ihn beim neuen. Bei einem Abschlag von 80 € sinken zum Beispiel die sonstigen Fixkosten von 500 € auf 420 € und das Mobilitätslimit steigt von 300 € auf 380 €. Alle übrigen Beträge und der freie Puffer bleiben gleich. Bei mehreren Serien zählt die Summe ihrer Monatsbeträge. Für Einzelbuchungen ändert sich nur die Auswertung.
 
 Vor dem Speichern siehst du den Betrag und den Budgetmonat, ab dem die Änderung bis zum nächsten separat gespeicherten Plan gilt. Die Zuordnung der Buchungen gilt auch für frühere Zeiträume. Fehlt das Ziellimit im Plan, legt die App es beim Verschieben an. Reicht der bisherige Planbetrag nicht aus, weist die App darauf hin und überträgt höchstens den vorhandenen Betrag.
 
@@ -313,6 +313,14 @@ Für den aktuellen Vorschlag zählt die letzte Abbuchung jeder erkannten oder be
 Unter **Fixkosten** kannst du Vorschläge bestätigen oder ablehnen. Erst nach Bestätigung erscheint die Zahlung als Termin in der Kontoprognose. Bei Ablehnung gilt wieder die Zuordnung für Einzelbuchungen. Ab dem laufenden Monat füllt die App die beiden Fixkostenfelder im Budgetentwurf automatisch aus, wenn dort bisher 0 € standen. Du kannst einen abweichenden Planwert beibehalten oder den berechneten Betrag in der Detailansicht einsetzen. Mit **Budget übernehmen** speicherst du diese Eingaben.
 
 Tippe bei den **variablen Ausgaben** auf eine Kategorie, um die Buchungen und ihre Summe im ausgewählten Zeitraum zu sehen. Bei automatischer Zuordnung haben eigene Limits schon im Entwurf Vorrang. Legst du zum Beispiel ein Limit für Drogerie an, erscheinen die zugehörigen Buchungen nur noch dort.
+
+### Vierteljährliche, halbjährliche und jährliche Zahlungen
+
+Eine bestätigte Zahlung erhöht den Monatsplan um den vollen Betrag in dem Zeitraum, in dem sie fällig ist. Das gilt auch für Gehaltszeiträume über einen Monatswechsel. Bei **Auto** verwendet Talerhörnchen zuerst das passende Kategorienlimit. Fehlt ein passendes Limit, erscheint die Zahlung unter **Wohnen & Nebenkosten** oder **Sonstige Fixkosten**. Eine eigene Zuordnung für wiederkehrende Zahlungen hat Vorrang.
+
+Bei 200 € für Mobilität und einem fälligen Jahresbeitrag von 300 € zeigt der Monatsplan **500 € für Mobilität**. Davon sind 300 € für den Beitrag eingeplant. Für weitere Ausgaben bleiben bei ausreichendem Kontostand 200 €. Sobald die Abbuchung zur Serie passt, ersetzt der gebuchte Betrag den offenen Posten. Eine mit einer Rücklage verknüpfte Rechnung ist bereits über die Rücklage eingeplant.
+
+Unter **Budget** steht neben dem regulären Monatsbetrag, welche Zahlungen in diesem Zeitraum hinzukommen. **Budget übernehmen** speichert im Beispiel die 200 €. Im nächsten Zeitraum ohne fälligen Beitrag gelten wieder 200 €.
 
 ### Budgetzeitraum und Alltagsbudget
 
@@ -358,7 +366,15 @@ Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt brau
 
 Sobald du speicherst, zeigt der **Monatsplan** in der **Übersicht** und unter **Budget** jeden Eintrag mit Name und Monatsrate. Die Summe jeder Gruppe enthält die darunter aufgeführten Raten. Auch eine bereits eingezahlte Rate bleibt für den Monat eingeplant. Du brauchst das Budget dafür nicht erneut zu übernehmen.
 
-Wähle für jedes Ziel die Aufbewahrung. **Virtuell** bindet Geld im Haushaltsbudget. **Externes Konto ohne Abruf** berücksichtigt die ausgehende Rate. Alternativ kannst du ein erfasstes separates Konto wählen. Talerhörnchen führt keine Überweisungen aus. Für Rechnungen vom Girokonto musst du Geld vom separaten Konto selbst bereitstellen. Rücküberweisungen werden nicht vorausgesetzt.
+Wähle für jeden Eintrag die **Aufbewahrung**. Mit **Virtuell im Haushaltsbudget** bleibt das Geld auf dem Haushaltskonto. **Externes Konto ohne Abruf** berücksichtigt die ausgehende Rate. Alternativ kannst du ein erfasstes separates Konto wählen. Talerhörnchen führt keine Überweisungen aus. Für Rechnungen vom Girokonto musst du Geld vom separaten Konto selbst bereitstellen.
+
+### Automatisch im Haushaltsbudget zurücklegen
+
+Für virtuelle Sparpläne, Sparziele und Rücklagen legt Talerhörnchen die Rate jeden Monat selbst zurück. Du brauchst keine Einzahlung zu erfassen. Der Betrag steht unter **Bewegungen** als **Automatisch zurückgelegt**. Er verringert das frei verfügbare Geld. Kontostand und Bankumsätze bleiben unverändert.
+
+Die Rate zählt am **Tag der Rate**, in kurzen Monaten spätestens am Monatsende. Bis dahin ist der Betrag im Budget vorgemerkt. Ist der Tag beim Anlegen schon vorbei, zählt die erste Rate sofort. Für bestehende virtuelle Einträge startet die Automatik beim ersten Öffnen nach dem Update. Beim nächsten Öffnen berücksichtigt die App auch zwischenzeitlich fällige Raten. Bereits zugeordnete Einzahlungen decken die Rate ganz oder teilweise.
+
+Bei einem gespeicherten Budget zählt, was nach Wohnen, Fixkosten, Monatslimits und den Raten für separate Konten übrig ist. Reicht das Geld nicht aus, haben virtuelle Sparziele und Sparpläne Vorrang vor virtuellen Rücklagen. Innerhalb jeder Gruppe teilt die App den Betrag anteilig auf. Ohne gespeichertes Budget verwendet sie die eingestellten Raten. Prüfe deshalb, ob dein Kontostand die Reservierungen deckt.
 
 Lege die Rücklage für eine bereits bestätigte Rechnung über **Fixkosten → Rücklage bilden** an, damit die Prognose die Fälligkeit nur einmal erfasst. Eine verknüpfte Rechnung vermindert die Rücklage bei einer späteren passenden Buchung. Bei getrennt geführten Rechnungen erfasst du die Entnahme selbst.
 
@@ -370,13 +386,13 @@ Mit **Rate automatisch anpassen** berücksichtigt Talerhörnchen auch nach dem S
 
 Gib **Zielbetrag**, **Anfangsbestand** und **Zieldatum** ein. Der laufende Kalendermonat zählt mit. Das Geld soll vor dem Zielmonat bereitstehen. Für 300 € bis zum 31. März schlägt Talerhörnchen ab Dezember drei Raten zu 100 € vor. Der **Tag der Rate** legt den Buchungstag für die Kontoprognose fest.
 
-Öffne ein Sparziel oder eine Rücklage, um die bisherigen Einzahlungen, den offenen Betrag und die Rate für den nächsten Monat zu sehen. Die Vorschau zeigt, was du brauchst, falls bis Monatsende nichts mehr eingeht. Beim Monatswechsel verteilt die Automatik den tatsächlichen Restbetrag auf die verbleibenden Monate. Für Rücklagen zählt die nächste Fälligkeit. Die Kontoprognose nimmt an, dass du die offene Rate noch einzahlst. Sie begrenzt die Einzahlungen bis zur Rechnung auf den fehlenden Betrag.
+Öffne ein Sparziel oder eine Rücklage, um die bisherigen Einzahlungen, den offenen Betrag und die Rate für den nächsten Monat zu sehen. Die Vorschau berücksichtigt vorgemerkte virtuelle Raten. Bei separaten Konten zeigt sie, was du brauchst, falls bis Monatsende nichts mehr eingeht. Beim Monatswechsel verteilt die Automatik den tatsächlichen Restbetrag auf die verbleibenden Monate. Für Rücklagen zählt die nächste Fälligkeit. Die Kontoprognose nimmt an, dass du die offene Rate auf dem separaten Konto noch einzahlst. Sie begrenzt die Einzahlungen bis zur Rechnung auf den fehlenden Betrag.
 
 **Rot** markiert gefährdete Sparziele und Rücklagen, wenn die feste Rate bis zum Termin nicht reicht oder die gemeinsamen Sparraten das Monatsbudget übersteigen. Bei Sparzielen warnt die App auch vor einem verstrichenen Zieldatum. Für den Folgemonat gilt auch hier die Annahme, dass keine weiteren Einzahlungen mehr eingehen. Der Budgetvergleich zieht Wohnen, Fixkosten und Ausgabenlimits vom geplanten Einkommen ab. Ohne gespeicherten Plan oder erkennbares Einkommen entfällt dieser Vergleich. Unter **Sparziel anpassen** oder **Rücklage anpassen** siehst du vor dem Speichern, wie sich ein anderer Zielbetrag oder Termin auf die Raten auswirkt.
 
 ### Sparziele und Rücklagen auf einem Sparkonto
 
-Wähle unter **Aufbewahrung** dasselbe erfasste Sparkonto. Bei neuen Sparzielen und Rücklagen ist **Kontozuwachs anteilig anrechnen** vorausgewählt. Bei bestehenden Einträgen kannst du die Option beim Bearbeiten einschalten. Für virtuelle Ziele und externe Konten ohne Abruf zählen die manuell erfassten und zugeordneten Einzahlungen.
+Wähle unter **Aufbewahrung** dasselbe erfasste Sparkonto. Bei neuen Sparzielen und Rücklagen ist **Kontozuwachs anteilig anrechnen** vorausgewählt. Bei bestehenden Einträgen kannst du die Option beim Bearbeiten einschalten. Für externe Konten ohne Abruf zählen die manuell erfassten und zugeordneten Einzahlungen.
 
 Ab der Aktivierung zählt für das Konto pro Kalendermonat die Summe der erfassten Eingänge abzüglich der Ausgänge. Auf manuellen Konten zählen auch direkte Änderungen des Saldos. Vorhandenes Guthaben kannst du über den Anfangsbestand aufteilen. Aktualisiere die Kontoumsätze vollständig, denn auch Zinsen und andere Gutschriften fließen in den Zuwachs ein.
 

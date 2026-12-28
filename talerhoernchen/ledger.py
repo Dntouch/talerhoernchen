@@ -724,10 +724,13 @@ def change(data, action, fields, current):
     elif action == "delete-movement":
         del data["movements"][key]
     elif action == "delete-goal":
+        from planning import keep_virtual
         from savings import keep_shares
 
+        keep_virtual(data, current)
         keep_shares(data, current, data["goals"][key], {})
         del data["goals"][key]
+        data.get("virtualHistory", {}).pop(key, None)
         data["movements"] = {k: v for k, v in data["movements"].items() if v["goal"] != key}
         for row in data["entries"].values():
             if row.get("goal") == key:

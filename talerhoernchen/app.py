@@ -77,6 +77,18 @@ class Session:
         else:
             self.save(updated)
 
+    def enable_virtual_savings(self, current):
+        # Older vaults have no start date for automatic earmarks. Do not invent
+        # savings in months the user managed manually before the update.
+        data = self.vault.data
+        updates = {
+            key: dict(goal, virtualFrom=current.isoformat())
+            for key, goal in data["goals"].items()
+            if not goal["account"] and "virtualFrom" not in goal
+        }
+        if updates:
+            self.save(dict(data, goals=data["goals"] | updates))
+
     def start(self, fields, image_product=""):
         if self.demo or self.process is not None:
             abort(409)
@@ -325,6 +337,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 # Run under the session mutex on the first authenticated data
                 # access. Backup and lock must still work if the update fails.
                 if action not in ("lock", "vault-backup", "vault-rotate", "vault-passkey", "ping", "status"):
+                    active.enable_virtual_savings(current)
                     active.update_budget(current)
                 if action == "lock" and not demo:
                     active.lock()

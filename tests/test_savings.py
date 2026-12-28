@@ -1,14 +1,18 @@
-"""Savings goals use real deposits and share only the unassigned monthly increase."""
+"""Virtual earmarks, booked deposits and shared monthly account growth."""
 
 import sys
+import tempfile
 import unittest
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
+import app
 import ledger
 import planning
+from vault import Vault
 
 START = date(2026, 12, 1)
 END = date(2026, 12, 31)
@@ -65,9 +69,9 @@ class SavingsTests(unittest.TestCase):
         self.transfer(7500)
         self.transfer(-1499, "2026-12-29")
         self.transfer(18000, "2027-01-03")
-        self.assertEqual([g["paid"] for g in self.view()["goals"]], [2000, 4001, 0, 0, 0, 0])
+        self.assertEqual([g["paid"] for g in self.view()["goals"]], [2000, 4001, 0, 2500, 0, 0])
         self.transfer(-6001, "2026-12-30")
-        self.assertFalse(any(g["paid"] for g in self.view()["goals"]))
+        self.assertEqual([g["paid"] for g in self.view()["goals"]], [0, 0, 0, 2500, 0, 0])
 
     def test_savings_goals_before_reserves_then_shared_surplus(self):
         # Creation order must not decide who receives the first cents.
@@ -235,8 +239,138 @@ class SavingsTests(unittest.TestCase):
         self.assertEqual(events[2]["cents"], -10000)
         self.assertEqual((events[3]["date"], events[3]["cents"]), ("2027-05-01", -833))
 
-    def test_virtual_goal_and_last_month(self):
+    def test_virtual_goal_tops_up_only_the_unpaid_part_and_stops_at_target(self):
         key = self.goal(account="", due="2027-03-31", target=30000)
+        ledger.change(self.data, "movement", dict(goal=key, date="2026-12-26", cents=6000), END)
+        before = deepcopy(self.data)
+        view = self.view()
+        goal = view["goals"][0]
+        self.assertEqual((goal["monthly"], goal["paid"], goal["open"], goal["nextRate"]), (10000, 10000, 0, 10000))
+        self.assertEqual([m["cents"] for m in view["movements"] if m.get("virtual")], [4000])
+        self.assertEqual(view["stats"][-1]["total"], 10000)
+        self.assertEqual(view["forecast"]["openingReserved"], 10000)
+        self.assertEqual(view["balance"], 500000)
+        self.assertFalse(view["entries"])
+        self.assertFalse(view["forecast"]["events"])
+        self.assertEqual(self.view()["movements"], view["movements"])
+        self.assertEqual(self.view(NEXT)["goals"][0]["saved"], 20000)
+        later = self.view(date(2027, 4, 1))
+        self.assertEqual(later["goals"][0]["saved"], 30000)
+        self.assertEqual([m["total"] for m in later["stats"][-5:]], [10000, 10000, 10000, 0, 0])
+        self.assertEqual(self.data, before)
+
+    def test_virtual_plan_day_short_months_edits_and_switch_to_external(self):
+        key = self.goal(kind="plan", account="", target=0, due="", day=31, rate=4000)
+        before = self.view(date(2026, 12, 30))
+        self.assertFalse(before["movements"])
+        self.assertEqual(before["goals"][0]["virtualPending"], 4000)
+        self.assertEqual(before["forecast"]["openingReserved"], 4000)
+        self.assertEqual(self.view()["forecast"]["openingReserved"], 4000)
+        feb = date(2027, 2, 28)
+        self.assertEqual(self.view(feb)["goals"][0]["saved"], 12000)
+        planning.save_goal(self.data, dict(self.data["goals"][key], rate=5000), feb)
+        expected = [("2027-02-28", 5000), ("2027-01-31", 4000), ("2026-12-31", 4000)]
+        self.assertEqual([(m["date"], m["cents"]) for m in self.view(feb)["movements"]], expected)
+        march = date(2027, 3, 5)
+        planning.save_goal(self.data, dict(self.data["goals"][key], account="external"), march)
+        view = self.view(march)
+        self.assertEqual(view["goals"][0]["saved"], 13000)
+        self.assertEqual(view["goals"][0]["open"], 5000)
+        self.assertEqual(view["forecast"]["openingReserved"], 0)
+        self.assertEqual(view["forecast"]["events"][0]["cents"], -5000)
+
+    def test_virtual_priority_even_before_the_goals_rate_day_and_delete(self):
+        self.data["budgets"]["2026-12"] = dict(income=100000, housing=80000, fixed=10000, limits={"A": 6000})
+        reserve = self.goal(kind="reserve", account="", day=1, rate=2500)
+        goal = self.goal(account="", day=20, rate=2500)
+        view = self.view(START)
+        self.assertEqual([g["paid"] for g in view["goals"]], [1500, 0])
+        self.assertEqual(view["forecast"]["openingReserved"], 4000)
+        view = self.view()
+        self.assertEqual([g["paid"] for g in view["goals"]], [1500, 2500])
+        self.assertEqual(view["stats"][-1]["total"], 2500)
+        self.assertEqual(view["stats"][-1]["reserve"], 1500)
+        ledger.change(self.data, "delete-goal", dict(id=goal), NEXT)
+        self.assertEqual(self.view(NEXT)["goals"][0]["saved"], 4000)
+        ledger.change(self.data, "delete-goal", dict(id=reserve), NEXT)
+        self.assertFalse(self.view(NEXT)["movements"])
+        self.assertEqual(self.view(NEXT)["forecast"]["openingReserved"], 0)
+
+    def test_virtual_rate_on_creation_and_matched_payment(self):
+        planning.save_goal(self.data, dict(kind="plan", name="Rad", match="Rad", rate=3500), END)
+        self.assertEqual(self.view()["movements"][0]["date"], END.isoformat())
+        ledger.ingest(self.data, self.main, 496500, [("2026-12-30", "Rad", "", -3500, "")])
+        view = self.view()
+        self.assertEqual(view["goals"][0]["saved"], 3500)
+        self.assertEqual(len(view["movements"]), 1)
+        self.assertTrue(view["movements"][0]["booked"])
+
+    def test_virtual_withdrawal_is_not_refilled_or_counted_as_a_bank_payment(self):
+        key = self.goal(account="", due="2027-01-01", target=10000)
+        ledger.change(self.data, "movement", dict(goal=key, date="2026-12-20", cents=-3000), END)
+        view = self.view()
+        goal = view["goals"][0]
+        self.assertEqual((goal["monthly"], goal["paid"], goal["saved"]), (10000, 10000, 7000))
+        self.assertEqual(view["forecast"]["openingReserved"], 7000)
+        self.assertEqual(view["stats"][-1]["total"], 7000)
+        self.assertEqual(view["balance"], 500000)
+        self.assertEqual(self.view(NEXT)["goals"][0]["paid"], 3000)
+
+    def test_existing_virtual_reserve_starts_on_update_and_survives_restart(self):
+        key = self.goal(kind="reserve", account="", rate=1000)
+        del self.data["goals"][key]["virtualFrom"]
+        self.data["goals"][key]["start"] = "2026-03-01"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "konto.vault"
+            password = "Beispiel für virtuelle Rücklagen"
+            Vault(path).open(password, self.data)
+
+            def read(day):
+                client = app.create_app(folder, demo=False, local=True).test_client()
+                headers = {"X-Talerhoernchen": "1"}
+                response = client.post("/api/unlock", json={"password": password}, headers=headers)
+                headers["X-Vault"] = response.json["token"]
+                with patch.object(ledger, "today", return_value=day):
+                    return client.post("/api/state", json={}, headers=headers).json
+
+            first = read(END)
+            self.assertEqual(first["goals"][0]["saved"], 1000)
+            self.assertEqual(first["movements"][0]["date"], END.isoformat())
+            updated = path.read_bytes()
+            self.assertEqual(read(NEXT)["goals"][0]["saved"], 2000)
+            self.assertEqual(path.read_bytes(), updated)
+
+    def test_annual_bill_leaves_only_the_remaining_room_for_virtual_savings(self):
+        self.data["budgets"]["2026-12"] = dict(income=100000, housing=50000, fixed=0, limits={"Sport": 20000})
+        ledger.ingest(self.data, self.main, 500000, [("2025-12-29", "Verein", "", -28000, "")])
+        bill = next(iter(self.data["entries"]))
+        ledger.edit(self.data, bill, dict(category="Sport", period="year"))
+        self.goal(account="", rate=5000)
+        view = self.view(START)
+        self.assertEqual(view["budgetLimits"]["Sport"], 48000)
+        self.assertEqual(view["savingsBudget"], dict(current=2000, next=30000))
+        self.assertEqual(view["goals"][0]["paid"], 2000)
+        self.assertEqual(view["forecast"]["openingReserved"], 2000)
+        ledger.ingest(self.data, self.main, 472000, [("2026-12-29", "Verein", "", -28000, "")])
+        self.assertEqual(self.view()["goals"][0]["paid"], 2000)
+
+    def test_virtual_linked_bill_releases_money_once(self):
+        ledger.ingest(self.data, self.main, 500000, [("2026-09-10", "Verein", "", -9000, "")])
+        bill = next(iter(self.data["entries"]))
+        ledger.edit(self.data, bill, dict(period="quarter"))
+        self.goal(kind="reserve", account="", target=9000, opening=6000, bill=bill, due="2026-12-10", period="quarter")
+        before = self.view(START)
+        self.assertEqual(before["forecast"]["openingReserved"], 9000)
+        self.assertFalse(before["periodCosts"])
+        ledger.ingest(self.data, self.main, 491000, [("2026-12-10", "Verein", "", -9000, "")])
+        view = self.view()
+        self.assertFalse(view["periodCosts"])
+        self.assertEqual(view["goals"][0]["saved"], 0)
+        self.assertEqual(view["forecast"]["openingReserved"], 0)
+        self.assertEqual(self.view(NEXT)["goals"][0]["paid"], 4500)
+
+    def test_external_goal_and_last_month(self):
+        key = self.goal(account="external", due="2027-03-31", target=30000)
         ledger.change(self.data, "movement", dict(goal=key, date="2026-12-26", cents=6000), END)
         goal = self.view()["goals"][0]
         self.assertEqual((goal["monthly"], goal["open"], goal["nextRate"]), (10000, 4000, 12000))

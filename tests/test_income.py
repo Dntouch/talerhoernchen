@@ -84,7 +84,9 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(p["start"], "2026-12-22")
         self.assertEqual((p["date"], p["days"]), ("2027-01-28", 32))
         self.assertEqual([e["cents"] for e in p["events"]], [-5000, -80000, 50000])
-        self.assertEqual((p["total"], p["available"]), (266500, 216500))
+        # Both December and January earmarks fall before the next salary.
+        self.assertEqual(p["reserved"], 3000)
+        self.assertEqual((p["total"], p["available"]), (265000, 215000))
 
     def test_payday_observed_weekend_pattern_and_early_booking(self):
         # The 20th fell on a Sunday in September and on a Saturday in June.
@@ -121,9 +123,12 @@ class IncomeTests(unittest.TestCase):
             dict(name="Verein", kind="reserve", due="2026-12-29", target=30000, opening=30000, bill=bill),
             NOW,
         )
-        p = self.view()["payday"]
+        view = self.view()
+        p = view["payday"]
         self.assertEqual([e["cents"] for e in p["events"]], [-30000])
-        self.assertEqual((p["reserved"], p["available"], p["total"]), (0, 93400, 93400))
+        self.assertEqual(view["forecast"]["points"][2]["reserved"], 0)
+        # On January 1 the next instalment starts a new annual reserve.
+        self.assertEqual((p["reserved"], p["available"], p["total"]), (2728, 90672, 90672))
 
     def test_payday_uses_highest_regular_salary_and_includes_other_credits_once(self):
         for m in (8, 9, 10, 11):
@@ -316,6 +321,31 @@ class IncomeTests(unittest.TestCase):
             self.assertEqual(v["allowance"]["daily"], (60000 - spent) // days)
         self.assertEqual(self.data["budgets"], original)
 
+    def test_annual_bills_follow_salary_period_and_exclude_the_next_payday(self):
+        for m in (9, 10, 11, 12):
+            self.book(m, 300000, day=22 if m == 12 else 27)
+        for day in (26, 27):
+            bill = self.book(1, -9000, "Versicherung", f"Beitrag {day}", day=day)
+            ledger.edit(self.data, bill, dict(category="Mobilität", period="year"))
+        plan = dict(income=300000, fixed=0, housing=0, limits={"Mobilität": 30000})
+        self.data["budgets"]["2026-12"] = plan
+        view = self.view()
+        self.assertEqual(view["budgetPeriod"]["end"], "2027-01-26")
+        self.assertEqual(view["budgetLimits"], {"Mobilität": 39000})
+        self.assertEqual(view["allowance"]["usable"], 30000)
+        self.assertEqual([x["date"] for x in view["periodCosts"]], ["2027-01-26"])
+        following = ledger.overview(self.data, NOW, budget_offset=1)
+        self.assertEqual([x["date"] for x in following["periodCosts"]], ["2027-01-27"])
+        self.assertEqual(following["forecast"], view["forecast"])
+        self.assertEqual(following["budgetLimits"], {"Mobilität": 39000})
+        on_payday = next(p for p in view["forecast"]["points"] if p["date"] == "2027-01-27")
+        self.assertEqual(on_payday["budgetLeft"], 30000 + on_payday["variable"])
+        self.data["paydayChoice"] = "month"
+        self.assertFalse(self.view()["periodCosts"])
+        january = ledger.overview(self.data, NOW, budget_offset=1)
+        self.assertEqual(january["budgetLimits"], {"Mobilität": 48000})
+        self.assertEqual(len(january["periodCosts"]), 2)
+
     def test_multiple_salaries_split_each_month_exactly_across_new_year(self):
         for m in (10, 11, 12):
             self.book(m, 300000, day=27)
@@ -438,11 +468,11 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(v["allowance"]["usable"], 3500)
         self.assertEqual(v["allowance"]["days"], 1)
         self.assertEqual(v["forecast"]["points"][1]["reserved"], 301500)
-        self.assertEqual(v["forecast"]["points"][5]["reserved"], 1500)
+        self.assertEqual(v["forecast"]["points"][5]["reserved"], 3000)
         self.book(12, 300000, day=27)
         self.data["accounts"][self.key]["balance"] = 305000
         self.assertEqual(self.view()["allowance"]["usable"], 60000)
-        self.assertEqual(self.view()["allowance"]["ceiling"], 301000)
+        self.assertEqual(self.view()["allowance"]["ceiling"], 299500)
 
     def test_salary_month_uses_typical_payday_and_excludes_the_bonus(self):
         for m in (9, 10, 11):

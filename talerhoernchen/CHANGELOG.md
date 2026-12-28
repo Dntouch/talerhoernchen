@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.21
+
+- Talerhörnchen legt die Monatsraten für virtuelle Sparpläne, Sparziele und Rücklagen automatisch im Haushaltsbudget zurück. Bei bestehenden Einträgen beginnt die Automatik beim ersten Öffnen nach dem Update. Bereits zugeordnete Einzahlungen zählen mit. Der Kontostand bleibt unverändert.
+- Reicht das gespeicherte Budget nur für einen Teil der virtuellen Raten, haben Sparziele und Sparpläne Vorrang vor Rücklagen. Unter **Bewegungen** siehst du, wie viel Talerhörnchen zurückgelegt hat.
+- Bestätigte vierteljährliche, halbjährliche und jährliche Zahlungen erhöhen das passende Kategorienlimit oder die Fixkosten im fälligen Budgetzeitraum. Der reguläre Monatsbetrag bleibt gespeichert. Die tatsächliche Abbuchung ersetzt den offenen Posten. Rechnungen mit verknüpfter Rücklage zählen nur einmal.
+
 ## 0.5.20
 
 - Der **Monatsplan** zeigt in der **Übersicht** und unter **Budget** jeden Sparplan, jedes Sparziel und jede Rücklage mit Namen und Monatsrate. Nach dem Speichern aktualisiert sich der Plan automatisch. Jede Rate zählt einmal, auch wenn sie schon eingezahlt wurde.
