@@ -346,6 +346,23 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(january["budgetLimits"], {"Mobilität": 48000})
         self.assertEqual(len(january["periodCosts"]), 2)
 
+    def test_weekly_and_monthly_rates_use_the_full_salary_period_once(self):
+        for m in (9, 10, 11, 12):
+            self.book(m, 300000, day=22 if m == 12 else 27)
+        self.data["budgets"]["2026-12"] = dict(income=300000, housing=0, fixed=0, limits={"Sport": 20000})
+        for name, period, amount in (("Training", "week", -1000), ("Halle", "month", -3000)):
+            key = self.book(12, amount, "Beitrag", name, day=25)
+            ledger.edit(self.data, key, dict(period=period, category="Sport"))
+        view = self.view()
+        self.assertEqual(view["budgetPeriod"]["start"], "2026-12-22")
+        self.assertEqual(view["budgetPeriod"]["end"], "2027-01-26")
+        # Five Fridays and two monthly debits in this longer salary period.
+        self.assertEqual(len(view["periodCosts"]), 7)
+        self.assertEqual(view["budgetLimits"], {"Sport": 31000})
+        self.assertEqual(view["spending"], {"Sport": 4000})
+        self.assertEqual(view["allowance"]["pending"], 7000)
+        self.assertEqual(view["allowance"]["usable"], 20000)
+
     def test_multiple_salaries_split_each_month_exactly_across_new_year(self):
         for m in (10, 11, 12):
             self.book(m, 300000, day=27)

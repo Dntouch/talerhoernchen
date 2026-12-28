@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.22
+
+- Bei **Auto** rechnet Talerhörnchen bestätigte wöchentliche und monatliche Fixkosten zum Grundbetrag des passenden Kategorienlimits hinzu. Das gilt auch für eigene Kategorien. Manuelle Zuordnungen bleiben erhalten. Ohne passendes Limit bleibt die Zahlung bei den Fixkosten.
+- Der **Monatsplan** zeigt die einzelnen Zahlungen mit Datum, Betrag und Buchungsstatus. Für einen Wochenbeitrag von 10 € kommen bei vier Terminen 40 € und bei fünf Terminen 50 € hinzu. Auch bei Gehaltszeiträumen über den Monatswechsel zählt jeder Termin einmal.
+- Die Berechnung berücksichtigt bereits eingeplante Fixkosten und offene Abbuchungen beim verfügbaren Alltagsbudget, in der Kontoprognose und beim virtuellen Sparen. Unter **Budget** kannst du den Grundbetrag weiterhin separat bearbeiten.
+
 ## 0.5.21
 
 - Talerhörnchen legt die Monatsraten für virtuelle Sparpläne, Sparziele und Rücklagen automatisch im Haushaltsbudget zurück. Bei bestehenden Einträgen beginnt die Automatik beim ersten Öffnen nach dem Update. Bereits zugeordnete Einzahlungen zählen mit. Der Kontostand bleibt unverändert.

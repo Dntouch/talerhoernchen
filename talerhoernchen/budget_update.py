@@ -10,10 +10,10 @@ def candidates(view):
     rows = {r["id"]: r for r in view["entries"]}
     items = []
     for group in view["series"]:
-        if "budgetKey" not in group:
+        if "budgetKey" not in group or group.get("periodCost"):
             continue
         last = rows[group["last"]]
-        source = default_cost(last["category"])
+        source = default_cost(group["costCategory"])
         target = group["budgetKey"]
         if source != target:
             # budgetKey already resolves category rules and per-series overrides.

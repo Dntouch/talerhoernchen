@@ -167,11 +167,10 @@ def assign_category(data, fields, current):
     transfer = None
     if source != target:
         view = overview(data, current, budget_offset=fields.get("budgetOffset", 0))
-        latest = {row["id"] for row in view["entries"] if row["category"] == category}
         monthly = sum(
             group["monthly"]
             for group in view["series"]
-            if group.get("budgetKey") == source and group["last"] in latest and not group.get("costGroup")
+            if group.get("monthlyKey") == source and group["costCategory"] == category and not group.get("costGroup")
         )
         transfer = move_monthly_amount(data, view, source, target, monthly)
     if choice:
@@ -209,6 +208,10 @@ def monthly_costs(rows, series, assignments):
             continue
         # Price the series separately from the historical sample of individual purchases.
         row["monthlyCost"] = True
+        # A matched debit can arrive without a category. Keep using the most
+        # recent category in the series until a new one is assigned.
+        if row["category"]:
+            group.setdefault("costCategory", row["category"])
         # A proposal gets a new anchor after an import. Carry the choice with its
         # matching bookings without pinning the series or confirming it for forecasts.
         if row.get("costGroup"):
@@ -218,12 +221,17 @@ def monthly_costs(rows, series, assignments):
     totals = Counter()
     for series_id, row in latest.items():
         group = recurring[series_id]
-        category = row["category"]
-        automatic = assignments.get(category, {}).get("recurring", default_cost(category))
+        category = group.setdefault("costCategory", "")
+        rule = assignments.get(category, {}).get("recurring")
+        automatic = rule or default_cost(category)
         key = group.get("costGroup", automatic)
         amount = -row["cents"]
         monthly = round(amount * 52 / 12) if group["period"] == "week" else amount
-        group.update(budgetKey=key, automaticKey=automatic, monthly=monthly)
+        # Manual transfers are already part of the stored monthly amounts. An
+        # automatic limit is calculated separately for the actual payment dates.
+        group.update(budgetKey=key, monthlyKey=key, automaticKey=automatic, monthly=monthly)
+        if group["status"] == "confirmed" and not rule:
+            group["automatic"] = True
         totals[key] += monthly
     for row in rows:
         if row.get("monthlyCost"):
@@ -256,8 +264,8 @@ def assign_cost(data, fields, current):
     transfer = None
     if choice != "variable":
         if choice == "auto":
-            target = group["automaticKey"]
-        transfer = move_monthly_amount(data, view, group["budgetKey"], target, group["monthly"])
+            target = default_cost(group["costCategory"]) if group.get("automatic") else group["automaticKey"]
+        transfer = move_monthly_amount(data, view, group["monthlyKey"], target, group["monthly"])
     for row in view["entries"]:
         if row.get("series") == group["id"]:
             data["entries"][row["id"]].pop("costGroup", None)
@@ -402,7 +410,8 @@ def keep_virtual(data, current):
     for move in moves:
         if move["cents"] > 0:
             paid[move["goal"], move["date"][:7]] += move["cents"]
-    _, totals = nonmonthly_bills(data, rows, series, through, through)
+    monthly_costs(rows, series, data.get("categoryAssignments", {}))
+    _, totals = period_bills(data, rows, series, through, through)
     virtual, _ = virtual_payments(data, rows, moves, through, totals)
     for move in virtual:
         key, day = move["goal"], move["date"]
@@ -569,14 +578,40 @@ def schedule(rows, series, start, end, *, estimates=None):
     return sorted(out, key=lambda x: x[0])
 
 
-def nonmonthly_bills(data, rows, series, current, end):
-    """Keep actual and upcoming non-monthly bills separate from recurring monthly rates."""
+def automatic_rates(series, limits):
+    """Map confirmed, unassigned series to limits that exist in this budget."""
+    rates = {}
+    for group in series:
+        if not group.get("automatic") or group.get("costGroup"):
+            continue
+        key = default_bill(group["costCategory"], limits)
+        if key not in COST_KEYS:
+            rates[group["id"]] = key
+    return rates
+
+
+def included_rates(plan, series, rates):
+    """Credit only the part already budgeted in the old fixed cost positions."""
+    included, other = Counter(), Counter()
+    for group in series:
+        source = group.get("monthlyKey")
+        if source in COST_KEYS:
+            amounts = included if group["id"] in rates else other
+            amounts[source] += group["monthly"]
+    return {k: min(included[k], max(0, plan[k] - other[k])) for k in COST_KEYS}
+
+
+def period_bills(data, rows, series, current, end, proposed=None):
+    """Use the forecast schedule for all bills charged on their actual dates."""
     linked = {g["bill"] for g in data["goals"].values() if g["bill"]}
+    for group in series:
+        if group["id"] in linked:
+            group.pop("automatic", None)
     groups = {
         s["id"]: s
         for s in series
         if s["status"] == "confirmed"
-        and s["period"] in ("quarter", "half", "year")
+        and (s["period"] in ("quarter", "half", "year") or (s.get("automatic") and not s.get("costGroup")))
         and s["id"] not in linked
     }
     bills, totals = [], Counter()
@@ -589,9 +624,9 @@ def nonmonthly_bills(data, rows, series, current, end):
             continue
         anchor = anchors[row["series"]]
         # A newly imported debit can match the series before it has a category.
-        category = row["category"] or anchor["category"]
+        group = groups[row["series"]]
+        category = group.get("costCategory", row["category"] or anchor["category"])
         rule = data.get("categoryAssignments", {}).get(category, {})
-        row["periodCost"] = True
         row["billCategory"] = category
         target = anchor.get("costGroup") or rule.get("recurring")
         if target:
@@ -599,25 +634,44 @@ def nonmonthly_bills(data, rows, series, current, end):
         if row["date"] <= today:
             bills.append((row["date"], row, True, False))
     for when, row, late in schedule(rows, groups.values(), current, end):
-        if row.get("periodCost"):
+        if "billCategory" in row:
             bills.append((when.isoformat(), row, False, late))
+    # Virtual savings use calendar months, including the full cost of a fifth
+    # weekly payment. A saved fixed amount already covers part of that cost.
+    months = {}
     for day, row, _, _ in bills:
-        totals[day[:7]] -= row["cents"]
+        month = day[:7]
+        if month not in months:
+            plan = saved_plan(data, month, proposed)
+            rates = automatic_rates(series, plan["limits"] if plan else DEFAULTS)
+            months[month] = rates
+            if plan:
+                totals[month] -= sum(included_rates(plan, series, rates).values())
+        if not row.get("monthlyCost") or row["series"] in months[month]:
+            totals[month] -= row["cents"]
     return bills, totals
 
 
-def assign_bills(rows, limits):
+def assign_bills(rows, series, limits):
     """Prefer a matching category limit. Unmatched series retain their fixed cost group."""
+    rates = automatic_rates(series, limits)
+    for group in series:
+        if group.get("automatic"):
+            group["automaticKey"] = default_bill(group["costCategory"], limits)
+            group["budgetKey"] = rates.get(group["id"], group["monthlyKey"])
+            group["periodCost"] = group["id"] in rates
     for row in rows:
-        if not row.get("periodCost"):
+        if "billCategory" not in row:
             continue
         target = row.get("billTarget") or default_bill(row["billCategory"], limits)
+        row["periodCost"] = not row.get("monthlyCost") or row["series"] in rates
         if target in COST_KEYS:
             row["costKey"] = target
             row.pop("assignedBucket", None)
         else:
             row["assignedBucket"] = target
             row.pop("costKey", None)
+    return rates
 
 
 def period_costs(bills, period):
@@ -628,7 +682,7 @@ def period_costs(bills, period):
             amount=-row["cents"], booked=booked, overdue=late,
         )
         for day, row, booked, late in bills
-        if period["start"] <= day <= end
+        if row.get("periodCost") and period["start"] <= day <= end
     ]
     return sorted(items, key=lambda item: item["date"])
 
@@ -642,7 +696,7 @@ def with_bills(limits, costs):
     return result
 
 
-def virtual_reservations(data, goals, current, end, bills, events):
+def virtual_reservations(data, goals, current, end, bills, events, bill_totals):
     """Track changes to spendable cash separately from actual account flows."""
     virtual = {g["id"]: g for g in goals if not g["account"]}
     held = {k: max(0, g["saved"] + g["virtualPending"]) for k, g in virtual.items()}
@@ -650,9 +704,9 @@ def virtual_reservations(data, goals, current, end, bills, events):
     releases = Counter()
     if not virtual:
         return opening, releases
-    committed = Counter()
+    committed = bill_totals.copy()
     for event in events:
-        if event["kind"] == "saving" or event.get("periodCost"):
+        if event["kind"] == "saving":
             committed[event["date"][:7]] -= event["cents"]
 
     cursor = current.replace(day=1)
@@ -681,7 +735,7 @@ def virtual_reservations(data, goals, current, end, bills, events):
     return opening, releases
 
 
-def planned_payments(data, rows, series, goals, current, end, *, estimates=None):
+def planned_payments(data, rows, series, goals, current, end, bill_totals, *, estimates=None):
     """Scheduled cash flows before any estimate of discretionary spending."""
     calendar_days = defaultdict(Counter)
     events = []
@@ -743,25 +797,28 @@ def planned_payments(data, rows, series, goals, current, end, *, estimates=None)
                 remaining -= rate
             event(when, -rate, "saving", goal["name"], goal=goal["id"])
 
-    reserved, releases = virtual_reservations(data, goals, current, end, bills, events)
+    reserved, releases = virtual_reservations(data, goals, current, end, bills, events, bill_totals)
     events.sort(key=lambda x: x["date"])
     return calendar_days, events, reserved, releases, salaries
 
 
-def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday):
+def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals):
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
     month_end = end.replace(day=calendar.monthrange(end.year, end.month)[1])
     calendar_days, events, reserved, releases, salaries = planned_payments(
-        data, rows, series, goals, current, month_end
+        data, rows, series, goals, current, month_end, bill_totals
     )
     scheduled = defaultdict(Counter)
     for event in events:
         if event["kind"] == "recurring" and not event.get("periodCost"):
             scheduled[event["date"][:7]][event["bucket"]] -= event["cents"]
     for row in rows:
-        if row.get("monthlyCost") and row.get("assignedBucket") and row["date"][:7] == month_of(current):
+        if (
+            row.get("monthlyCost") and not row.get("periodCost")
+            and row.get("assignedBucket") and row["date"][:7] == month_of(current)
+        ):
             scheduled[month_of(current)][row["assignedBucket"]] -= row["cents"]
 
     def discretionary(month):
@@ -859,7 +916,7 @@ def payday_dates(current, salaries, dates, choice):
     return dict(source=source, start=start, date=due.isoformat(), days=(due - current).days)
 
 
-def until_payday(data, rows, series, goals, current, balance, result):
+def until_payday(data, rows, series, goals, current, balance, result, bill_totals):
     """Spendable cash up to, but excluding, the next cycle's first day."""
     # Never assume a missing salary has arrived or roll straight into another cycle.
     if not result or result["days"] <= 0:
@@ -867,7 +924,7 @@ def until_payday(data, rows, series, goals, current, balance, result):
     days = result["days"]
     due = date.fromisoformat(result["date"])
     flows, events, reserved, releases, _ = planned_payments(
-        data, rows, series, goals, current, due - timedelta(days=1),
+        data, rows, series, goals, current, due - timedelta(days=1), bill_totals,
         estimates="salary" if result["source"] else "month",
     )
     # An already booked salary funds this cycle even before the calendar month changes.
@@ -1024,8 +1081,9 @@ def report(data, rows, series, current, month, budget_offset):
         active_plan = saved_plan(data, active["month"], proposed)
         active_limits = period_limits(data, active_plan, proposed, active)
     horizon = max(shift(current, "month", 14), date.fromisoformat(period["end"] or period["through"]))
-    bills, bill_totals = nonmonthly_bills(data, rows, series, current, horizon)
-    assign_bills(rows, active_limits)
+    bills, bill_totals = period_bills(data, rows, series, current, horizon, proposed)
+    rates = assign_bills(rows, series, active_limits)
+    active_included = included_rates(active_plan, series, rates)
     active_costs = period_costs(bills, active)
     active_limits = with_bills(active_limits, active_costs)
     moves = payments(data, rows, current)
@@ -1034,10 +1092,12 @@ def report(data, rows, series, current, month, budget_offset):
         moves.extend(virtual)
         moves.sort(key=lambda x: x["date"], reverse=True)
     goals = goals_at(data, rows, moves, current, terms)
-    payday = until_payday(data, rows, series, goals, current, balance, payday)
+    payday = until_payday(data, rows, series, goals, current, balance, payday, bill_totals)
     earnings_view["budget"] = saved_plan(data, month_of(current), proposed)["income"]
     earnings_view["nextBudget"] = saved_plan(data, month_of(shift(current, "month")), proposed)["income"]
-    projection = forecast(data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday)
+    projection = forecast(
+        data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals
+    )
     budget_left = sum(active_limits.values())
     for row in rows:
         if (row.get("assignedBucket") or variable(row)) and active["start"] <= row["date"] <= active["through"]:
@@ -1064,12 +1124,13 @@ def report(data, rows, series, current, month, budget_offset):
             point["budgetLeft"] = budget_left
     costs = active_costs
     if period["offset"]:
-        assign_bills(rows, limits)
+        rates = assign_bills(rows, series, limits)
         costs = period_costs(bills, period)
         limits = with_bills(limits, costs)
     else:
         limits = active_limits
-    fixed = {key: plan[key] for key in COST_KEYS}
+    included = included_rates(plan, series, rates)
+    fixed = {key: plan[key] - included[key] for key in COST_KEYS}
     for item in costs:
         if item["key"] in COST_KEYS:
             fixed[item["key"]] += item["amount"]
@@ -1131,11 +1192,13 @@ def report(data, rows, series, current, month, budget_offset):
         budgetLimits=limits,
         budgetFixed=fixed,
         periodCosts=costs,
-        activeBillTotal=sum(item["amount"] for item in active_costs),
+        includedRates=included,
+        suggestedRates=included_rates(proposed, series, rates),
+        activeBillTotal=sum(item["amount"] for item in active_costs) - sum(active_included.values()),
         allowance=allowance(limits, spending, projection, balance, current, period, payday),
         categoryAssignments=assignments,
         categoryDefaults={
-            name: dict(single=bucket_choices(name), recurring=default_cost(name), bill=default_bill(name, limits))
+            name: dict(single=bucket_choices(name), recurring=default_bill(name, limits), source=default_cost(name))
             for name in expense_categories(data)
         },
         bucketChoices=choices,

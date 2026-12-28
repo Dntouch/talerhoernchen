@@ -415,7 +415,9 @@ class LedgerTests(unittest.TestCase):
             - sum(g["monthly"] for g in d["goals"]),
             40000,
         )
-        self.assertEqual(sum(plan["limits"].values()) - sum(d["spending"].values()), 37000)
+        self.assertEqual(d["budgetFixed"]["fixed"], 62500)
+        self.assertEqual(d["budgetLimits"][planning.DAILY], 52500)
+        self.assertEqual(sum(d["budgetLimits"].values()) - sum(d["spending"].values()), 37000)
         self.assertEqual(d["forecast"]["points"][4]["balance"], 62000)
         self.assertEqual(d["stats"][-1]["total"], 60000)
         self.assertEqual(d["stats"][-1]["reserve"], 35000)
@@ -778,10 +780,77 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(confirmed["forecast"]["events"][0]["date"], "2027-01-23")
         ledger.change(self.data, "assign-category", dict(config, recurring=""), demo.DAY)
         reset = self.view()
-        self.assertEqual(reset["spending"], {planning.DAILY: 1500})
-        self.assertEqual(reset["suggested"]["fixed"], 5800)
+        self.assertEqual(reset["spending"], {"Mobilität": 5800, planning.DAILY: 1500})
+        self.assertEqual(reset["budgetFixed"]["fixed"], 0)
+        self.assertEqual(reset["budgetLimits"]["Mobilität"], 5800)
         self.assertEqual(reset["series"][0]["status"], "confirmed")
-        self.assertEqual(reset["forecast"]["events"][0]["kind"], "fixed")
+        self.assertEqual(reset["forecast"]["events"][0]["kind"], "recurring")
+
+    def test_auto_monthly_rate_on_top_of_limit_before_and_after_booking(self):
+        plan = dict(income=100000, housing=0, fixed=0, limits={"Mobilität": 20000})
+        ledger.change(self.data, "budget", dict(month="2026-11", **plan), demo.DAY)
+        bill = self.book("2026-11-29", -35000, "Autohaus Nord")
+        ledger.edit(self.data, bill, dict(period="month", category="Mobilität"))
+        self.data["accounts"][self.a]["balance"] = 100000
+        view = self.view()
+        self.assertEqual(view["budgetLimits"], {"Mobilität": 55000})
+        self.assertEqual(view["allowance"]["usable"], 20000)
+        self.assertEqual(view["allowance"]["pending"], 35000)
+        self.assertEqual(view["savingsBudget"]["current"], 45000)
+        self.assertEqual(view["forecast"]["pace"], round(20000 / 31))
+        self.assertEqual(view["forecast"]["points"][2]["balance"], 65000 - 3 * round(20000 / 31))
+        self.assertEqual(view["series"][0]["budgetKey"], "Mobilität")
+        self.assertEqual(view["series"][0]["automaticKey"], "Mobilität")
+        self.assertEqual(view["categoryDefaults"]["Mobilität"]["recurring"], "Mobilität")
+        self.assertFalse(view["spending"])
+        self.book("2026-12-29", -35000, "Autohaus Nord")
+        paid = ledger.overview(self.data, date(2026, 12, 30))
+        self.assertEqual(paid["budgetLimits"], {"Mobilität": 55000})
+        self.assertEqual(paid["spending"], {"Mobilität": 35000})
+        self.assertEqual(paid["allowance"]["usable"], 20000)
+        self.assertNotIn("pending", paid["allowance"])
+        self.assertEqual(paid["forecast"]["pace"], round(20000 / 31))
+        self.assertEqual(self.data["budgets"], {"2026-11": plan})
+
+    def test_auto_weekly_uses_actual_dates_and_keeps_unrelated_fixed_costs(self):
+        plan = dict(income=100000, housing=0, fixed=6000, limits={"Sport": 20000})
+        self.data["budgets"]["2026-11"] = plan
+        bill = self.book("2026-12-25", -1000, "Training")
+        ledger.edit(self.data, bill, dict(period="week", category="Sport"))
+        fixed = self.book("2026-12-05", -6000, "Versicherung")
+        ledger.edit(self.data, fixed, dict(period="month", category="Versicherungen"))
+        current = self.view()
+        self.assertEqual(current["budgetLimits"], {"Sport": 21000})
+        self.assertEqual(current["budgetFixed"]["fixed"], 6000)
+        self.assertEqual(current["savingsBudget"]["current"], 73000)
+        self.assertEqual(current["savingsBudget"]["next"], 69000)
+        for offset, count in [(1, 5), (2, 4)]:
+            view = ledger.overview(self.data, demo.DAY, budget_offset=offset)
+            self.assertEqual(view["forecast"], current["forecast"])
+            self.assertEqual(view["budgetLimits"], {"Sport": 20000 + count * 1000})
+            self.assertEqual(len(view["periodCosts"]), count)
+            month = view["budgetPeriod"]["month"]
+            points = [p for p in view["forecast"]["points"] if p["date"].startswith(month)]
+            self.assertEqual(sum(p["variable"] for p in points), -20000)
+            self.assertEqual(sum(p.get("recurring", 0) for p in points), -1000 * count)
+            self.assertEqual(points[-1]["budgetLeft"], 0)
+
+    def test_auto_consolidated_limits_override_and_reset(self):
+        limits = {planning.FOOD: 20000, "Wohnen": 50000, "Verein": 1000}
+        self.data["budgets"]["2026-11"] = dict(income=200000, housing=5000, fixed=3100, limits=limits)
+        for category, amount in (("Drogerie", 3100), ("Wohnen", 5000)):
+            key = self.book("2026-12-14", -amount, category)
+            ledger.edit(self.data, key, dict(period="month", category=category))
+        auto = self.view()
+        self.assertEqual(auto["budgetFixed"], dict(housing=0, fixed=0))
+        self.assertEqual(auto["budgetLimits"], {planning.FOOD: 23100, "Wohnen": 55000, "Verein": 1000})
+        params = dict(id=key, last=key, assignment="housing")
+        ledger.change(self.data, "assign-cost", params, demo.DAY)
+        moved = self.view()
+        self.assertEqual(moved["budgetFixed"]["housing"], 5000)
+        self.assertEqual(moved["budgetLimits"]["Wohnen"], 50000)
+        ledger.change(self.data, "assign-cost", dict(params, assignment="auto"), demo.DAY)
+        self.assertEqual(self.view()["budgetLimits"], auto["budgetLimits"])
 
     def test_annual_payment_adds_to_limit_only_when_due_and_reconciles_to_booking(self):
         plan = dict(income=100000, housing=0, fixed=0, limits={"Mobilität": 20000})

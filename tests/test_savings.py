@@ -354,6 +354,21 @@ class SavingsTests(unittest.TestCase):
         ledger.ingest(self.data, self.main, 472000, [("2026-12-29", "Verein", "", -28000, "")])
         self.assertEqual(self.view()["goals"][0]["paid"], 2000)
 
+    def test_virtual_savings_account_for_four_and_five_weekly_debits(self):
+        self.data["budgets"]["2026-12"] = dict(income=100000, housing=72000, fixed=4333, limits={"Sport": 20000})
+        ledger.ingest(self.data, self.main, 500000, [("2026-11-27", "Trainer", "", -1000, "")])
+        bill = next(iter(self.data["entries"]))
+        ledger.edit(self.data, bill, dict(category="Sport", period="week"))
+        self.goal(account="", rate=5000)
+        view = self.view(START)
+        self.assertEqual(view["budgetFixed"]["fixed"], 0)
+        self.assertEqual(view["budgetLimits"]["Sport"], 24000)
+        self.assertEqual(view["savingsBudget"], dict(current=4000, next=3000))
+        self.assertEqual(view["goals"][0]["paid"], 4000)
+        self.assertEqual(view["forecast"]["openingReserved"], 4000)
+        january = next(p for p in view["forecast"]["points"] if p["date"] == "2027-01-01")
+        self.assertEqual(january["reserved"], 7000)
+
     def test_virtual_linked_bill_releases_money_once(self):
         ledger.ingest(self.data, self.main, 500000, [("2026-09-10", "Verein", "", -9000, "")])
         bill = next(iter(self.data["entries"]))

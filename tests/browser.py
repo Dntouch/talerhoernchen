@@ -347,7 +347,7 @@ def test_views(page, url):
                 assert items.count() == 3
                 click(page, "close")
                 click(page, "costDetails", "fixed")
-                assert items.count() == 6
+                assert items.count() == 4  # Spotify and Netflix now belong to Freizeit & Alltag.
                 assert "Vodafone" in page.locator("#dialog").inner_text()
                 assert "Stadtwerke" not in page.locator("#dialog").inner_text()
                 capture(page, f"fixed-costs-{width}")
@@ -975,10 +975,10 @@ def test_cost_assignment(page, url):
     page.click("#assignment button[type=submit]")
     page.wait_for_selector("#dialog .costSummary:has-text('1.385')")
     assert page.locator("#budget [name=housing]").input_value() == "1385,00"
-    assert page.locator("#budget [name=fixed]").input_value() == "865,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "840,00"
     page.locator("#dialog [data-act=costDetails]").click()
     assert "Manuell zugeordnet" in page.locator("#dialog").inner_text()
-    assert page.locator(".costSummary strong").inner_text() == "865 €"
+    assert page.locator(".costSummary strong").inner_text() == "840 €"
     click(page, "close")
     click(page, "limitDetails", "Drogerie")
     page.locator("#dialog .booking").first.click()
@@ -993,13 +993,13 @@ def test_cost_assignment(page, url):
     page.reload()
     click(page, "costDetails", "fixed")
     assert "Im Monatsplan" not in page.locator(".costSummary").inner_text()
-    assert page.locator(".costSummary strong").inner_text() == "865 €"
+    assert page.locator(".costSummary strong").inner_text() == "840 €"
     change.click()
     assert page.locator("#assignment select").input_value() == "fixed"
     page.select_option("#assignment select", "auto")
     page.click("#assignment button[type=submit]")
-    page.wait_for_selector("#dialog .costSummary strong:has-text('650')")
-    assert page.locator("#dialog [data-act=costBookings]").count() == 6
+    page.wait_for_selector("#dialog .costSummary strong:has-text('625')")
+    assert page.locator("#dialog [data-act=costBookings]").count() == 4
     page.get_by_role("button", name="Zuordnung ändern für Vodafone").click()
     click(page, "editCostBooking")
     assert "Vodafone" in page.locator("#edit").inner_text()
@@ -1054,7 +1054,7 @@ def test_budget_update(page, url):
     assert not page.locator('[data-act="budgetUpdate"]').count()
     click(page, "go", "budget")
     assert page.locator("#budget [name=housing]").input_value() == "1645,00"
-    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "275,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     click(page, "lock")
 
@@ -1114,6 +1114,52 @@ def test_annual_bills(page, url):
     assert "Haftpflicht" not in page.locator(".plan").inner_text()
 
 
+def automatic_rates_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 100000)
+    for day, name, category, amount, period in (
+        ("2026-11-29", "Leasingrate", "Mobilität", -35000, "month"),
+        ("2026-12-25", "Training", "Sport", -1000, "week"),
+    ):
+        ledger.ingest(data, account, 100000, [(day, name, "Beitrag", amount, "")])
+        ledger.edit(data, next(reversed(data["entries"])), dict(category=category, period=period))
+    ledger.change(data, "budget", dict(
+        month="2026-12", income=100000, housing=0, fixed=0, limits={"Mobilität": 20000, "Sport": 5000}
+    ), NOW)
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_automatic_rates(page, url):
+    page.goto(url + "rates/")
+    page.wait_for_selector(".plan")
+    mobility = page.locator('.plan [data-key="Mobilität"]')
+    assert "550 €" in mobility.inner_text() and "Leasingrate" in mobility.inner_text()
+    assert "offen" in mobility.inner_text()
+    assert "60 €" in page.locator('.plan [data-key="Sport"]').inner_text()
+    mobility.click()
+    assert "29.12. offen" in page.locator("#dialog .costItem").inner_text()
+    click(page, "close")
+    for fixed in ("0,00", "50,00"):
+        click(page, "go", "budget")
+        assert page.locator("#budget [name=Mobilität]").input_value() == "200,00"
+        assert page.locator("#budget [name=fixed]").input_value() == fixed
+        page.fill("#budget [name=fixed]", "50")
+        assert "340 €" in page.locator("#budgetSummary .big").inner_text()
+        page.click("#budget button[type=submit]")
+        page.wait_for_selector(".plan")
+        assert "550 €" in mobility.inner_text()
+        assert "50 €" in page.locator('.plan [data-key="fixed"]').inner_text()
+    click(page, "budgetStep", "1")
+    page.wait_for_selector('.plan [data-key="Sport"]:has-text("100")')
+    click(page, "limitDetails", "Sport")
+    assert "50 €" in page.locator("#dialog .costItem").inner_text()
+    assert page.locator("#dialog .costItem").inner_text().count("offen") == 5
+    capture(page, "automatic-weekly-limit")
+    click(page, "close")
+
+
 def test_recurring_mobility(page, url):
     page.goto(url + "mobility/")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -1125,6 +1171,14 @@ def test_recurring_mobility(page, url):
     page.select_option("#edit [name=cat]", "Mobilität")
     page.click("#edit button[type=submit]")
     page.wait_for_selector("#dialog .costItem:has-text('Mobilität')")
+    click(page, "close")
+    assert page.locator("#budget [name=fixed]").input_value() == "275,00"
+    assert page.locator("#budget [name=Mobilität]").input_value() == "450,00"
+    assert "800 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
+    assert "400 €" in page.locator("#budgetSummary .big").inner_text()
+    click(page, "limitDetails", "Mobilität")
+    assert "Automatisch im Zeitraum" in page.locator("#dialog").inner_text()
+    assert "350 €" in page.locator("#dialog .costItem").inner_text()
     click(page, "close")
     page.fill("#budget [name=Mobilität]", "")
     click(page, "categoryBudget")
@@ -1139,7 +1193,7 @@ def test_recurring_mobility(page, url):
     page.fill("#budget [name=fixed]", "721,03")
     page.fill("#budget [name=Mobilität]", "501,95")
     page.fill("#budget [name=income]", "5712")
-    before = page.locator("#budgetSummary").inner_text()
+    before = page.locator("#budgetSummary .big").inner_text()
     click(page, "categoryBudget")
     page.select_option("#categoryBudget [name=category]", "Mobilität")
     assert target.input_value() == ""
@@ -1153,10 +1207,10 @@ def test_recurring_mobility(page, url):
         capture(page, f"recurring-mobility-{width}")
     page.click("#categoryBudget button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
-    assert page.locator("#budget [name=fixed]").input_value() == "371,03"
+    assert page.locator("#budget [name=fixed]").input_value() == "721,03"
     assert page.locator("#budget [name=Mobilität]").input_value() == "851,95"
     assert page.locator("#budget [name=income]").input_value() == "5712"
-    assert page.locator("#budgetSummary").inner_text() == before
+    assert page.locator("#budgetSummary .big").inner_text() == before
     click(page, "costDetails", "fixed")
     assert not pencil.count()
     click(page, "close")
@@ -1169,7 +1223,7 @@ def test_recurring_mobility(page, url):
     page.select_option("#assignment select", "fixed")
     page.click("#assignment button[type=submit]")
     page.locator("#dialog .note [data-act=costDetails]").click()
-    assert page.locator("#budget [name=fixed]").input_value() == "721,03"
+    assert page.locator("#budget [name=fixed]").input_value() == "1071,03"
     assert page.locator("#budget [name=Mobilität]").input_value() == "501,95"
     pencil.click()
     page.select_option("#assignment select", label="Mobilität")
@@ -1179,17 +1233,17 @@ def test_recurring_mobility(page, url):
     pencil.click()
     assert page.locator("#assignment option:checked").inner_text() == "Mobilität"
     click(page, "close")
-    assert page.locator("#budgetSummary").inner_text() == before
+    assert page.locator("#budgetSummary .big").inner_text() == before
     page.reload()
     click(page, "go", "budget")
     # Only the actual transfer is saved until the user applies the draft.
-    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "275,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     assert page.locator("#budget [name=income]").input_value() == "5500,00"
     page.click("#budget button[type=submit]")
     page.wait_for_selector(".forecast")
     click(page, "go", "budget")
-    assert page.locator("#budget [name=fixed]").input_value() == "300,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "275,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     click(page, "go", "settings")
     click(page, "categoryBudget")
@@ -1202,7 +1256,7 @@ def test_recurring_mobility(page, url):
     page.click("#categoryBudget button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
     click(page, "go", "budget")
-    assert page.locator("#budget [name=fixed]").input_value() == "225,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "200,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "875,00"
     click(page, "go", "home")
     click(page, "go", "forecast")
@@ -2152,6 +2206,7 @@ if __name__ == "__main__":
                 "/budget": create_app(folder, True, True),
                 "/mobility": create_app(folder, True, True),
                 "/annual": annual_demo(folder),
+                "/rates": automatic_rates_demo(folder),
                 "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
                 "/notes": create_app(folder, True, True),
@@ -2192,6 +2247,7 @@ if __name__ == "__main__":
             test_cost_assignment(page, url)
             test_recurring_mobility(page, url)
             test_annual_bills(page, url)
+            test_automatic_rates(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_views(page, url)

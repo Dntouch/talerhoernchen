@@ -66,6 +66,15 @@ const budgetRows = () => d.entries.filter(inBudget)
 const singleCosts = (key) => budgetRows().filter((r) => r.costKey === key && !r.monthlyCost && !r.periodCost)
 const periodCosts = (key) => d.periodCosts.filter((item) => item.key === key)
 const billTotal = (items) => sum(items, (item) => item.amount)
+const includedRates = () => ui.sub === 'suggest' || ui.setup === 5 ? d.suggestedRates : d.includedRates
+const suggestedCost = (key) => d.suggested[key] - d.suggestedRates[key]
+function storedCost(key, amount) {
+  // Invert the split between the editable cost and automatic category rates.
+  // A deliberately smaller fixed budget leaves no room for an included rate.
+  const plan = ui.sub === 'suggest' || ui.setup === 5 ? d.suggested : d.plan
+  if (amount === plan[key] - includedRates()[key]) return plan[key]
+  return amount < suggestedCost(key) ? amount : amount + d.suggestedRates[key]
+}
 const billStatus = (item) => item.booked ? 'gebucht' : item.overdue ? 'überfällig' : 'offen'
 const billLabel = (item) => entry(item.entry).shop + ' · ' + short(item.date) + ' · ' + billStatus(item)
 function budgetDates() {
@@ -77,7 +86,8 @@ const budgetPicker = () =>
 const periodLabel = () => h`<small class="budgetDates">${budgetDates()}</small>`
 const tiles = (txt, page) => header(txt, ib('go', 'chevron-right', 'Details zu ' + txt, page))
 const extra = () => sum(d.goals, (g) => g.monthly)
-const total = (p, bills = billTotal(d.periodCosts)) => p.fixed + p.housing + sum(Object.values(p.limits)) + extra() + bills
+const total = (p, bills = billTotal(d.periodCosts) - sum(Object.values(d.includedRates))) =>
+  p.fixed + p.housing + sum(Object.values(p.limits)) + extra() + bills
 const planned = () => d.plan.income - total(d.plan)
 const activeBuffer = () => d.activePlan.income - total(d.activePlan, d.activeBillTotal)
 const bufferGap = (point) => point.balance - point.salaryHeld - activeBuffer()
@@ -720,7 +730,7 @@ function budgetLink(action, key, name, detail, editable = true) {
 }
 
 function costRow(key, value) {
-  const calculated = d.suggested[key]
+  const calculated = suggestedCost(key)
   const groups = costSeries(key)
   const singles = singleCosts(key)
   const count = groups.length === 1 ? '1 Zahlung' : groups.length + ' Zahlungen'
@@ -740,14 +750,17 @@ function costRow(key, value) {
 
 function costItem(s) {
   const row = entry(s.last)
+  const items = s.periodCost && periodCosts(s.budgetKey).filter((item) => entry(item.entry).series === s.id)
   const frequency = s.period === 'week' ? euro(-row.cents) + ' pro Woche' : periodName(s.period)
   const status = s.status === 'confirmed' ? 'Bestätigt' : 'Vorschlag'
   return h`<section class="costItem"><div class="line">${btn(
     'costBookings',
     h`${logo(row)}<span class="grow"><b>${row.shop}</b>
       <small>${frequency}${row.category && ' · ' + row.category} · ${status}</small>
-      <small>${s.count === 1 ? '1 Buchung' : s.count + ' Buchungen'} · zuletzt ${long(row.date)}${s.costGroup && ' · Manuell zugeordnet'}</small>
-    </span><b>${euro(s.monthly)}</b>${icon('chevron-right', 16)}`,
+      ${items
+        ? h`<small>${items.map((item) => short(item.date) + ' ' + billStatus(item)).join(' · ') || 'Kein Termin im Zeitraum'}</small>`
+        : h`<small>${s.count === 1 ? '1 Buchung' : s.count + ' Buchungen'} · zuletzt ${long(row.date)}${s.costGroup && ' · Manuell zugeordnet'}</small>`}
+    </span><b>${euro(items ? billTotal(items) : s.monthly)}</b>${icon('chevron-right', 16)}`,
     'row grow',
     s.id,
   )}
@@ -792,6 +805,14 @@ async function changeBudgetItem(action, params) {
   const budget = $('#budget')
   const draft = budget && new FormData(budget)
   const previous = d.suggested
+  if (draft) {
+    // Apply transfers to the same monthly amounts the server updates, then
+    // display the part left under fixed costs after reclassification.
+    for (const key of Object.keys(costNames)) {
+      const value = inputAmount(budget.elements[key])
+      if (value !== null) draft.set(key, cashValue(storedCost(key, value)))
+    }
+  }
   const { transfer } = await api(action, { ...params, budgetOffset: d.budgetPeriod.offset })
   await reload()
   if (!budget) {
@@ -803,8 +824,8 @@ async function changeBudgetItem(action, params) {
   if (transfer) {
     // Apply the move once to the original inputs, not to the reloaded plan.
     const { source, target, monthly } = transfer
-    const debit = draft.has(source) ? inputAmount(budget.elements[source]) : 0
-    const credit = draft.has(target) ? inputAmount(budget.elements[target]) : 0
+    const debit = draft.has(source) ? cents(draft.get(source)) : 0
+    const credit = draft.has(target) ? cents(draft.get(target)) : 0
     if (debit > 0 && credit !== null) {
       const amount = Math.min(monthly, debit)
       if (!draft.has(target)) limitKeys.push(target)
@@ -815,6 +836,11 @@ async function changeBudgetItem(action, params) {
   pages.budget(limitKeys)
   const updated = $('#budget')
   for (const [key, value] of draft) {
+    if (Object.hasOwn(costNames, key) && inputAmount(budget.elements[key]) !== null) {
+      const amount = !transfer && cents(value) === previous[key] ? d.suggested[key] : cents(value)
+      updated.elements[key].value = cashValue(Math.max(0, amount - includedRates()[key]))
+      continue
+    }
     if (transfer) {
       updated.elements[key].value = value
       continue
@@ -827,8 +853,7 @@ async function changeBudgetItem(action, params) {
       inputAmount(updated.elements[key]) === d.suggested.limits[key]
     )
       continue
-    updated.elements[key].value =
-      Object.hasOwn(costNames, key) && oldAmount === previous[key] ? cashValue(d.suggested[key]) : value
+    updated.elements[key].value = value
   }
   updated.oninput()
   return transfer
@@ -878,14 +903,18 @@ actions.categoryBudget = (selected) => {
     $('#categoryTargets').innerHTML = h`
       ${select('single', 'Einzelbuchungen', targets(single), current.single)}
       ${select('recurring', 'Wiederkehrende Zahlungen', targets(defaults.recurring), current.recurring)}
-      <small>Bei „Auto“ zählen wöchentliche und monatliche Zahlungen zu „${budgetName(defaults.recurring)}“. Längere Intervalle zählen zu „${budgetName(defaults.bill)}“ und erhöhen den Plan nur im fälligen Zeitraum.</small>`
-    const source = current.recurring || defaults.recurring
-    const groups = costSeries(source).filter((s) => !s.costGroup && entry(s.last).category === category.value)
+      <small>Bei „Auto“ zählen bestätigte Zahlungen zu „${budgetName(defaults.recurring)}“. Beim passenden Kategorienlimit kommt jede Zahlung am jeweiligen Termin zum Grundbetrag hinzu.</small>`
+    const source = current.recurring || defaults.source
+    const groups = d.series.filter((s) =>
+      s.monthlyKey === source && !s.costGroup && s.costCategory === category.value)
     const monthly = sum(groups, (s) => s.monthly)
     const recurring = f.elements.recurring
     const hint = $('#transferHint')
     recurring.onchange = () => {
-      hint.textContent = transferHint(recurring, source, recurring.value || defaults.recurring, monthly)
+      hint.textContent = transferHint(recurring, source, recurring.value || defaults.source, monthly)
+      if (hint.textContent && groups.some((s) => s.periodCost) && recurring.validity.valid)
+        hint.textContent = 'Die automatische Aufrechnung entfällt. Der Monatsbetrag von ' + euro(monthly) +
+          ' wird bei der manuellen Zuordnung im Grundbetrag berücksichtigt.'
       hint.hidden = !hint.textContent
     }
     recurring.onchange()
@@ -943,9 +972,12 @@ actions.assignCost = (id, button) => {
   })
   const selectGroup = f.elements.assignment
   selectGroup.onchange = () => {
-    const target = selectGroup.value === 'auto' ? group.automaticKey : selectGroup.value.replace(/^limit:/, '')
+    const source = group.automatic ? d.categoryDefaults[group.costCategory]?.source : group.automaticKey
+    const target = selectGroup.value === 'auto'
+      ? source || group.automaticKey
+      : selectGroup.value.replace(/^limit:/, '')
     const monthly = selectGroup.value === 'variable' ? 0 : group.monthly
-    const hint = transferHint(selectGroup, group.budgetKey, target, monthly)
+    const hint = transferHint(selectGroup, group.monthlyKey, target, monthly)
     f.querySelector('small').textContent =
       selectGroup.value === 'variable'
         ? singleCost
@@ -1006,13 +1038,13 @@ actions.costDetails = (key) => {
   const groups = costSeries(key).sort((a, b) => b.monthly - a.monthly)
   const singles = singleCosts(key)
   const bills = periodCosts(key)
-  const total = d.suggested[key]
+  const total = suggestedCost(key)
   const paid = sum(
     budgetRows().filter((r) => r.costKey === key),
     (r) => -r.cents,
   )
   const field = $('#budget')?.elements[key]
-  const amount = field ? inputAmount(field) : d.plan[key]
+  const amount = field ? inputAmount(field) : d.plan[key] - d.includedRates[key]
   const pending = groups.some((s) => s.status === 'suggested')
   show(
     costNames[key],
@@ -1054,15 +1086,18 @@ actions.limitDetails = (key) => {
   const rows = budgetRows().filter(
     (r) => r.bucket && (r.assignedBucket || d.bucketChoices[r.category].find((k) => keys.includes(k))) === key,
   )
-  const groups = costSeries(key)
-  const open = periodCosts(key).filter((item) => !item.booked)
+  const groups = costSeries(key).filter((s) => !s.periodCost)
+  const automatic = costSeries(key).filter((s) => s.periodCost)
+  const open = periodCosts(key).filter((item) => !item.booked && !entry(item.entry).monthlyCost)
   actions.matches(
     rows,
     key,
     h`${groups.length > 0 && h`<h3 class="smalltitle">Regelmäßige Zahlungen pro Monat</h3>
       ${groups.map(costItem)}`}
+      ${automatic.length > 0 && h`<h3 class="smalltitle">Automatisch im Zeitraum eingeplant</h3>
+      ${automatic.map(costItem)}`}
       ${billDetails(open)}
-      ${(groups.length > 0 || open.length > 0) && h`<h3 class="smalltitle">Gebucht im Zeitraum</h3>`}
+      ${(groups.length > 0 || automatic.length > 0 || open.length > 0) && h`<h3 class="smalltitle">Gebucht im Zeitraum</h3>`}
       <div class="costSummary spread wrap"><b>${budgetDates()}</b><strong>${euro(sum(rows, (r) => -r.cents))}</strong></div>`,
     async (params) => {
       await changeBudgetItem('edit', params)
@@ -1093,7 +1128,7 @@ pages.budget = (limitKeys) => {
       <div class="incomeBudget">${!ui.setup && btn('go', h`${icon('chart-line', 17)} Einnahmen prüfen ${icon('chevron-right', 16)}`, 'textbtn', 'income')}
       ${d.income.monthly > 0 && btn('incomeSuggestion', euro(d.income.monthly) + ' einsetzen', 'textbtn')}
       <small>${d.income.sources.length ? 'Aus regelmäßigen Einnahmen · ohne Sonderzahlungen und Erstattungen' : 'Noch keine Serie erkannt. Du kannst dein Einkommen selbst eintragen.'}</small></div>
-      ${Object.keys(costNames).map((key) => costRow(key, p[key]))}
+      ${Object.keys(costNames).map((key) => costRow(key, p[key] - includedRates()[key]))}
       <div id="limitRows"></div>
       <div class="line wrap">${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
       ${btn('categoryBudget', h`${icon('tags')}Kategorien zuordnen`, 'textbtn')}</div>
@@ -1101,7 +1136,7 @@ pages.budget = (limitKeys) => {
     </div></article>
     <div class="stack"><article class="hero" id="budgetSummary"></article>
     <article>${header('Wie entsteht dein Vorschlag?')}
-    <p>Wöchentliche und monatliche Zahlungen zählen zum Monatsbetrag. Bestätigte vierteljährliche, halbjährliche und jährliche Zahlungen kommen im fälligen Zeitraum hinzu. Die Eingabefelder enthalten die regulären Monatsbeträge.</p>
+    <p>Bei „Auto“ kommen bestätigte Zahlungen im passenden Kategorienlimit zum Grundbetrag hinzu. Für wöchentliche Zahlungen zählt jeder Termin im Zeitraum. Ohne passendes Limit bleiben die Zahlungen bei den Fixkosten.</p>
     <p>Für Einzelbuchungen im Monatslimit werten wir bis zu zwölf abgeschlossene ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monate'} aus und runden den Median auf die nächsten 50 € auf. Dazu kommen die regelmäßigen Zahlungen.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Zeiträume in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
     <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
@@ -1144,7 +1179,7 @@ pages.budget = (limitKeys) => {
       const detail = Object.hasOwn(d.suggested.medians, key)
         ? 'Median ' + euro(d.suggested.medians[key])
         : 'Eigenes Limit'
-      const regular = sum(costSeries(key), (s) => s.monthly)
+      const regular = sum(costSeries(key).filter((s) => !s.periodCost), (s) => s.monthly)
       const share = d.budgetPeriod.prorated && Object.hasOwn(d.budgetLimits, key) && !periodCosts(key).length
         ? 'Im Zeitraum ' + euro(d.budgetLimits[key]) + ' laut Plan'
         : detail
@@ -1166,7 +1201,7 @@ pages.budget = (limitKeys) => {
     update()
   }
   actions.useCost = (key) => {
-    f.elements[key].value = cashValue(d.suggested[key])
+    f.elements[key].value = cashValue(suggestedCost(key))
     close()
     update()
   }
@@ -1196,8 +1231,8 @@ pages.budget = (limitKeys) => {
     const params = {
       month: d.budgetPeriod.month,
       income: cents(v.income),
-      fixed: cents(v.fixed),
-      housing: cents(v.housing),
+      fixed: storedCost('fixed', cents(v.fixed)),
+      housing: storedCost('housing', cents(v.housing)),
       limits: readLimits(),
     }
     await api('budget', params)
