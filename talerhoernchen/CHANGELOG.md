@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.20
+
+- Der **Monatsplan** zeigt in der **Übersicht** und unter **Budget** jeden Sparplan, jedes Sparziel und jede Rücklage mit Namen und Monatsrate. Nach dem Speichern aktualisiert sich der Plan automatisch. Jede Rate zählt einmal, auch wenn sie schon eingezahlt wurde.
+- Rücklagen zeigen wie Sparziele den Monatsfortschritt, die voraussichtliche Folgerate und Warnungen bei fehlender Deckung. Die Kontoprognose begrenzt die Einzahlungen bis zur nächsten Rechnung auf den noch fehlenden Betrag.
+- Auf einem gemeinsamen Sparkonto deckt der noch nicht zugeordnete Zuwachs zuerst die offenen Monatsraten der Sparziele und danach die der Rücklagen. Für bestehende Rücklagen kannst du **Kontozuwachs anteilig anrechnen** beim Bearbeiten aktivieren.
+
 ## 0.5.19
 
 - Unter **Tresor öffnen** entfällt das Feld für den Benutzernamen. Das **Tresorpasswort** lässt sich weiterhin automatisch ausfüllen. Eine eingerichtete Schlüsseldatei brauchst du wie bisher.

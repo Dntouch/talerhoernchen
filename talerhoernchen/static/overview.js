@@ -72,11 +72,6 @@ const budgetPicker = () =>
   monthPicker(d.budgetPeriod.salary ? budgetDates() : monthName(d.budgetPeriod.month), 'budgetStep')
 const periodLabel = () => h`<small class="budgetDates">${budgetDates()}</small>`
 const tiles = (txt, page) => header(txt, ib('go', 'chevron-right', 'Details zu ' + txt, page))
-const reserved = (kind) =>
-  sum(
-    d.goals.filter((g) => g.kind === kind),
-    (g) => g.monthly,
-  )
 const extra = () => sum(d.goals, (g) => g.monthly)
 const total = (p) => p.fixed + p.housing + sum(Object.values(p.limits)) + extra()
 const planned = (plan = d.plan) => plan.income - total(plan)
@@ -91,6 +86,20 @@ const stamp = () =>
         new Date(d.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
       : 'Manuell geführt'
 
+function savingsRows() {
+  return Object.entries(savingNames).map(([kind, name]) => {
+    const items = d.goals.filter((g) => g.kind === kind)
+    return btn(
+      'budgetGoal',
+      h`${glyph(name)}
+        <span class="spread"><b>${name}</b><b>${euro(sum(items, (g) => g.monthly))}</b></span>
+        ${icon('chevron-right', 16)}
+        ${items.map((g) => h`<small class="spread"><span>${g.name}</span><span>${euro(g.monthly)}</span></small>`)}`,
+      'row savingsRow',
+      kind,
+    )
+  })
+}
 function planRows() {
   const row = (action, key, name, value) =>
     btn(
@@ -102,7 +111,7 @@ function planRows() {
   return [
     Object.entries(costNames).map(([k, name]) => row('costDetails', k, name, d.plan[k])),
     Object.entries(d.budgetLimits).map(([k, value]) => row('bucket', k, k, value)),
-    Object.entries(savingNames).map(([k, name]) => row('budgetGoal', k, name, reserved(k))),
+    savingsRows(),
   ]
 }
 function ledgerTotals() {
@@ -439,15 +448,21 @@ function savingsCard() {
   const upcoming = d.payday?.events?.filter((e) => e.kind === 'saving')
   const items = d.goals.map((g) => ({
     ...g,
-    warning: g.kind === 'goal' && goalWarning(g),
+    warning: g.kind !== 'plan' && goalWarning(g),
     paid: sum(movements.filter((m) => m.goal === g.id && m.cents > 0), (m) => m.cents),
     open: g.account && upcoming ? sum(upcoming.filter((e) => e.goal === g.id), (e) => -e.cents) : g.open,
   }))
-  const goals = items.filter((g) => g.kind === 'goal')
+  function group(kind) {
+    const goals = items.filter((g) => g.kind === kind)
+    if (!goals.length && kind === 'reserve') return ''
+    const paid = euro(sum(goals, (g) => g.paid))
+    return h`${header(savingNames[kind], btn('budgetGoal', paid + (kind === 'reserve' ? ' zurückgelegt' : ' gespart'), 'textbtn', kind))}
+      ${goals.slice(0, 3).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name}</b><b>${euro(g.paid)}</b>${g.warning ? h`<span class="pill red">gefährdet</span>` : statusIcon(!g.open)}`, 'row', g.id))}
+      ${!goals.length && btn('goalAdd', 'Sparziel anlegen', 'secondary full', 'goal')}`
+  }
   return h`<article class="miniGoals">
-    ${header('Sparziele', btn('go', euro(sum(goals, (g) => g.paid)) + ' gespart', 'textbtn', 'saving'))}
-    ${goals.slice(0, 3).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name}</b><b>${euro(g.paid)}</b>${g.warning ? h`<span class="pill red">gefährdet</span>` : statusIcon(!g.open)}`, 'row', g.id))}
-    ${!goals.length && btn('goalAdd', 'Sparziel anlegen', 'secondary full', 'goal')}
+    ${group('goal')}
+    ${group('reserve')}
     ${items.filter((g) => g.kind === 'plan' && g.open > 0).map((g) => btn('goalDetail', h`${art(g.art)}<b class="grow">${g.name} · ${euro(g.open)} offen</b>${icon('chevron-right', 17)}`, 'row alert', g.id))}
   </article>`
 }
@@ -1044,14 +1059,7 @@ pages.budget = (limitKeys) => {
       <div id="limitRows"></div>
       <div class="line wrap">${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
       ${btn('categoryBudget', h`${icon('tags')}Kategorien zuordnen`, 'textbtn')}</div>
-      ${Object.entries(savingNames).map(([key, name]) =>
-        btn(
-          'budgetGoal',
-          h`${glyph(name)}<div class="grow"><b>${name}</b><small>Aus deiner Sparplanung</small></div><b>${euro(reserved(key))}</b>${icon('chevron-right')}`,
-          'row',
-          key,
-        ),
-      )}
+      ${savingsRows()}
     </div></article>
     <div class="stack"><article class="hero" id="budgetSummary"></article>
     <article>${header('Wie entsteht dein Vorschlag?')}

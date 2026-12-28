@@ -686,6 +686,19 @@ article .section {
 .plan .icon {
   width: 19px;
 }
+.row.savingsRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  row-gap: 3px;
+}
+.row.savingsRow .spread {
+  grid-column: 2;
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+.savingsRow .spread > :last-child {
+  white-space: nowrap;
+}
 .dot,
 .brand,
 .tick,
@@ -1673,6 +1686,9 @@ body:has(dialog[open]) {
   }
   .budgetRows .row .dot {
     display: none;
+  }
+  .budgetRows .savingsRow .spread {
+    grid-column: 1 / 3;
   }
   .budgetRows .field {
     max-width: 98px;

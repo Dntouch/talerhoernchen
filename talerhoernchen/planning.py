@@ -9,7 +9,7 @@ from statistics import median
 import income as earnings
 from ledger import ART, checked_date, distance, label, number, shift, uid
 from merchants import normalize
-from savings import automatic_rate, keep_shares, payments
+from savings import automatic_rate, bill_debits, due_date, keep_shares, payments
 
 PERIOD_MONTHS = {"month": 1, "quarter": 3, "half": 6, "year": 12}
 FOOD = "Lebensmittel & Drogerie"
@@ -60,8 +60,8 @@ def save_goal(data, fields, current):
     if kind == "goal" and not due and not rate:
         raise ValueError("Bitte eine Rate oder ein Zieldatum wählen.")
     share_from = ""
-    if kind == "goal" and account in data["accounts"]:
-        linked = old.get("account") == account and old.get("kind") == "goal"
+    if kind != "plan" and account in data["accounts"]:
+        linked = old.get("account") == account and old.get("kind") in ("goal", "reserve")
         previous = old.get("shareFrom") if linked else None
         if fields.get("share", not linked or bool(previous)) is True:
             share_from = previous or current.isoformat()
@@ -334,34 +334,23 @@ def suggest(rows, series, current, monthly_income, assignments, paydays=()):
 def goals_at(data, rows, moves, asof):
     goals = []
     m = month_of(asof)
+    bills = Counter()
+    for key, _, cents in bill_debits(data["goals"].values(), rows, asof):
+        bills[key] += cents
     for stored in data["goals"].values():
         g = stored.copy()
         transactions = [x for x in moves if x["goal"] == g["id"] and x["date"] <= asof.isoformat()]
-        funded = g["opening"] + sum(x["cents"] for x in transactions)
+        funded = g["opening"] + bills[g["id"]] + sum(x["cents"] for x in transactions)
         paid = sum(x["cents"] for x in transactions if x["date"][:7] == m and x["cents"] > 0)
-        if g["bill"]:
-            for row in rows:
-                if (
-                    row.get("series") == g["bill"]
-                    and g["start"] < row["date"] <= asof.isoformat()
-                    and row["cents"] < 0
-                ):
-                    funded += row["cents"]
         rate = g["rate"]
-        due = date.fromisoformat(g["due"]) if g["due"] else None
+        due = due_date(g, asof)
         if g["kind"] == "reserve":
-            base = due
-            n = 0
-            while due < asof:
-                n += 1
-                due = shift(base, g["period"], n)
             g["next"] = due.isoformat()
-        if due and not rate and g["kind"] != "plan":
-            # Payments count towards this month's rate, not against its calculation.
-            rate = automatic_rate(g["target"] - funded + paid, due, asof)
         if g["kind"] != "plan":
+            # Payments count towards this month's rate, not against its calculation.
+            if due and not rate:
+                rate = automatic_rate(g["target"] - funded + paid, due, asof)
             rate = min(rate, max(0, g["target"] - funded + paid))
-        if g["kind"] == "goal":
             # What if nothing else is paid before the end of the month?
             remaining = max(0, g["target"] - funded)
             g["nextRate"] = min(g["rate"], remaining)
@@ -495,16 +484,17 @@ def planned_payments(rows, series, goals, current, end, *, estimates=None):
                 releases[due] += min(held, goal["target"])
             continue
         remaining = max(goal["target"] - goal["saved"], 0)
+        due = due_date(goal, current)
         for i in range(13):
             m = shift(current.replace(day=1), "month", i)
             when = max(current, m.replace(day=min(goal["day"], calendar.monthrange(m.year, m.month)[1])))
             rate = goal["monthly"] if i else goal["open"]
-            if goal["kind"] == "reserve" and i and when >= date.fromisoformat(goal["next"]):
+            if goal["kind"] == "reserve" and i and when >= due:
                 rate = round(goal["target"] / PERIOD_MONTHS[goal["period"]])
-            if goal["kind"] == "goal":
-                if i and goal["due"] and not goal["rate"]:
+            elif goal["kind"] != "plan":
+                if i and due and not goal["rate"]:
                     # The forecast assumes the current outstanding amount is paid.
-                    rate = automatic_rate(remaining, date.fromisoformat(goal["due"]), m)
+                    rate = automatic_rate(remaining, due, m)
                 rate = min(rate, remaining)
                 remaining -= rate
             event(when, -rate, "saving", goal["name"], goal=goal["id"])

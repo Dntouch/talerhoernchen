@@ -3,7 +3,32 @@
 from collections import Counter, defaultdict
 from datetime import date
 
-from ledger import classified, distance
+from ledger import classified, distance, shift
+
+
+def due_date(goal, day):
+    if not goal["due"]:
+        return None
+    due = date.fromisoformat(goal["due"])
+    if goal["kind"] != "reserve" or due >= day:
+        return due
+    # Keep the original day of the month across shorter months and leap years.
+    period = goal["period"]
+    steps = distance(day, due, period)
+    candidate = shift(due, period, steps)
+    return candidate if candidate >= day else shift(due, period, steps + 1)
+
+
+def bill_debits(goals, rows, asof):
+    """Linked bills reduce the reserve, independently of transfers to its account."""
+    bills = {g["bill"]: g for g in goals if g["bill"]}
+    if not bills:
+        return
+    today = asof.isoformat()
+    for row in rows:
+        goal = bills.get(row.get("series"))
+        if goal and goal["start"] < row["date"] <= today and row["cents"] < 0:
+            yield goal["id"], row["date"], row["cents"]
 
 
 def automatic_rate(remaining, due, month):
@@ -47,7 +72,7 @@ def payments(data, rows, current):
 
 def keep_shares(data, current, old, new):
     """Keep money already attributed before changing allocation rules."""
-    keys = ("shareFrom", "account", "target", "rate", "due", "opening")
+    keys = ("shareFrom", "account", "kind", "target", "rate", "due", "period", "bill", "opening")
     if all(old.get(k) == new.get(k) for k in keys):
         return
     affected = {g["account"] for g in (old, new) if g.get("shareFrom")}
@@ -73,22 +98,28 @@ def monthly_shares(amount, group, day, saved, paid, previous):
     amount -= sum(shares.values())
     if not amount:
         return shares
-    rates, remaining, unpaid = {}, {}, {}
+    rates, remaining = {}, {}
+    unpaid = {"goal": {}, "reserve": {}}
+    asof = date.fromisoformat(day)
     for k, g in group.items():
         if day < g["shareFrom"] or saved[k] + shares[k] >= g["target"]:
             continue
         remaining[k] = g["target"] - saved[k] - shares[k]
         credited = paid[k] + shares[k]
         before = remaining[k] + credited
-        rate = g["rate"] or automatic_rate(before, date.fromisoformat(g["due"]), date.fromisoformat(day))
+        rate = g["rate"] or automatic_rate(before, due_date(g, asof), asof)
         rates[k] = min(rate, before)
-        unpaid[k] = max(0, rates[k] - credited)
+        unpaid[g["kind"]][k] = max(0, rates[k] - credited)
 
-    # Cover outstanding instalments first, then divide any surplus.
-    payment = split_cents(amount, unpaid, unpaid)
-    left = amount - sum(payment.values())
-    if left:
-        payment.update(split_cents(left, rates, {k: remaining[k] - payment[k] for k in rates}))
+    # Fund goal instalments before reserves. Only then share any surplus.
+    payment = Counter()
+    for kind in ("goal", "reserve"):
+        outstanding = unpaid[kind]
+        part = split_cents(amount, outstanding, outstanding)
+        payment.update(part)
+        amount -= sum(part.values())
+    if amount:
+        payment.update(split_cents(amount, rates, {k: remaining[k] - payment[k] for k in rates}))
     shares.update(payment)
     return shares
 
@@ -125,6 +156,8 @@ def shared_payments(data, rows, moves, asof):
     assigned = defaultdict(Counter)
     deposits = defaultdict(Counter)
     allocated = Counter()
+    for key, day, cents in bill_debits(data["goals"].values(), rows, asof):
+        assigned[day[:7]][key] += cents
     for move in moves:
         key, day = move["goal"], move["date"]
         account = data["goals"][key]["account"]

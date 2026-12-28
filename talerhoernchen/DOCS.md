@@ -356,6 +356,8 @@ Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt brau
 | Sparziel | 300 € für Badarmaturen | Mit Zieldatum berechnet Talerhörnchen die Monatsrate. Du kannst auch selbst eine Rate festlegen. |
 | Sparplan | 100 € monatlich fürs Kind | Der Plan läuft ohne Zielbetrag. Über den Buchungstext lassen sich Einzahlungen zuordnen. |
 
+Sobald du speicherst, zeigt der **Monatsplan** in der **Übersicht** und unter **Budget** jeden Eintrag mit Name und Monatsrate. Die Summe jeder Gruppe enthält die darunter aufgeführten Raten. Auch eine bereits eingezahlte Rate bleibt für den Monat eingeplant. Du brauchst das Budget dafür nicht erneut zu übernehmen.
+
 Wähle für jedes Ziel die Aufbewahrung. **Virtuell** bindet Geld im Haushaltsbudget. **Externes Konto ohne Abruf** berücksichtigt die ausgehende Rate. Alternativ kannst du ein erfasstes separates Konto wählen. Talerhörnchen führt keine Überweisungen aus. Für Rechnungen vom Girokonto musst du Geld vom separaten Konto selbst bereitstellen. Rücküberweisungen werden nicht vorausgesetzt.
 
 Lege die Rücklage für eine bereits bestätigte Rechnung über **Fixkosten → Rücklage bilden** an, damit die Prognose die Fälligkeit nur einmal erfasst. Eine verknüpfte Rechnung vermindert die Rücklage bei einer späteren passenden Buchung. Bei getrennt geführten Rechnungen erfasst du die Entnahme selbst.
@@ -364,21 +366,23 @@ Den **Vorschlag** siehst du direkt im Feld **Monatsrate**. Für eine Rechnung ü
 
 Mit **Rate automatisch anpassen** berücksichtigt Talerhörnchen auch nach dem Speichern den Sparstand und die verbleibende Zeit. Gib für eine feste Rate deinen eigenen Betrag ein. Damit schaltest du die Automatik aus. Setze das Häkchen wieder, um den aktuellen Vorschlag zu übernehmen.
 
-### Sparziele und Folgeraten
+### Monatsfortschritt und Folgeraten
 
 Gib **Zielbetrag**, **Anfangsbestand** und **Zieldatum** ein. Der laufende Kalendermonat zählt mit. Das Geld soll vor dem Zielmonat bereitstehen. Für 300 € bis zum 31. März schlägt Talerhörnchen ab Dezember drei Raten zu 100 € vor. Der **Tag der Rate** legt den Buchungstag für die Kontoprognose fest.
 
-Öffne das Sparziel, um die bisherige Einzahlung, den offenen Betrag und die Rate für den nächsten Monat zu sehen. Die Vorschau zeigt, was du brauchst, falls bis Monatsende nichts mehr eingeht. Beim Monatswechsel verteilt die Automatik den tatsächlichen Restbetrag auf die verbleibenden Monate. Ausgefallene oder zu kleine Raten erhöhen den Bedarf, zusätzliche Einzahlungen senken ihn. Die Kontoprognose rechnet weiter damit, dass du die offene Rate noch einzahlst.
+Öffne ein Sparziel oder eine Rücklage, um die bisherigen Einzahlungen, den offenen Betrag und die Rate für den nächsten Monat zu sehen. Die Vorschau zeigt, was du brauchst, falls bis Monatsende nichts mehr eingeht. Beim Monatswechsel verteilt die Automatik den tatsächlichen Restbetrag auf die verbleibenden Monate. Für Rücklagen zählt die nächste Fälligkeit. Die Kontoprognose nimmt an, dass du die offene Rate noch einzahlst. Sie begrenzt die Einzahlungen bis zur Rechnung auf den fehlenden Betrag.
 
-**Rot** markiert ein gefährdetes Ziel, wenn das Datum verstrichen ist, die feste Rate bis dahin nicht reicht oder die gemeinsamen Sparraten das Monatsbudget übersteigen. Für den Folgemonat gilt auch hier die Annahme, dass keine weiteren Einzahlungen mehr eingehen. Der Budgetvergleich zieht Wohnen, Fixkosten und Ausgabenlimits vom geplanten Einkommen ab. Ohne gespeicherten Plan oder erkennbares Einkommen entfällt dieser Vergleich. Unter **Sparziel anpassen** siehst du vor dem Speichern, wie sich ein anderer Zielbetrag oder Termin auf die Raten auswirkt.
+**Rot** markiert gefährdete Sparziele und Rücklagen, wenn die feste Rate bis zum Termin nicht reicht oder die gemeinsamen Sparraten das Monatsbudget übersteigen. Bei Sparzielen warnt die App auch vor einem verstrichenen Zieldatum. Für den Folgemonat gilt auch hier die Annahme, dass keine weiteren Einzahlungen mehr eingehen. Der Budgetvergleich zieht Wohnen, Fixkosten und Ausgabenlimits vom geplanten Einkommen ab. Ohne gespeicherten Plan oder erkennbares Einkommen entfällt dieser Vergleich. Unter **Sparziel anpassen** oder **Rücklage anpassen** siehst du vor dem Speichern, wie sich ein anderer Zielbetrag oder Termin auf die Raten auswirkt.
 
-### Mehrere Ziele auf einem Sparkonto
+### Sparziele und Rücklagen auf einem Sparkonto
 
-Wähle für jedes Ziel unter **Aufbewahrung** dasselbe erfasste Sparkonto. Bei neuen Zielen ist **Kontozuwachs anteilig anrechnen** vorausgewählt. Bei bestehenden Zielen kannst du die Option beim Bearbeiten einschalten. Für virtuelle Ziele und externe Konten ohne Abruf zählen die manuell erfassten und zugeordneten Einzahlungen.
+Wähle unter **Aufbewahrung** dasselbe erfasste Sparkonto. Bei neuen Sparzielen und Rücklagen ist **Kontozuwachs anteilig anrechnen** vorausgewählt. Bei bestehenden Einträgen kannst du die Option beim Bearbeiten einschalten. Für virtuelle Ziele und externe Konten ohne Abruf zählen die manuell erfassten und zugeordneten Einzahlungen.
 
 Ab der Aktivierung zählt für das Konto pro Kalendermonat die Summe der erfassten Eingänge abzüglich der Ausgänge. Auf manuellen Konten zählen auch direkte Änderungen des Saldos. Vorhandenes Guthaben kannst du über den Anfangsbestand aufteilen. Aktualisiere die Kontoumsätze vollständig, denn auch Zinsen und andere Gutschriften fließen in den Zuwachs ein.
 
-Talerhörnchen berücksichtigt zuerst die dem Konto bereits zugeordneten Sparbewegungen. Es verteilt den übrigen positiven Zuwachs nach den offenen Raten. Überschüsse verteilt es nach den Monatsraten bis zu den Zielbeträgen. Die Aufteilung steht unter **Bewegungen** als **Anteil am Kontozuwachs**. Sie löst keine Überweisung aus.
+Bereits zugeordnete Einzahlungen bleiben beim gewählten Eintrag. Der übrige Zuwachs deckt **zuerst die offenen Monatsraten der Sparziele**, danach die der Rücklagen. Innerhalb jeder Gruppe zählt der Anteil an den offenen Raten. Bleibt danach Geld übrig, verteilt die App es auf beide Gruppen nach den Monatsraten bis zu den jeweiligen Zielbeträgen. Die Aufteilung steht unter **Bewegungen** als **Anteil am Kontozuwachs**. Sie löst keine Überweisung aus.
+
+Sind für ein Fahrrad und eine Kfz-Versicherung jeweils 25 € offen und kommen 40 € hinzu, erhält das Sparziel für das Fahrrad 25 €. Die übrigen 15 € fließen in die Rücklage für die Versicherung.
 
 Bei drei Zielen zu je 100 € und vier Sparmonaten sind zusammen 75 € pro Monat geplant. Steigt der Kontostand im ersten Monat um 60 €, bekommt jedes Ziel 20 € angerechnet. Es fehlen je 5 €. Ohne weitere Einzahlung steigt die automatische Rate für die drei verbleibenden Monate auf je 26,67 €. Bei 75 € Zuwachs sind alle drei Raten erreicht.
 

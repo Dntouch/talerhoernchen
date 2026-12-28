@@ -69,6 +69,83 @@ class SavingsTests(unittest.TestCase):
         self.transfer(-6001, "2026-12-30")
         self.assertFalse(any(g["paid"] for g in self.view()["goals"]))
 
+    def test_savings_goals_before_reserves_then_shared_surplus(self):
+        # Creation order must not decide who receives the first cents.
+        self.goal(kind="reserve", target=20000)
+        self.goal(kind="reserve")
+        self.goal()
+        self.goal(target=20000)
+        for delta, expected in [
+            (3000, [0, 0, 1000, 2000]),
+            (4500, [0, 0, 2500, 5000]),
+            (3001, [2001, 1000, 2500, 5000]),
+            (4499, [5000, 2500, 2500, 5000]),
+            (6000, [7000, 3500, 3500, 7000]),
+            (100000, [20000, 10000, 10000, 20000]),
+        ]:
+            with self.subTest(expected=expected):
+                self.transfer(delta)
+                view = self.view()
+                self.assertEqual([g["paid"] for g in view["goals"]], expected)
+                self.assertEqual(view["stats"][-1]["total"], sum(expected[2:]))
+                self.assertEqual(view["stats"][-1].get("reserve", 0), sum(expected[:2]))
+        self.transfer(-115000)
+        self.assertEqual([g["paid"] for g in self.view()["goals"]], [0, 0, 2000, 4000])
+
+    def test_reserve_explicit_payment_priority_and_next_rate(self):
+        self.goal()
+        reserve = self.goal(kind="reserve", match="Kfz")
+        self.goal(kind="reserve", share=False)
+        self.goal(kind="reserve", account="external")
+        self.goal(kind="plan", rate=5000, share=True)
+        self.transfer(3000)
+        ledger.ingest(self.data, self.main, 499000, [("2026-12-20", "Kfz", "", -1000, "")])
+        goals = self.view()["goals"]
+        self.assertEqual([g["paid"] for g in goals], [2000, 1000, 0, 0, 0])
+        self.assertEqual([g["shareFrom"] for g in goals], ["2026-12-01"] * 2 + [""] * 3)
+        self.transfer(1000)
+        goal = self.view()["goals"][1]
+        self.assertEqual(
+            (goal["monthly"], goal["paid"], goal["open"], goal["nextRate"]),
+            (2500, 1500, 1000, 2834),
+        )
+        self.assertEqual(self.view(NEXT)["goals"][1]["monthly"], 2834)
+        self.transfer(5000, "2027-01-01")
+        self.assertEqual([g["paid"] for g in self.view(NEXT)["goals"]], [2500, 2500, 0, 0, 0])
+        changed = dict(self.data["goals"][reserve], share=False)
+        planning.save_goal(self.data, changed, NEXT)
+        self.transfer(1000, "2027-01-01")
+        self.assertEqual([g["paid"] for g in self.view(NEXT)["goals"]], [3500, 2500, 0, 0, 0])
+
+    def test_existing_reserve_can_join_from_today_without_backfilling(self):
+        key = self.goal(kind="reserve", share=False)
+        self.transfer(4000)
+        old = self.data["goals"][key]
+        planning.save_goal(self.data, dict(old, name="Auto"), END)
+        self.assertFalse(self.view()["goals"][0]["shareFrom"])
+        planning.save_goal(self.data, dict(old, share=True), END)
+        self.transfer(1200, END.isoformat())
+        reserve = self.view()["goals"][0]
+        self.assertEqual(reserve["shareFrom"], END.isoformat())
+        self.assertEqual((reserve["saved"], reserve["paid"], reserve["open"]), (1200, 1200, 1300))
+
+    def test_linked_bill_reopens_reserve_at_its_next_recurring_rate(self):
+        ledger.ingest(self.data, self.main, 500000, [("2026-09-10", "Verein", "", -9000, "")])
+        bill = next(iter(self.data["entries"]))
+        ledger.edit(self.data, bill, dict(period="quarter"))
+        self.goal(kind="reserve", target=9000, opening=9000, bill=bill, due="2026-12-10", period="quarter")
+        self.goal(kind="reserve", target=9000, due="2027-03-10")
+        ledger.ingest(self.data, self.main, 491000, [("2026-12-10", "Verein", "", -9000, "")])
+        self.transfer(3000)
+        view = self.view()
+        for g in view["goals"]:
+            self.assertEqual(
+                (g["next"], g["saved"], g["monthly"], g["open"], g["nextRate"]),
+                ("2027-03-10", 1500, 3000, 1500, 3750),
+            )
+        self.assertEqual(sum(m["cents"] for m in view["movements"]), 3000)
+        self.assertEqual([g["monthly"] for g in self.view(NEXT)["goals"]], [3750, 3750])
+
     def test_explicit_and_matched_transfers_are_not_counted_twice(self):
         self.goal(match="Fahrrad")
         second = self.goal()
@@ -149,6 +226,14 @@ class SavingsTests(unittest.TestCase):
         self.assertEqual(amounts(), [500, 2500, 2500, 2500])
         self.transfer(1000)
         self.assertEqual(amounts(), [2334, 2333, 2333])
+
+    def test_forecast_caps_reserve_until_the_bill_then_restarts(self):
+        self.goal(kind="reserve", opening=9100, rate=500, due="2026-04-15")
+        events = self.view()["forecast"]["events"]
+        before = [e["cents"] for e in events if e["date"] < "2027-04-15"]
+        self.assertEqual(before, [-500, -400])
+        self.assertEqual(events[2]["cents"], -10000)
+        self.assertEqual((events[3]["date"], events[3]["cents"]), ("2027-05-01", -833))
 
     def test_virtual_goal_and_last_month(self):
         key = self.goal(account="", due="2027-03-31", target=30000)

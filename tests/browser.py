@@ -177,6 +177,82 @@ def test_savings(page, url):
     assert page.locator('.goalStatus:has-text("Rate erreicht")').count() == 3
 
 
+def test_savings_in_budget(page, url):
+    page.goto(url + "saving-plan/")
+    page.set_viewport_size({"width": 1380, "height": 940})
+    click(page, "go", "saving")
+    click(page, "goalAdd", "plan")
+    page.fill("#goal [name=name]", "Reisekasse")
+    page.fill("#goal [name=rate]", "35,50")
+    assert not page.locator("#shareGrowth").is_visible()
+    page.click("#goal button[type=submit]")
+    page.wait_for_selector("#goal", state="hidden")
+    click(page, "goalDetail")
+    click(page, "move")
+    page.click("#movement button[type=submit]")
+    page.wait_for_selector("#movement", state="hidden")
+
+    # A fully paid plan still belongs in the budget at its full monthly rate.
+    for tab, selector in (("home", ".plan"), ("budget", "#budget")):
+        click(page, "go", tab)
+        row = page.locator(selector + ' [data-key="plan"] small')
+        assert "Reisekasse" in row.inner_text() and "35,50 €" in row.inner_text()
+        assert "39,50 €" in page.locator(".allocation, #budgetSummary").inner_text()
+    click(page, "budgetGoal", "plan")
+    for kind, title in (("reserve", "Auto"), ("goal", "Rad")):
+        click(page, "goalAdd", kind)
+        page.fill("#goal [name=name]", title)
+        page.fill("#goal [name=target]", "100")
+        # A previous annual due date rolls forward for a reserve.
+        page.fill("#goal [name=due]", "2026-04-01" if kind == "reserve" else "2027-04-01")
+        assert page.locator("#goal [name=rate]").input_value() == "25,00"
+        if kind == "reserve":
+            page.fill("#goal [name=rate]", "10")
+            assert "zur Fälligkeit 60 €" in page.locator("#goalPreview").inner_text()
+            page.check("#goal [name=autoRate]")
+        page.select_option("#goal [name=account]", label="Tagesgeld")
+        assert page.locator("#shareGrowth").is_visible()
+        assert page.locator("#goal [name=share]").is_checked()
+        page.click("#goal button[type=submit]")
+        page.wait_for_selector("#goal", state="hidden")
+
+    click(page, "go", "settings")
+    page.locator('[data-act=account]:has-text("Tagesgeld")').click()
+    page.fill("#account [name=balance]", "1040")
+    page.click("#account button[type=submit]")
+    page.wait_for_selector("#account", state="hidden")
+    page.set_viewport_size({"width": 320, "height": 900})
+    click(page, "go", "home")
+    assert "25 €" in page.locator('.miniGoals .row:has-text("Rad")').inner_text()
+    assert "15 €" in page.locator('.miniGoals .row:has-text("Auto")').inner_text()
+    for tab, selector in (("home", ".plan"), ("budget", "#budget")):
+        click(page, "go", tab)
+        assert "Auto" in page.locator(selector + ' [data-key="reserve"] small').inner_text()
+        assert "Rad" in page.locator(selector + ' [data-key="goal"] small').inner_text()
+        assert "-10,50 €" in page.locator(".allocation, #budgetSummary").inner_text()
+        capture(page, "saving-plan-" + tab)
+    click(page, "budgetGoal", "reserve")
+    group = page.locator(".savingGroup.picked")
+    assert "+15 € von +25 €" in group.locator(".goalAccount").inner_text()
+    assert "Rücklage gefährdet" in group.locator(".goalStatus").inner_text()
+    group.locator("[data-act=goalDetail]").click()
+    detail = page.locator("#dialog")
+    assert "Anteil am Kontozuwachs" in detail.inner_text()
+    assert "28,34 €" in detail.inner_text() and "10,50 €" in detail.inner_text()
+    assert "vorbei" not in detail.inner_text()
+    capture(page, "reserve-outlook")
+    click(page, "goalEdit")
+    assert page.locator("#goal [name=share]").is_checked()
+    page.fill("#goal [name=due]", "2027-08-01")
+    assert not page.locator("#goalPreview.atRisk").count()
+    page.click("#goal button[type=submit]")
+    page.wait_for_selector("#goal", state="hidden")
+    assert "Rate erreicht" in group.locator(".goalStatus").inner_text()
+    click(page, "go", "budget")
+    assert "12,50 €" in page.locator('#budget [data-key="reserve"] small').inner_text()
+    assert "2 €" in page.locator("#budgetSummary strong").inner_text()
+
+
 def check_logo_format(page):
     files = sorted({logo["file"] for logo in LOGOS.values()})
     page.evaluate(
@@ -1991,6 +2067,7 @@ if __name__ == "__main__":
             {
                 "/demo": create_app(folder, True, True),
                 "/savings": savings_demo(folder),
+                "/saving-plan": savings_demo(folder),
                 "/budget": create_app(folder, True, True),
                 "/mobility": create_app(folder, True, True),
                 "/old-budget": old_budget_app(folder),
@@ -2026,6 +2103,7 @@ if __name__ == "__main__":
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
             test_savings(page, url)
+            test_savings_in_budget(page, url)
             test_budget_update(page, url)
             test_booking_dates(page, url)
             test_watches(page, url)
