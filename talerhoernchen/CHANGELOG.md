@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.17
+
+- Unter **Tresor öffnen → Passwortmanager verwenden** kannst du den Eintrag für Talerhörnchen auswählen, wenn dein Handy am Passwortfeld keine Vorschläge anzeigt. Die Ansicht braucht auf kleinen Displays weniger Platz.
+- In kompatiblen Browsern mit HTTPS und WebAuthn-PRF kannst du unter **Einstellungen → Tresorsicherheit** einen Passkey für diesen Browser einrichten und entfernen. Die eingebetteten Home-Assistant-Apps für Android und iOS unterstützen diese Funktion derzeit nur eingeschränkt.
+- Das Tresorformat bleibt unverändert. Bewahre dein Passwort weiterhin auf. Eine eingerichtete Schlüsseldatei brauchst du auch beim Entsperren per Passkey. Nach einer Neuverschlüsselung musst du den Passkey neu verknüpfen.
+- Die Zeilen für Sparziele in der Übersicht behalten ihre Höhe, wenn die Karte zusätzlichen Platz hat.
+
 ## 0.5.16
 
 - Home Assistant lädt für `amd64` und `aarch64` ein vorgefertigtes Image. Bei einer Installation über dasselbe Repository genügt das normale Update. Der Tresor und die App-Einstellungen bleiben erhalten.

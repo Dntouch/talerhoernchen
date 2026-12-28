@@ -108,8 +108,8 @@ pages.lock = () => {
   app.innerHTML = top(h`${create ? steps(1) : brand}
     <div class="safe">${icon('vault', 66)}</div>
     <h1>${create ? 'Tresor einrichten' : 'Tresor öffnen'}</h1>
-    <p>${create ? 'Deine Finanzdaten werden lokal verschlüsselt. Wähle ein eigenes Passwort mit mindestens 12 Zeichen.' : 'Gib dein Tresorpasswort ein, um deine Daten zu öffnen.'}</p>
-    <form class="stack" id="unlock" autocomplete="off">
+    ${create && h`<p>Deine Finanzdaten werden lokal verschlüsselt. Wähle ein eigenes Passwort mit mindestens 12 Zeichen.</p>`}
+    <form class="stack" id="unlock" method="post" autocomplete="on">
     ${unlockFields(create)}
     ${submit(create ? 'Tresor erstellen' : 'Entsperren', create ? 'lock' : 'key-round')}</form>`)
   bindUnlock(create)

@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.16 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.17 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -61,6 +61,8 @@ Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeil
 ![Importvorschau mit erfundenen Buchungen](docs/csv-import.png)
 
 ## Bestehenden Tresor aktualisieren
+
+Auf dem Handy kannst du das [Tresorpasswort automatisch ausfüllen lassen](talerhoernchen/DOCS.md#tresorpasswort-auf-dem-handy-ausfüllen). In kompatiblen Browsern über HTTPS kannst du unter **Einstellungen → Tresorsicherheit** einen [Passkey einrichten](talerhoernchen/DOCS.md#mit-passkey-entsperren). In der eingebetteten Ansicht der Home-Assistant-Apps ist die Passkey-Funktion derzeit eingeschränkt.
 
 Ein Update der App lässt das Tresorformat unverändert. Öffne **Einstellungen → Tresorsicherheit**, lade eine verschlüsselte Sicherung herunter und bestätige bei Bedarf den Wechsel auf Format 2. Dort kannst du auch das Passwort ändern, das Argon2id-Profil wählen und eine Schlüsseldatei einrichten. [Anleitung zu Sicherung und Verschlüsselung](talerhoernchen/DOCS.md#tresor-und-sicherung) · [Ansicht auf dem Handy](docs/tresor-mobil.png)
 

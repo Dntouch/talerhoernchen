@@ -197,3 +197,72 @@ class Migration(unittest.TestCase):
         self.assertEqual(post("state").status_code, 401)
         headers["X-Vault"] = post("unlock", password=OLD, keyfile=FILE).json["token"]
         self.assertEqual(post("state").json["balance"], 12345)
+
+
+class Passkey(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "konto.vault"
+        legacy(self.path)
+        self.app = app.create_app(self.path.parent, demo=False)
+        self.client = self.app.test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers = {"X-Talerhoernchen": "1", "X-Remote-User-Id": "user-1"}
+        self.secret = os.urandom(32).hex()
+
+    def post(self, url, **fields):
+        self.app.extensions["active"].next_try = 0
+        return self.client.post("/api/" + url, json=fields, headers=self.headers)
+
+    def scope(self):
+        return self.client.get("/api/info", headers=self.headers).json["passkeyScope"]
+
+    def test_password_required_for_setup_and_rotation(self):
+        setup = dict(deviceKey=self.secret, password=OLD)
+        self.assertEqual(self.post("vault-passkey", **setup).status_code, 401)
+        scope = self.scope()
+        self.headers["X-Vault"] = self.post("unlock", password=OLD).json["token"]
+        before = self.path.read_bytes()
+        for invalid in ({"password": "wrong"}, {"password": None}, {"deviceKey": ""}, {"deviceKey": 1}):
+            self.assertEqual(self.post("vault-passkey", **(setup | invalid)).status_code, 400)
+        result = self.post("vault-passkey", **setup).json
+        self.assertEqual(set(result), {"wrapped"})
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.scope(), scope)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.post("lock")
+        credential = dict(deviceKey=self.secret, wrapped=result["wrapped"])
+        self.headers["X-Remote-User-Id"] = "user-2"
+        self.assertNotEqual(self.scope(), scope)
+        self.assertEqual(self.post("unlock", passkey=credential).status_code, 400)
+        self.headers["X-Remote-User-Id"] = "user-1"
+        for invalid in (True, {}, credential | {"wrapped": "00" * 40}, credential | {"deviceKey": "ff" * 32}):
+            self.assertEqual(self.post("unlock", passkey=invalid).status_code, 400)
+        self.assertEqual(self.post("unlock", passkey=credential, password=OLD).status_code, 400)
+        self.assertEqual(self.post("unlock", passkey=credential, create=True).status_code, 400)
+        self.assertEqual(self.post("state").status_code, 401)
+        self.headers["X-Vault"] = self.post("unlock", passkey=credential).json["token"]
+        self.assertEqual(self.post("state").json["balance"], 12345)
+        self.assertEqual(self.post("vault-rotate", profile="standard", cipher=2).status_code, 400)
+        self.post("vault-rotate", profile="standard", cipher=2, password=OLD, newPassword=NEW)
+        self.assertNotEqual(self.scope(), scope)
+        self.assertEqual(self.post("unlock", passkey=credential).status_code, 400)
+        self.assertEqual(self.post("unlock", password=NEW).status_code, 200)
+
+    def test_keyfile_remains_required_and_passkey_survives_saves(self):
+        v = vault.Vault(self.path)
+        v.open(OLD)
+        v.rotate(OLD, profile="standard", cipher=2, file_action="replace", new_file=FILE)
+        with self.assertRaises(vault.VaultError):
+            v.wrap_for_passkey(OLD, None, self.secret, None)
+        wrapped = v.wrap_for_passkey(OLD, FILE, self.secret, None)
+        credential = dict(deviceKey=self.secret, wrapped=wrapped)
+        v.save({"changed": True})
+        v.lock()
+        for file in (None, "THK1:" + "00" * 32):
+            with self.assertRaises(vault.VaultError):
+                v.open(None, passkey=credential, file=file)
+            self.assertIsNone(v.key)
+        v.open(None, passkey=credential, file=FILE)
+        self.assertEqual(v.data, {"changed": True})

@@ -1276,6 +1276,7 @@ def check_vault_help(page):
 def test_offline(page, url):
     page.goto(url + "offline/")
     page.click("#unlock .securityOptions > summary")
+    assert page.locator('#unlock input[type=password][autocomplete="new-password"]').count() == 2
     check_vault_help(page)
     password = "Beispiel mit Umlauten ö 27!"
     page.fill("[name=password]", password)
@@ -1301,6 +1302,7 @@ def test_offline(page, url):
     page.fill("[name=password]", "Falsches Passwort")
     page.click("#unlock button[type=submit]")
     page.wait_for_selector('#toast:has-text("Passwort falsch")')
+    assert not page.locator("#unlock [name=password]").input_value()
     assert not page.locator('[data-act="backup"]').count()
     time.sleep(1.05)
     # Even if the first state request fails, an authenticated session can back up and retry.
@@ -1724,6 +1726,7 @@ def test_security(page, url):
     click(page, "go", "settings")
     click(page, "security")
     page.wait_for_selector("#security:has-text('Format 2 ist verfügbar')")
+    assert not page.locator("[data-act=setupPasskey]").is_visible()
     capture(page, "security")
     with page.expect_download() as downloaded:
         click(page, "backup")
@@ -1742,6 +1745,8 @@ def test_security(page, url):
     }
     page.set_input_files("#newKey input", keyfile)
     page.check("#security [name=change]")
+    assert page.locator("#security [name=password]").get_attribute("autocomplete") == "current-password"
+    assert page.locator('#security [autocomplete="new-password"]:enabled').count() == 2
     page.fill("#security [name=newPassword]", NEW)
     page.fill("#security [name=again]", NEW)
     page.wait_for_selector("#pwLabel:has-text('Lokale Schätzung')", state="visible")
@@ -1751,13 +1756,151 @@ def test_security(page, url):
     time.sleep(1.05)
     page.click("#security button[type=submit]")
     page.wait_for_selector("#unlock [name=keyfile]")
-    page.reload()
-    page.fill("#unlock [name=password]", NEW)
-    page.set_input_files("#unlock [name=keyfile]", keyfile)
-    page.click("#unlock button[type=submit]")
-    page.wait_for_selector('.forecast:has-text("123,45")')
-    assert "Stand unbekannt" in page.locator(".balanceTile").inner_text()
-    click(page, "lock")
+    check_embedded_unlock(page, url, keyfile)
+    check_passkeys(page, url, keyfile)
+
+
+def check_embedded_unlock(page, url, keyfile):
+    # A same-origin frame under a path prefix, as with Home Assistant Ingress.
+    page.route(
+        url + "companion/",
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=(
+                '<iframe name="vault" src="/legacy/" '
+                'style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>'
+            ),
+        ),
+        times=1,
+    )
+    page.goto(url + "companion/")
+    frame = page.frame(name="vault")
+    form = frame.locator("#unlock")
+    assert form.get_attribute("autocomplete") == "on"
+    password = form.get_by_label("Tresorpasswort")
+    assert password.get_attribute("type") == "password"
+    assert password.get_attribute("autocomplete") == "current-password"
+    assert password.get_attribute("id") == "current-password"
+    username = form.locator('input[autocomplete="username"]')
+    assert not username.is_visible()
+    capture(page, "unlock-mobile")
+    form.get_by_text("Passwortmanager verwenden").press("Enter")
+    frame.wait_for_selector("#unlock [autocomplete=username]:focus")
+    assert username.is_editable() and username.input_value() == "Talerhörnchen"
+    capture(page, "unlock-autofill-mobile")
+    submit = form.get_by_role("button", name="Entsperren")
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": 360, "height": 640})
+    assert frame.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert submit.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight")
+    # Simulate a manager filling both fields without dispatching keyboard events.
+    username.fill("Mein Eintrag")
+    password.evaluate("(el, value) => el.value = value", NEW)
+    password.press("Enter")
+    assert form.locator("[name=keyfile]:invalid").count() == 1
+    form.locator("[name=keyfile]").set_input_files(keyfile)
+    with page.expect_request("**/legacy/api/unlock") as request:
+        submit.click()
+    assert request.value.post_data_json == {
+        "create": False,
+        "password": NEW,
+        "keyfile": keyfile["buffer"].decode(),
+    }
+    frame.wait_for_selector('.forecast:has-text("123,45")')
+    assert "Stand unbekannt" in frame.locator(".balanceTile").inner_text()
+    click(frame, "lock")
+    assert not password.input_value()
+    assert username.input_value() == "Talerhörnchen"
+    page.set_viewport_size(viewport)
+
+
+def check_passkeys(page, url, keyfile):
+    # Route a secure test hostname exclusively to the temporary local Ingress fixture.
+    host = "https://ha.test/"
+    page.route(host + "**", lambda r: r.fulfill(response=r.fetch(url=url + r.request.url[len(host) :])))
+    page.route(
+        host,
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body=(
+                '<iframe name="vault" src="/legacy/" '
+                'style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>'
+            ),
+        ),
+    )
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    options = {
+        "protocol": "ctap2",
+        "ctap2Version": "ctap2_1",
+        "transport": "internal",
+        "hasResidentKey": True,
+        "hasUserVerification": True,
+        "isUserVerified": True,
+        "hasPrf": True,
+    }
+    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": options})
+    try:
+        page.goto(host)
+        frame = page.frame(name="vault")
+        frame.fill("#unlock [name=password]", NEW)
+        frame.set_input_files("#unlock [name=keyfile]", keyfile)
+        assert not frame.locator("[data-act=unlockPasskey]").is_visible()
+        page.wait_for_timeout(1050)
+        frame.click("#unlock [type=submit]")
+        click(frame, "go", "settings")
+        click(frame, "security")
+        click(frame, "setupPasskey")
+        capture(page, "passkey-setup-mobile")
+        frame.fill("#passkeySetup [name=password]", NEW)
+        frame.set_input_files("#passkeySetup [name=keyfile]", keyfile)
+        page.wait_for_timeout(1050)
+        with page.expect_request("**/api/vault-passkey") as enroll:
+            frame.click("#passkeySetup [type=submit]")
+        frame.wait_for_selector("#dialog", state="hidden")
+        stored = page.evaluate("Object.values(localStorage)")
+        assert len(stored) == 1
+        assert set(page.evaluate("JSON.parse(Object.values(localStorage)[0])")) == {"id", "wrapped"}
+        for secret in (NEW, keyfile["buffer"].decode(), enroll.value.post_data_json["deviceKey"]):
+            assert secret not in stored[0]
+        # A saved binding alone is insufficient in a WebView without PRF support.
+        frame.evaluate("() => { PublicKeyCredential.getClientCapabilities = async () => ({'extension:prf': false}) }")
+        click(frame, "lock")
+        frame.wait_for_selector("#unlock")
+        assert not frame.evaluate("import('./static/passkey.js').then(m => m.available('test'))")
+        assert not frame.locator("[data-act=unlockPasskey]").count()
+        page.reload()
+        frame = page.frame(name="vault")
+        button = frame.get_by_role("button", name="Mit Passkey entsperren")
+        button.wait_for()
+        capture(page, "passkey-unlock-mobile")
+        button.click()
+        assert frame.locator("#unlock [name=keyfile]:invalid").count() == 1
+        frame.set_input_files("#unlock [name=keyfile]", keyfile)
+        frame.evaluate("""() => { navigator.credentials.get = () =>
+            Promise.reject(new DOMException('Cancel', 'NotAllowedError')) }""")
+        button.click()
+        frame.wait_for_selector("#toast:has-text('Passkey abgebrochen')")
+        assert frame.locator("#unlock [type=submit]").is_enabled()
+        frame.evaluate("delete navigator.credentials.get")
+        page.wait_for_timeout(1050)
+        with page.expect_request("**/api/unlock") as unlocked:
+            button.click()
+        assert "password" not in unlocked.value.post_data_json
+        frame.wait_for_selector('.forecast:has-text("123,45")')
+        click(frame, "go", "settings")
+        click(frame, "security")
+        click(frame, "forgetPasskey")
+        click(frame, "confirm")
+        assert not page.evaluate("localStorage.length")
+        click(frame, "lock")
+        frame.wait_for_selector("#unlock")
+        assert not button.is_visible()
+    finally:
+        cdp.send("WebAuthn.disable")
+        cdp.detach()
+        page.unroute(host)
+        page.unroute(host + "**")
 
 
 def test_bank_steps(page, url, bundled=False):

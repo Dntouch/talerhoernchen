@@ -2,9 +2,11 @@
 
 Haushaltsbudget, Fixkosten, Sparziele und Kontoprognose in Home Assistant. Die deutschsprachige Oberfläche ist für Handy und Rechner ausgelegt. Händler und Kategorien werden lokal zugeordnet.
 
-**Experimentelle Version 0.5.16** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der optionale FinTS-Abruf ist ab Werk ausgeschaltet und wurde nur simuliert.
+**Experimentelle Version 0.5.17** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der optionale FinTS-Abruf ist ab Werk ausgeschaltet und wurde nur simuliert.
 
-Home Assistant lädt das passende Image für `amd64` oder `aarch64`. Diese erste Image-Version enthält keine gemeinsame FinTS-Produkt-ID. Für den optionalen Bankabruf bleibt das Feld für eine eigene Produkt-ID sichtbar.
+Home Assistant lädt das passende Image für `amd64` oder `aarch64`. Wenn das Image keine gemeinsame FinTS-Produkt-ID enthält, bleibt für den optionalen Bankabruf das Feld für eine eigene Produkt-ID sichtbar.
+
+Beim Öffnen des Tresors kannst du das Passwort auf dem Handy automatisch ausfüllen lassen. In kompatiblen Browsern über HTTPS kannst du zusätzlich unter **Einstellungen → Tresorsicherheit** einen [Passkey einrichten](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/DOCS.md#mit-passkey-entsperren). Die eingebettete Ansicht der Home-Assistant-Apps unterstützt das derzeit nur eingeschränkt.
 
 In der **Übersicht** siehst du, wie viel du bis zum nächsten Hauptgehalt noch ausgeben kannst. Talerhörnchen wählt automatisch das höchste regelmäßige Gehalt und berücksichtigt weitere Gehälter und Kindergeld. Unter **Einstellungen → Zeitraum für Ausgaben** kannst du auch ein bestimmtes Gehalt, den jeweils nächsten Gehaltseingang oder den Kalendermonat wählen.
 

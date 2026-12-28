@@ -1,6 +1,7 @@
 """Versioned, authenticated snapshots. Migrations require explicit re-authentication."""
 
 import fcntl
+import hashlib
 import json
 import os
 import secrets
@@ -11,8 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.keywrap import InvalidUnwrap, aes_key_unwrap, aes_key_wrap
 
 PREFIX = b"Talerhoernchen"
 MAGIC = PREFIX + b"\x01"  # Original format (0.1 and 0.2).
@@ -28,6 +32,19 @@ CIPHERS = {1: ("AES-256-GCM", AESGCM), 2: ("ChaCha20-Poly1305", ChaCha20Poly1305
 PROFILES = {"standard": (4, 3, 65536), "plus": (4, 3, 131072), "intensive": (4, 4, 262144)}
 UNKNOWN = "Unbekanntes oder beschädigtes Tresorformat. Die Datei bleibt unverändert."
 CHANGED = "Die Tresordatei wurde außerhalb dieser Sitzung geändert. Bitte neu öffnen."
+PASSKEY_ERROR = "Passkey oder Schlüsseldatei passt nicht. Bitte mit dem Tresorpasswort öffnen."
+
+
+def _from_hex(value, size):
+    if not isinstance(value, str) or len(value) != 2 * size:
+        raise VaultError(PASSKEY_ERROR)
+    try:
+        raw = bytes.fromhex(value)
+    except ValueError:
+        raise VaultError(PASSKEY_ERROR) from None
+    if len(raw) != size:
+        raise VaultError(PASSKEY_ERROR)
+    return raw
 
 
 class VaultError(Exception):
@@ -101,13 +118,16 @@ class Format:
             raise VaultError(UNKNOWN)
         return cls(2, profile, cipher, bool(flags), blob[:size])
 
-    def derive(self, password, file):
+    def check_file(self, file):
         if self.keyfile != (file is not None):
             raise VaultError(
                 "Bitte die zugehörige Schlüsseldatei auswählen."
                 if self.keyfile
                 else "Dieser Tresor verwendet keine Schlüsseldatei."
             )
+
+    def derive(self, password, file):
+        self.check_file(file)
         lanes, passes, memory = PROFILES[self.profile]
         return Argon2id(
             salt=self.header[-SALT:],
@@ -117,6 +137,19 @@ class Format:
             memory_cost=memory,
             secret=file,
         ).derive(password_bytes(password))
+
+    def passkey_scope(self, owner):
+        # Stable across saves and changing Ingress URLs, fresh on every rotation.
+        return hashlib.sha256(self.header + (owner or "").encode()).hexdigest()
+
+    def wrapping_key(self, device_key, file, owner):
+        self.check_file(file)
+        return HKDF(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=self.header[-SALT:],
+            info=b"Talerhoernchen/passkey/v1/" + self.passkey_scope(owner).encode(),
+        ).derive(_from_hex(device_key, 32) + (file or b""))
 
     def describe(self):
         lanes, passes, memory = PROFILES[self.profile]
@@ -135,12 +168,21 @@ class Format:
         )
 
 
-def _decode(blob, password, file):
+def _decode(blob, password, file, *, passkey=None, owner=None):
     spec = Format.parse(blob)
     offset = len(spec.header)
     if len(blob) < offset + NONCE + TAG:
         raise VaultError(UNKNOWN)
-    key = spec.derive(password, file)
+    if passkey is None:
+        key = spec.derive(password, file)
+    else:
+        if not isinstance(passkey, dict) or password is not None:
+            raise VaultError(PASSKEY_ERROR)
+        wrapping_key = spec.wrapping_key(passkey.get("deviceKey"), file, owner)
+        try:
+            key = aes_key_unwrap(wrapping_key, _from_hex(passkey.get("wrapped"), 40))
+        except InvalidUnwrap:
+            raise VaultError(PASSKEY_ERROR) from None
     try:
         clear = CIPHERS[spec.cipher][1](key).decrypt(
             blob[offset : offset + NONCE], blob[offset + NONCE :], spec.header
@@ -178,14 +220,26 @@ class Vault:
     def lock(self):
         self.key = self.data = self.spec = self.stamp = None
 
-    def needs_file(self):
-        if not self.path.is_file():
-            return False
+    def read_format(self):
         with self.path.open("rb") as f:
-            return Format.parse(f.read(len(PREFIX) + 1 + OPTIONS.size)).keyfile
+            return Format.parse(f.read(len(PREFIX) + 1 + OPTIONS.size))
 
-    def open(self, password, initial=None, *, file=None, profile="standard", cipher=1):
-        password_bytes(password, new=initial is not None)
+    def needs_file(self):
+        return self.path.is_file() and self.read_format().keyfile
+
+    def wrap_for_passkey(self, password, file, device_key, owner):
+        # A session token alone must never suffice to provision another unlock method.
+        self._check()
+        secret = key_bytes(file)
+        if not secrets.compare_digest(self.spec.derive(password, secret), self.key):
+            raise VaultError("Passwort falsch oder Schlüsseldatei unpassend.")
+        return aes_key_wrap(self.spec.wrapping_key(device_key, secret, owner), self.key).hex()
+
+    def open(self, password, initial=None, *, file=None, profile="standard", cipher=1, passkey=None, owner=None):
+        if passkey is None:
+            password_bytes(password, new=initial is not None)
+        elif initial is not None:
+            raise VaultError(PASSKEY_ERROR)
         secret = key_bytes(file)
         if initial is not None:
             if self.path.exists():
@@ -197,7 +251,7 @@ class Vault:
         with _directory_lock(self.path):
             if not self.path.is_file():
                 raise VaultError("Kein Tresor vorhanden.")
-            spec, key, clear = _decode(self.path.read_bytes(), password, secret)
+            spec, key, clear = _decode(self.path.read_bytes(), password, secret, passkey=passkey, owner=owner)
             try:
                 data = json.loads(clear)
             except (UnicodeError, ValueError):

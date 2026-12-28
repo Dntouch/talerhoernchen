@@ -882,7 +882,6 @@ img.brand {
 }
 .miniGoals .row {
   padding-block: 7px;
-  flex: 1;
 }
 .miniGoals .art {
   width: 43px;
@@ -1130,6 +1129,11 @@ body:has(dialog[open]) {
   background: #cef6e7;
   color: #006052;
   border-radius: 36px;
+}
+@media (max-height: 700px) {
+  .auth:has(#unlock) .safe {
+    display: none;
+  }
 }
 .wizard {
   padding-top: 25px;
@@ -1924,6 +1928,9 @@ input:invalid:focus {
   gap: 6px;
   min-height: 34px;
 }
+#unlock > .vaultHelp summary {
+  min-height: 44px;
+}
 .vaultHelp summary::-webkit-details-marker {
   display: none;
 }
@@ -1964,6 +1971,7 @@ input:invalid:focus {
   height: 13px;
 }
 #security input[type='file'],
+#passkeySetup input[type='file'],
 #unlock input[type='file'],
 #security select,
 #unlock select {

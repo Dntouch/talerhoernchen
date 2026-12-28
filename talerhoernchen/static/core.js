@@ -319,6 +319,7 @@ export async function unlock(password, create, options = {}) {
   const result = await api('unlock', { password, create, ...options })
   token = result.token
   info.exists = true
+  info.passkeyScope = result.passkeyScope
   $('#toast').hidden = true
   await actions.retryOverview()
 }
@@ -339,6 +340,7 @@ actions.retryOverview = async () => {
 export async function rotateVault(options) {
   const result = await api('vault-rotate', options)
   info.keyfile = result.keyfile
+  info.passkeyScope = result.passkeyScope
   clear()
   toast('Tresor aktualisiert. Bitte erneut entsperren.')
 }

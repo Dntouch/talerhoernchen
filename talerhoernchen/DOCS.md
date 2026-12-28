@@ -12,6 +12,47 @@ Ab Version 0.5.4 prüft Talerhörnchen beim Start in Home Assistant, ob `/data/k
 
 Falls du einen vorhandenen Tresor erwartest und stattdessen **Demo** oder **Tresor einrichten** siehst, prüfe zuerst die installierte Version, die gewählte App-Installation und die Sicherung der App-Daten. Lege bis zur Klärung keinen neuen Tresor an.
 
+### Mit Passkey entsperren
+
+Öffne Home Assistant im Browser über eine vertrauenswürdige **HTTPS-Adresse mit Domainnamen**. Die Einrichtung gilt für diesen Browser, die aufgerufene Adresse und den aktuellen Tresor. Verwende dafür nur ein eigenes Gerät.
+
+1. Öffne den Tresor wie gewohnt mit deinem Passwort. Wähle **Einstellungen → Tresorsicherheit → Passkey einrichten**.
+2. Gib dein aktuelles Tresorpasswort ein und wähle gegebenenfalls deine Schlüsseldatei. Tippe auf **Passkey erstellen**. Dein Gerät kann zweimal um Bestätigung bitten, einmal zum Anlegen und einmal zum Prüfen des Passkeys.
+3. Sperre den Tresor. Wähle bei Bedarf deine Schlüsseldatei, tippe auf **Mit Passkey entsperren** und bestätige die Freigabe am Gerät. Je nach System kannst du dafür Fingerabdruck, Gesichtserkennung oder Gerätecode verwenden.
+
+**Warum fehlt die Schaltfläche?** Der Browser muss WebAuthn mit Gerätefreigabe und der [PRF-Erweiterung](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API/WebAuthn_extensions#prf) unterstützen. Ob der gewählte Passkey die Erweiterung tatsächlich beherrscht, zeigt sich bei der Einrichtung. Im Entsperrdialog erscheint die Schaltfläche erst nach erfolgreicher Einrichtung. Bei einer IP-Adresse, fehlender Unterstützung oder gesperrtem Browserspeicher kannst du weiter das Passwort eingeben oder automatisch ausfüllen lassen.
+
+**Home-Assistant-App** (Quellcode geprüft am 28. Dezember 2026). In der eingebetteten Ansicht ist derzeit auf beiden Plattformen mit Einschränkungen zu rechnen. In der [Android-App 2026.12.3](https://github.com/home-assistant/android/blob/2026.12.3/app/src/main/kotlin/io/homeassistant/companion/android/util/compose/webview/HAWebView.kt#L230-L240) fehlt die [Aktivierung von WebAuthn](https://developer.android.com/identity/sign-in/credential-manager-webview). Die [iOS-App 2026.12.0](https://github.com/home-assistant/iOS/blob/release/2026.12.0/2026.3418/Configuration/Entitlements/App-ios.entitlements#L7-L12) hat keine [Zuordnung der Anmeldedomäne für Passkeys](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) zu deiner eigenen Home-Assistant-Adresse. Nutze in diesem Fall den Browser oder [Autofill in der App](#tresorpasswort-auf-dem-handy-ausfüllen).
+
+**Was wird gespeichert?** Der Browser speichert die Passkey-Kennung und einen verschlüsselten Tresorschlüssel. Das Gerät gibt bei der Freigabe über PRF Schlüsselmaterial für diesen Passkey frei. Der Browser leitet daraus ein Geheimnis für den Tresor und die Webadresse ab und sendet es zusammen mit dem verschlüsselten Schlüssel über die bestehende Verbindung an Talerhörnchen. Eine eingerichtete Schlüsseldatei bleibt immer erforderlich. Das Passwort, die Schlüsseldatei und der abgeleitete Wert werden für diese Funktion weder im Browser noch auf dem Server dauerhaft hinterlegt. Die biometrischen Daten bleiben beim Gerät.
+
+**Bewahre dein Passwort und gegebenenfalls die Schlüsseldatei auf.** Auch wenn dein Gerät Passkeys synchronisiert, braucht jeder Browser seine eigene Verknüpfung. Nach dem Löschen der Browserdaten oder einer Neuverschlüsselung des Tresors musst du sie neu einrichten. Für eine Sicherung brauchst du weiterhin die damaligen Zugangsdaten.
+
+Unter **Einstellungen → Tresorsicherheit → Passkey in diesem Browser entfernen** löschst du die lokale Verknüpfung. Lösche den Passkey bei Bedarf zusätzlich in der Passwortverwaltung des Geräts. Bei Geräteverlust kannst du den aktuellen Tresor auf einem anderen Gerät mit **Tresor neu verschlüsseln** für alle bisherigen Verknüpfungen sperren. Ältere Sicherungen bleiben unverändert.
+
+### Tresorpasswort auf dem Handy ausfüllen
+
+Du kannst den [Google Passwortmanager auf Android](https://support.google.com/accounts/answer/6208650?co=GENIE.Platform%3DAndroid&hl=de), die App [„Passwörter“ auf dem iPhone](https://support.apple.com/de-de/guide/iphone/iphf9219d8c9/ios) oder einen anderen Autofill-Dienst verwenden. Die manuelle Eingabe bleibt möglich.
+
+1. Aktiviere auf dem Handy das automatische Ausfüllen für deinen Passwortdienst. Lege für die Adresse deiner Home-Assistant-Instanz einen eigenen Eintrag **Talerhörnchen** mit deinem Tresorpasswort an. Als Benutzername eignet sich `Talerhörnchen`. Lass die Anmeldung für Home Assistant unverändert.
+2. Tippe in **Tresor öffnen** auf **Tresorpasswort**. Fehlen Vorschläge, klappe **Passwortmanager verwenden** auf und tippe auf **Benutzername im Passwortmanager**. Der Benutzername dient nur der Auswahl und wird beim Entsperren nicht an den Server gesendet.
+3. Wähle den Eintrag **Talerhörnchen**. Je nach Gerät und Einstellungen bestätigst du das Ausfüllen mit Fingerabdruck, Gesicht oder Gerätecode. Wähle bei Bedarf deine Schlüsseldatei und tippe auf **Entsperren**.
+
+Die biometrische Prüfung übernimmt dein Handy. Talerhörnchen erhält das ausgefüllte Passwort und kann keine erneute Freigabe bei jedem Ausfüllen erzwingen. Falls die Home-Assistant-App keine Vorschläge zeigt, öffne Home Assistant im Browser und rufe dort Talerhörnchen auf.
+
+#### Beispiel für Bitwarden auf Android
+
+Aktiviere unter **Einstellungen → Automatisches Ausfüllen** den [Autofill-Dienst](https://bitwarden.com/de-de/help/auto-fill-android/). Für die [biometrische Freigabe](https://bitwarden.com/help/biometrics/) aktiviere **Einstellungen → Kontosicherheit → Mit Biometrie entsperren**. Wenn Bitwarden nach jeder Nutzung sperren soll, wähle als [Sitzungszeitlimit](https://bitwarden.com/help/vault-timeout/) **Sofort** und als Aktion **Sperren**. Das gilt für alle Logins in Bitwarden.
+
+**Bitwarden zeigt den falschen Eintrag an?** Prüfe, welche Adresse Bitwarden erkennt.
+
+- Bei einer Webadresse hinterlege die Adresse deiner Home-Assistant-Instanz mit der [URI-Erkennung „Host“](https://bitwarden.com/help/uri-match-detection/). Speichere keinen Ingress-Link mit Sitzungspfad.
+- Erkennt Bitwarden die [offizielle Android-App aus Google Play](https://play.google.com/store/apps/details?id=io.homeassistant.companion.android), lautet die App-URI `androidapp://io.homeassistant.companion.android`.
+
+Die Zuordnung gilt für den gesamten Host oder die ganze App. Prüfe deshalb vor dem Ausfüllen, dass du in Talerhörnchen bist. Bei der Anmeldung an Home Assistant brauchst du dessen eigenen Login.
+
+**Gar kein Vorschlag?** Probiere in den [Autofill-Einstellungen von Bitwarden](https://bitwarden.com/help/auto-fill-android/) die Anzeige als Pop-up.
+
 ## Persönlichen Haushalt anlegen
 
 1. Stelle in der App-Konfiguration den Demomodus und den FinTS-Abruf auf aus. Speichere und starte die App neu.

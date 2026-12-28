@@ -254,9 +254,9 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
     def info():
         exists = not demo and active.vault.path.exists()
         try:
-            needs_file = exists and active.vault.needs_file()
+            spec = active.vault.read_format() if exists else None
         except (OSError, VaultError):
-            needs_file = False
+            spec = None
         return jsonify(
             demo=demo,
             exists=exists,
@@ -264,7 +264,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             days=days,
             fints=fints,
             bundledProduct=bool(image_product),
-            keyfile=needs_file,
+            keyfile=bool(spec and spec.keyfile),
+            passkeyScope=spec.passkey_scope(request.headers.get("X-Remote-User-Id")) if spec else None,
             banks=banks.public(),
             profiles={k: dict(memory=m // 1024, passes=p) for k, (_, p, m) in PROFILES.items()},
             ciphers={str(k): name for k, (name, _) in CIPHERS.items()},
@@ -300,13 +301,15 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         file=fields.get("keyfile"),
                         profile=fields.get("profile", "standard"),
                         cipher=fields.get("cipher", 1),
+                        passkey=fields.get("passkey"),
+                        owner=owner,
                     )
                     active.cancel()
                     active.csv = None
                     active.owner = owner
                     active.token = secrets.token_hex(32)
                     active.expires = time.monotonic() + IDLE
-                    return jsonify(token=active.token)
+                    return jsonify(token=active.token, passkeyScope=active.vault.spec.passkey_scope(owner))
                 if not demo and (
                     not active.token
                     or active.owner != owner
@@ -320,7 +323,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 current = sample.DAY if demo else ledger.today()
                 # Run under the session mutex on the first authenticated data
                 # access. Backup and lock must still work if the update fails.
-                if action not in ("lock", "vault-backup", "vault-rotate", "ping", "status"):
+                if action not in ("lock", "vault-backup", "vault-rotate", "vault-passkey", "ping", "status"):
                     active.update_budget(current)
                 if action == "lock" and not demo:
                     active.lock()
@@ -330,12 +333,17 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         mimetype="application/octet-stream",
                         headers={"Content-Disposition": "attachment; filename=konto.vault"},
                     )
-                elif action == "vault-rotate" and not demo:
+                elif action in ("vault-rotate", "vault-passkey") and not demo:
                     if active.process is not None:
                         return jsonify(error="Bitte den laufenden Bankabruf zuerst beenden."), 409
                     if time.monotonic() < active.next_try:
                         return jsonify(error="Bitte kurz warten und erneut versuchen."), 429
                     active.next_try = time.monotonic() + 1
+                    if action == "vault-passkey":
+                        wrapped = active.vault.wrap_for_passkey(
+                            fields.get("password"), fields.get("keyfile"), fields.get("deviceKey"), owner
+                        )
+                        return jsonify(wrapped=wrapped)
                     active.vault.rotate(
                         fields.get("password"),
                         profile=fields["profile"],
@@ -346,9 +354,10 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         new_file=fields.get("newKeyfile"),
                     )
                     needs_file = active.vault.spec.keyfile
+                    scope = active.vault.spec.passkey_scope(owner)
                     active.lock()
                     active.next_try = 0
-                    return jsonify(keyfile=needs_file)
+                    return jsonify(keyfile=needs_file, passkeyScope=scope)
                 elif action == "state":
                     return jsonify(state_for(active.vault.data, current, fields))
                 elif action == "budget-update":
