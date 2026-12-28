@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#005342">
+  <title>Talerhörnchen · Haushaltsplanung</title>
+  <link rel="icon" href="static/taler.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/style.css">
+  <script type="module" src="static/app.js"></script>
+</head>
+<body>
+  {% macro login() %}
+  <div class="frame"><div class="box auth">
+    <span class="word"><img width="43" height="43" alt="" src="static/taler.svg">Talerhörnchen</span>
+    <div class="safe"><svg class="icon" width="66" height="66" aria-hidden="true"><use href="#kb-vault"></use></svg></div>
+    <h1>Tresor öffnen</h1>
+    <form class="stack" id="unlock" name="login" method="post" action="api/unlock" autocomplete="on">
+      <label class="field" for="username">Benutzername (optional)
+        <input type="text" id="username" name="username" autocomplete="username" enterkeyhint="next"
+               autocapitalize="none" spellcheck="false" placeholder="Nur für den Passwortmanager">
+      </label>
+      <label class="field" for="password">Tresorpasswort
+        <input type="password" id="password" name="password" autocomplete="current-password"
+               enterkeyhint="go" required maxlength="1024">
+      </label>
+      <button type="submit" class="primary" disabled>
+        <svg class="icon" width="20" height="20" aria-hidden="true"><use href="#kb-key-round"></use></svg>Entsperren
+      </button>
+    </form>
+  </div></div>
+  {% endmacro %}
+  <div id="app">{% if exists %}{{ login() }}{% else %}<p class="loading">Talerhörnchen wird geladen …</p>{% endif %}</div>
+  {% if not demo %}<template id="vaultLogin">{{ login() }}</template>{% endif %}
+  <dialog id="dialog" aria-labelledby="modal-title"></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

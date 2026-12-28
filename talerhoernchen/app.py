@@ -12,7 +12,7 @@ import time
 from copy import deepcopy
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, render_template, request
 from waitress import serve
 
 import bank
@@ -248,7 +248,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
     @app.get("/")
     def index():
-        return app.send_static_file("index.html")
+        # Expose both login fields to autofill before the first JavaScript fetch.
+        return render_template("index.html", demo=demo, exists=not demo and vault_path.exists())
 
     @app.get("/api/info")
     def info():

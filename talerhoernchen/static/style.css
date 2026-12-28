@@ -1103,6 +1103,9 @@ body:has(dialog[open]) {
   margin-top: 15px;
   font-size: 1.85rem;
 }
+.auth h1 + #unlock {
+  margin-top: 16px;
+}
 .auth p {
   margin: 13px 0 20px;
 }
@@ -1927,9 +1930,6 @@ input:invalid:focus {
   align-items: center;
   gap: 6px;
   min-height: 34px;
-}
-#unlock > .vaultHelp summary {
-  min-height: 44px;
 }
 .vaultHelp summary::-webkit-details-marker {
   display: none;

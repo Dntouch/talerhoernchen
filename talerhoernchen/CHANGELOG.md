@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.18
+
+- Unter **Tresor öffnen** sind **Benutzername (optional)** und **Tresorpasswort** von Anfang an sichtbar und leer. So können Passwortmanager auch Einträge mit einem anderen Benutzernamen als „Talerhörnchen“ ausfüllen. Talerhörnchen sendet den Benutzernamen beim Entsperren nicht an den Server.
+- Automatisch ausgefüllte Felder bleiben beim Laden der App erhalten. Eine eingerichtete Schlüsseldatei brauchst du weiterhin zum Entsperren.
+
 ## 0.5.17
 
 - Unter **Tresor öffnen → Passwortmanager verwenden** kannst du den Eintrag für Talerhörnchen auswählen, wenn dein Handy am Passwortfeld keine Vorschläge anzeigt. Die Ansicht braucht auf kleinen Displays weniger Platz.

@@ -3,3 +3,5 @@
 !requirements.txt
 !static
 !static/**
+!templates
+!templates/index.html

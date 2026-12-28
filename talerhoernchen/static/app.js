@@ -41,7 +41,7 @@ import {
   roles,
   init,
 } from './core.js'
-import { unlockFields, bindUnlock } from './security.js'
+import { setupFields, bindUnlock } from './security.js'
 import './overview.js'
 import { balanceStatus } from './balances.js'
 import './bookings.js'
@@ -105,13 +105,18 @@ pages.frame = () => {
 }
 pages.lock = () => {
   const create = !info.exists
-  app.innerHTML = top(h`${create ? steps(1) : brand}
-    <div class="safe">${icon('vault', 66)}</div>
-    <h1>${create ? 'Tresor einrichten' : 'Tresor öffnen'}</h1>
-    ${create && h`<p>Deine Finanzdaten werden lokal verschlüsselt. Wähle ein eigenes Passwort mit mindestens 12 Zeichen.</p>`}
-    <form class="stack" id="unlock" method="post" autocomplete="on">
-    ${unlockFields(create)}
-    ${submit(create ? 'Tresor erstellen' : 'Entsperren', create ? 'lock' : 'key-round')}</form>`)
+  if (create) {
+    app.innerHTML = top(h`${steps(1)}
+      <div class="safe">${icon('vault', 66)}</div>
+      <h1>Tresor einrichten</h1>
+      <p>Deine Finanzdaten werden lokal verschlüsselt. Wähle ein eigenes Passwort mit mindestens 12 Zeichen.</p>
+      <form class="stack" id="unlock" method="post" autocomplete="on">
+      ${setupFields()}
+      ${submit('Tresor erstellen', 'lock')}</form>`)
+  } else if (!$('#unlock[name="login"]')) {
+    // Keep the original inputs (and early autofill) on startup. Re-lock with a clean copy.
+    app.replaceChildren($('#vaultLogin').content.cloneNode(true))
+  }
   bindUnlock(create)
 }
 pages.overviewError = () => {

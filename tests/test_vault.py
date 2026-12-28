@@ -62,6 +62,25 @@ class Startup(unittest.TestCase):
         self.assertTrue(info["exists"])
         self.assertEqual(self.path.read_bytes(), b"invalid")
 
+    def test_initial_login_form_only_for_an_existing_vault(self):
+        client = app.create_app(self.path.parent, demo=False, local=True).test_client()
+
+        def initial_page():
+            response = client.get("/")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("form-action 'none'", response.headers["Content-Security-Policy"])
+            # The template for later locks is inert.
+            return response.get_data(as_text=True).split("<template")[0]
+
+        self.assertNotIn("<form", initial_page())
+        legacy(self.path)
+        html = initial_page()
+        self.assertEqual(html.count("<form"), 1)
+        self.assertLess(html.index('autocomplete="username"'), html.index('autocomplete="current-password"'))
+        self.assertEqual(client.post("/api/unlock", data={"password": OLD}).status_code, 403)
+        client = app.create_app(self.path.parent, demo=True, local=True).test_client()
+        self.assertNotIn("<form", initial_page())
+
     def test_new_install_and_explicit_local_demo(self):
         self.assertTrue(self.info()["demo"])
         setup = self.info(demo=False)

@@ -175,25 +175,13 @@ function bindKey(f) {
   }
 }
 
-export function unlockFields(create) {
-  const login = create
-    ? hiddenUsername
-    : vaultHelp(
-        'Passwortmanager verwenden',
-        h`<p>Tippe auf den Benutzernamen und wähle den Eintrag für <b>Talerhörnchen</b>. Der Name dient nur der Auswahl.</p>
-        ${username}
-        <small>Je nach Gerät bestätigst du per Fingerabdruck, Gesichtserkennung oder Gerätecode.</small>`,
-      )
-  return h`${login}
-    ${password('password', 'Tresorpasswort', create)}
-    ${
-      create
-        ? h`${meter()}${password('again', 'Passwort wiederholen', true)}
-      <details class="securityOptions"><summary>Verschlüsselung und Schlüsseldatei</summary>
-      <div class="stack">${settings()}${fileFields(false)}</div></details>
-      ${note('Ohne dieses Passwort kannst du auch eine Sicherung nicht mehr öffnen.', 'amber')}`
-        : info.keyfile && keyInput('keyfile', 'Schlüsseldatei des Tresors')
-    }`
+export function setupFields() {
+  return h`${hiddenUsername}
+    ${password('password', 'Tresorpasswort', true)}
+    ${meter()}${password('again', 'Passwort wiederholen', true)}
+    <details class="securityOptions"><summary>Verschlüsselung und Schlüsseldatei</summary>
+    <div class="stack">${settings()}${fileFields(false)}</div></details>
+    ${note('Ohne dieses Passwort kannst du auch eine Sicherung nicht mehr öffnen.', 'amber')}`
 }
 export function bindUnlock(create) {
   const f = form('unlock', async (v, f) => {
@@ -211,20 +199,18 @@ export function bindUnlock(create) {
   const getNew = create ? bindKey(f) : null
   if (create) watch(f.elements.password)
   else {
+    const passwordButton = f.querySelector('[type=submit]')
+    if (info.keyfile) passwordButton.insertAdjacentHTML('beforebegin', keyInput('keyfile', 'Schlüsseldatei des Tresors'))
+    passwordButton.disabled = false
     const scope = info.passkeyScope
     if (scope && passkeys.binding(scope)) {
       passkeys.available(scope).then((supported) => {
         if (!supported || !f.isConnected) return
-        const passwordButton = f.querySelector('[type=submit]')
         passwordButton.className = 'secondary'
         passwordButton.innerHTML = h`${icon('key-round')} Mit Passwort entsperren`
         f.insertAdjacentHTML('afterbegin', btn('unlockPasskey', h`${icon('shield-check')} Mit Passkey entsperren`, 'primary'))
         if (f.elements.keyfile) f.prepend(f.elements.keyfile.closest('label'))
       })
-    }
-    const help = f.querySelector('.vaultHelp')
-    help.ontoggle = () => {
-      if (help.open && document.activeElement === help.querySelector('summary')) f.elements.username.focus()
     }
   }
 }

@@ -6,6 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 COPY static ./static
+COPY templates ./templates
 CMD ["python", "app.py"]
 
 # Secret contents do not invalidate cached layers. CI always rebuilds this stage.

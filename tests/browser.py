@@ -1773,29 +1773,36 @@ def check_embedded_unlock(page, url, keyfile):
         ),
         times=1,
     )
-    page.goto(url + "companion/")
+    # Hold the last startup request while a manager fills the initial HTML.
+    pending = []
+    page.route(url + "legacy/api/info", pending.append, times=1)
+    with page.expect_request(url + "legacy/api/info"):
+        page.goto(url + "companion/")
     frame = page.frame(name="vault")
     form = frame.locator("#unlock")
     assert form.get_attribute("autocomplete") == "on"
+    assert form.get_attribute("method") == "post"
+    assert form.evaluate("el => el.action") == url + "legacy/api/unlock"
     password = form.get_by_label("Tresorpasswort")
+    assert password.is_visible() and password.is_editable() and not password.input_value()
     assert password.get_attribute("type") == "password"
     assert password.get_attribute("autocomplete") == "current-password"
-    assert password.get_attribute("id") == "current-password"
-    username = form.locator('input[autocomplete="username"]')
-    assert not username.is_visible()
-    capture(page, "unlock-mobile")
-    form.get_by_text("Passwortmanager verwenden").press("Enter")
-    frame.wait_for_selector("#unlock [autocomplete=username]:focus")
-    assert username.is_editable() and username.input_value() == "Talerhörnchen"
-    capture(page, "unlock-autofill-mobile")
+    username = form.get_by_label("Benutzername (optional)")
+    assert username.get_attribute("autocomplete") == "username"
+    assert username.is_visible() and username.is_editable() and not username.input_value()
+    assert username.evaluate("el => !el.required && el.form.elements[1].type === 'password'")
     submit = form.get_by_role("button", name="Entsperren")
+    assert submit.is_disabled()
+    username.evaluate("(el) => el.value = 'Mein Eintrag'")
+    password.evaluate("(el, value) => el.value = value", NEW)
+    pending[0].continue_()
+    frame.wait_for_selector("#unlock [type=submit]:enabled")
+    assert username.input_value() == "Mein Eintrag" and password.input_value() == NEW
+    capture(page, "unlock-autofill-mobile")
     viewport = page.viewport_size
     page.set_viewport_size({"width": 360, "height": 640})
     assert frame.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert submit.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight")
-    # Simulate a manager filling both fields without dispatching keyboard events.
-    username.fill("Mein Eintrag")
-    password.evaluate("(el, value) => el.value = value", NEW)
     password.press("Enter")
     assert form.locator("[name=keyfile]:invalid").count() == 1
     form.locator("[name=keyfile]").set_input_files(keyfile)
@@ -1810,7 +1817,8 @@ def check_embedded_unlock(page, url, keyfile):
     assert "Stand unbekannt" in frame.locator(".balanceTile").inner_text()
     click(frame, "lock")
     assert not password.input_value()
-    assert username.input_value() == "Talerhörnchen"
+    assert username.is_visible() and not username.input_value()
+    capture(page, "unlock-mobile")
     page.set_viewport_size(viewport)
 
 
