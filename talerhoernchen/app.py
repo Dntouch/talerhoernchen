@@ -248,7 +248,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
 
     @app.get("/")
     def index():
-        # Expose both login fields to autofill before the first JavaScript fetch.
+        # Expose the password field to autofill before the first JavaScript fetch.
         return render_template("index.html", demo=demo, exists=not demo and vault_path.exists())
 
     @app.get("/api/info")

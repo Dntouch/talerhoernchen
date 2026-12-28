@@ -114,7 +114,7 @@ pages.lock = () => {
       ${setupFields()}
       ${submit('Tresor erstellen', 'lock')}</form>`)
   } else if (!$('#unlock[name="login"]')) {
-    // Keep the original inputs (and early autofill) on startup. Re-lock with a clean copy.
+    // Keep the original password field and any early autofill. Re-lock with a clean copy.
     app.replaceChildren($('#vaultLogin').content.cloneNode(true))
   }
   bindUnlock(create)

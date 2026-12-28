@@ -52,15 +52,7 @@ function settings(profile = 'standard', cipher = 1) {
     )}
     <small>Wähle nur so viel Arbeitsspeicher, wie auf dem Gerät mit Talerhörnchen frei ist.</small>`
 }
-// Autofill only. Home Assistant and the vault share a host, but use different logins.
-const username = field(
-  'username',
-  'Benutzername im Passwortmanager',
-  'Talerhörnchen',
-  'text',
-  h`id="username" autocomplete="username" autocapitalize="none" spellcheck="false"`,
-)
-const hiddenUsername = h`<div hidden>${username}</div>`
+
 function password(name, label, create = false) {
   const purpose = create ? 'new-password' : 'current-password'
   return field(
@@ -176,8 +168,7 @@ function bindKey(f) {
 }
 
 export function setupFields() {
-  return h`${hiddenUsername}
-    ${password('password', 'Tresorpasswort', true)}
+  return h`${password('password', 'Tresorpasswort', true)}
     ${meter()}${password('again', 'Passwort wiederholen', true)}
     <details class="securityOptions"><summary>Verschlüsselung und Schlüsseldatei</summary>
     <div class="stack">${settings()}${fileFields(false)}</div></details>
@@ -258,7 +249,6 @@ actions.setupPasskey = () => {
     'Passkey einrichten',
     h`<form id="passkeySetup" method="post" class="stack" autocomplete="on">
       <p>Bestätige dein Tresorpasswort und gib den Passkey auf deinem Gerät frei. Zur Kontrolle kann es zweimal nachfragen.</p>
-      ${hiddenUsername}
       ${password('password', 'Tresorpasswort')}
       ${info.keyfile && keyInput('keyfile', 'Schlüsseldatei des Tresors')}
       ${note('Dieser Browser speichert den verschlüsselten Tresorschlüssel. Nutze das nur auf einem eigenen Gerät. Bewahre dein Passwort weiterhin sicher auf.' + (info.keyfile ? ' Die Schlüsseldatei bleibt bei jedem Öffnen erforderlich.' : ''))}
@@ -303,7 +293,6 @@ actions.security = () => {
   show(
     'Tresorsicherheit',
     h`<form id="security" class="stack" method="post" autocomplete="on">
-    ${hiddenUsername}
     <div class="vaultStatus"><div class="line">${icon('shield-check')}<b>Tresorformat ${s.version} · ${s.algorithm}</b></div>
     <div>${s.kdf} · ${s.memory} MiB · ${s.passes} Durchläufe</div>
     <div>${s.keyfile ? 'Passwort und Schlüsseldatei' : 'Nur Passwort'}</div></div>

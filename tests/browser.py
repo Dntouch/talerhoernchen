@@ -1787,17 +1787,13 @@ def check_embedded_unlock(page, url, keyfile):
     assert password.is_visible() and password.is_editable() and not password.input_value()
     assert password.get_attribute("type") == "password"
     assert password.get_attribute("autocomplete") == "current-password"
-    username = form.get_by_label("Benutzername (optional)")
-    assert username.get_attribute("autocomplete") == "username"
-    assert username.is_visible() and username.is_editable() and not username.input_value()
-    assert username.evaluate("el => !el.required && el.form.elements[1].type === 'password'")
+    assert form.locator("input").count() == 1
     submit = form.get_by_role("button", name="Entsperren")
     assert submit.is_disabled()
-    username.evaluate("(el) => el.value = 'Mein Eintrag'")
     password.evaluate("(el, value) => el.value = value", NEW)
     pending[0].continue_()
     frame.wait_for_selector("#unlock [type=submit]:enabled")
-    assert username.input_value() == "Mein Eintrag" and password.input_value() == NEW
+    assert password.input_value() == NEW
     capture(page, "unlock-autofill-mobile")
     viewport = page.viewport_size
     page.set_viewport_size({"width": 360, "height": 640})
@@ -1817,7 +1813,7 @@ def check_embedded_unlock(page, url, keyfile):
     assert "Stand unbekannt" in frame.locator(".balanceTile").inner_text()
     click(frame, "lock")
     assert not password.input_value()
-    assert username.is_visible() and not username.input_value()
+    assert not form.locator('[name=username], [autocomplete=username]').count()
     capture(page, "unlock-mobile")
     page.set_viewport_size(viewport)
 

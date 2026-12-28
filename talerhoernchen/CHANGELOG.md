@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.19
+
+- Unter **Tresor öffnen** entfällt das Feld für den Benutzernamen. Das **Tresorpasswort** lässt sich weiterhin automatisch ausfüllen. Eine eingerichtete Schlüsseldatei brauchst du wie bisher.
+- Die Anleitung für Bitwarden auf Android erklärt, wie du den Eintrag für Talerhörnchen ohne Benutzernamen einrichtest und bei fehlenden Vorschlägen die HTTPS-Verbindung prüfst.
+
 ## 0.5.18
 
 - Unter **Tresor öffnen** sind **Benutzername (optional)** und **Tresorpasswort** von Anfang an sichtbar und leer. So können Passwortmanager auch Einträge mit einem anderen Benutzernamen als „Talerhörnchen“ ausfüllen. Talerhörnchen sendet den Benutzernamen beim Entsperren nicht an den Server.

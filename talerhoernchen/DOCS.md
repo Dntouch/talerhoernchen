@@ -34,9 +34,9 @@ Unter **Einstellungen → Tresorsicherheit → Passkey in diesem Browser entfern
 
 Du kannst den [Google Passwortmanager auf Android](https://support.google.com/accounts/answer/6208650?co=GENIE.Platform%3DAndroid&hl=de), die App [„Passwörter“ auf dem iPhone](https://support.apple.com/de-de/guide/iphone/iphf9219d8c9/ios) oder einen anderen Autofill-Dienst verwenden. Die manuelle Eingabe bleibt möglich.
 
-1. Aktiviere auf dem Handy das automatische Ausfüllen für deinen Passwortdienst. Lege für die Adresse deiner Home-Assistant-Instanz einen eigenen Eintrag **Talerhörnchen** mit deinem Tresorpasswort an. Als Benutzername eignet sich `Talerhörnchen`. Lass die Anmeldung für Home Assistant unverändert.
-2. Tippe in **Tresor öffnen** auf **Benutzername (optional)** oder **Tresorpasswort**. Der Benutzername hilft deinem Passwortmanager bei der Auswahl. Du kannst ihn leer lassen. Talerhörnchen sendet ihn beim Entsperren nicht an den Server.
-3. Wähle den Eintrag **Talerhörnchen**. Je nach Gerät und Einstellungen bestätigst du das Ausfüllen mit Fingerabdruck, Gesicht oder Gerätecode. Wähle bei Bedarf deine Schlüsseldatei und tippe auf **Entsperren**.
+1. Aktiviere auf dem Handy das automatische Ausfüllen für deinen Passwortdienst. Lege für die HTTPS-Adresse deiner Home-Assistant-Instanz einen eigenen Eintrag **Talerhörnchen** mit deinem Tresorpasswort an. Lass den Benutzernamen in diesem Eintrag leer. Die Anmeldung für Home Assistant bleibt unverändert.
+2. Tippe in **Tresor öffnen** auf **Tresorpasswort** und wähle den Eintrag **Talerhörnchen**. Je nach Gerät und Einstellungen bestätigst du das Ausfüllen mit Fingerabdruck, Gesicht oder Gerätecode.
+3. Wähle bei Bedarf deine Schlüsseldatei und tippe auf **Entsperren**.
 
 Die biometrische Prüfung übernimmt dein Handy. Talerhörnchen erhält das ausgefüllte Passwort und kann keine erneute Freigabe bei jedem Ausfüllen erzwingen. Falls die Home-Assistant-App keine Vorschläge zeigt, öffne Home Assistant im Browser und rufe dort Talerhörnchen auf.
 
@@ -51,7 +51,9 @@ Aktiviere unter **Einstellungen → Automatisches Ausfüllen** den [Autofill-Die
 
 Die Zuordnung gilt für den gesamten Host oder die ganze App. Prüfe deshalb vor dem Ausfüllen, dass du in Talerhörnchen bist. Bei der Anmeldung an Home Assistant brauchst du dessen eigenen Login.
 
-**Gar kein Vorschlag?** Probiere in den [Autofill-Einstellungen von Bitwarden](https://bitwarden.com/help/auto-fill-android/) die Anzeige als **Pop-up**. Wenn du im Handy-Browser testest, aktiviere für **Chrome**, **Brave** oder **Vivaldi** zusätzlich die jeweilige Browser-Integration in Bitwarden. Wähle im Browser das automatische Ausfüllen durch einen anderen Dienst. Diese Einstellung gilt nur für den jeweiligen Browser.
+**Gar kein Vorschlag?** Prüfe zuerst, ob du Home Assistant über HTTPS öffnest. Laut [Bitwarden](https://bitwarden.com/help/auto-fill-android/) funktioniert das automatische Ausfüllen in Chrome und Brave auf Android über HTTP standardmäßig nicht. Wenn du zu Hause HTTP und unterwegs HTTPS verwendest, teste die HTTPS-Adresse auch im Heim-WLAN.
+
+Probiere in den Autofill-Einstellungen von Bitwarden die Anzeige als **Pop-up**. Wenn du im Handy-Browser testest, aktiviere für **Chrome**, **Brave** oder **Vivaldi** zusätzlich die jeweilige Browser-Integration in Bitwarden. Wähle im Browser das automatische Ausfüllen durch einen anderen Dienst. Diese Einstellung gilt nur für den jeweiligen Browser.
 
 ## Persönlichen Haushalt anlegen
 
