@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.26
+
+- Nach dem ersten gespeicherten Monatsplan übernimmt die App das Budget zu Beginn jedes neuen Zeitraums automatisch. **Plan & Ist** berücksichtigt den neuen Plan samt Sparraten. Über **Budget anpassen** kannst du ihn jederzeit ändern. Bereits gespeicherte Pläne bleiben erhalten.
+- Bei Gehaltszeiträumen zählt der tatsächliche Gehaltseingang. Ist der Tresor gesperrt, holt die App die Übernahme beim nächsten Öffnen nach. Die Automatik beginnt mit dem laufenden Zeitraum und lässt frühere Lücken unverändert.
+- Im Monatsplan bleiben Beträge und Eurozeichen auch bei langen Empfängernamen in einer Zeile.
+
 ## 0.5.25
 
 - Im **Monatsplan** bearbeitest du rechts das Gesamtbudget der jeweiligen Kategorie. Fällige Zahlungen wie Kfz-Versicherungen sind bereits enthalten und zählen auch beim erneuten Speichern nur einmal.

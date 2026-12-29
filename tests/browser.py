@@ -1281,22 +1281,63 @@ def test_budget_update(page, url):
     click(page, "lock")
 
 
-def annual_demo(folder):
+def annual_demo(folder, *, inherited=False):
     app = create_app(folder, True, True)
     data = ledger.empty()
     account = ledger.add_account(data, "Giro", "budget", 100000)
     for day, name, category, amount in (
         ("2025-12-29", "Kfz-Beitrag", "Mobilität", -30000),
-        ("2025-12-31", "Haftpflicht", "Versicherungen", -5000),
+        ("2025-12-31", "Haftpflicht Versicherung Musterstraße 12 bis 16" if inherited else "Haftpflicht",
+         "Versicherungen", -4567 if inherited else -5000),
         ("2026-12-07", "Sportverein", "Sport", -6000),
     ):
         ledger.ingest(data, account, 100000, [(day, name, "Beitrag", amount, "")])
         ledger.edit(data, next(reversed(data["entries"])), dict(category=category, period="year"))
     ledger.change(data, "budget", dict(
-        month="2026-12", income=100000, housing=0, fixed=5000, limits={"Mobilität": 20000, "Sport": 10000}
+        month="2026-11" if inherited else "2026-12", income=100000, housing=0, fixed=5000,
+        limits={"Mobilität": 20000, "Sport": 10000}
     ), NOW)
     app.extensions["active"].vault.data = data
     return app
+
+
+def test_automatic_budget(page, url):
+    page.goto(url + "rollover/")
+    page.wait_for_selector(".plan")
+    assert "Automatisch aus November 2026 übernommen" in page.locator(".plan .draftHint").inner_text()
+    assert "500 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
+    bill = page.locator('.plan [data-key="fixed"] small.spread')
+    for width in (1380, 980, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        bill.evaluate("el => el.scrollIntoView({block:'center'})")
+        capture(page, f"plan-bill-{width}")
+        assert bill.evaluate("""el => {
+            const [name, amount] = el.children
+            const price = amount.getBoundingClientRect()
+            return price.height <= parseFloat(getComputedStyle(amount).lineHeight) + 1 &&
+              price.right <= el.getBoundingClientRect().right + 1 &&
+              name.getBoundingClientRect().right < price.left
+        }""")
+    click(page, "budgetHistory")
+    root = page.locator("#budgetHistory")
+    root.locator('[data-scope="expense:Mobilität"]').click()
+    assert "Monatsplan automatisch übernommen" in root.inner_text()
+    assert root.locator(".historyFigures strong").first.inner_text() == "500 €"
+    click(page, "close")
+    page.locator('.plan .draftHint button').click()
+    field = page.locator('#budget [name="Mobilität"]')
+    assert field.input_value() == "500,00"
+    field.fill("527")
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    page.reload()
+    page.wait_for_selector(".plan")
+    assert not page.locator(".plan .draftHint").count()
+    assert "527 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".plan .draftHint")
+    assert "Entwurf" in page.locator(".plan .draftHint").inner_text()
+    assert "227 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
 
 
 def test_annual_bills(page, url):
@@ -2544,6 +2585,7 @@ if __name__ == "__main__":
                 "/insurance": insurance_demo(folder),
                 "/mobility": create_app(folder, True, True),
                 "/annual": annual_demo(folder),
+                "/rollover": annual_demo(folder, inherited=True),
                 "/regular-limit": regular_limit_demo(folder),
                 "/rates": automatic_rates_demo(folder),
                 "/old-budget": old_budget_app(folder),
@@ -2588,6 +2630,7 @@ if __name__ == "__main__":
             test_cost_assignment(page, url)
             test_recurring_mobility(page, url)
             test_annual_bills(page, url)
+            test_automatic_budget(page, url)
             test_regular_limit(page, url)
             test_automatic_rates(page, url)
             test_budget_colors(page, url)

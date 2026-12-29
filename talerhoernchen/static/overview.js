@@ -555,6 +555,9 @@ function budgetCard() {
   </article>`
 }
 function draftHint() {
+  if (d.automaticFrom)
+    return h`<small class="draftHint">Automatisch aus ${monthName(d.automaticFrom)} übernommen
+      ${ui.page === 'home' && btn('go', 'Budget anpassen', 'textbtn', 'budget')}</small>`
   if (d.planSaved) return ''
   const source = d.planSource ? 'Grundbeträge aus ' + monthName(d.planSource) : 'Automatischer Vorschlag'
   return h`<small class="draftHint">Entwurf für ${monthName(d.budgetPeriod.month)} · ${source}
@@ -1181,7 +1184,7 @@ pages.budget = (limitKeys) => {
     <p>Der Median zeigt die Einzelkäufe aus bis zu zwölf abgeschlossenen ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monaten'}. Ohne zugeordnete regelmäßige Zahlungen runden wir ihn für den Vorschlag auf die nächsten 50 € auf.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Zeiträume in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
     <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
-    ${submit('Budget übernehmen')}<small>Speichert nur den Plan für ${monthName(d.budgetPeriod.month)}.</small>
+    ${submit('Budget übernehmen')}<small>Speichert deine Änderungen für ${monthName(d.budgetPeriod.month)}. Zu Beginn des nächsten Zeitraums übernimmt die App den Plan automatisch, sofern du noch keinen eigenen gespeichert hast.</small>
     ${ui.setup ? btn('step', 'Zurück', 'textbtn', '4') : proposed && btn('go', 'Änderungen verwerfen', 'textbtn', 'budget')}</article></div></form>`
   const readLimits = () =>
     Object.fromEntries(

@@ -1141,6 +1141,7 @@ def budget_history(data, periods, rows, series, bills, moves, goals, proposed):
                 saved[data["goals"][move["goal"]]["kind"]] += move["cents"]
         history.append(dict(
             **period, plan=plan, savingPlan=savings, estimatedSavings=estimated,
+            automatic=bool(plan and any(m in data.get("automaticBudgets", {}) for m in months)),
             spent=spent, saved=saved, bookings=bookings, costs=costs, hasData=has_data or bool(saved),
         ))
     return history
@@ -1311,6 +1312,7 @@ def report(data, rows, series, current, month, budget_offset):
     return dict(
         plan=plan,
         planSaved=period["month"] in data["budgets"],
+        automaticFrom=data.get("automaticBudgets", {}).get(period["month"]),
         zeroLimits=data.get("budgetZeroLimits", {}).get(period["month"], []),
         planSource=plan_source(data, period["month"]),
         budgetHistory=budget_history(data, reversed(periods), rows, series, bills, moves, goals, proposed),

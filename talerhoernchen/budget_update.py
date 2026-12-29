@@ -1,9 +1,80 @@
-"""One-time reconciliation of recurring assignments saved without a transfer history."""
+"""Monthly budget rollover and one-time reconciliation of old assignments."""
 
 from collections import Counter, defaultdict
+from datetime import date
 
 import ledger
-from planning import COST_KEYS, default_cost
+from planning import (
+    COST_KEYS, default_cost, month_of, month_parts, plan_source, salary_cycle, saving_rates, working_plan,
+)
+
+
+def missed_months(view, current, since):
+    """Catch up after a locked vault or bulk import, regardless of the chart range."""
+    active = view["budgetPeriod"]
+    if since >= active["month"]:
+        return set()
+    if active["salary"]:
+        sources, dates = salary_cycle(view["entries"], view["income"]["sources"], view["paydayChoice"], current)
+        following = not active["prorated"] and sources[0]["forNextMonth"]
+        # A late salary can be intended for the next month. Only booked
+        # paydays start a period, even when a predicted date has passed.
+        started = (month_of(ledger.shift(date.fromisoformat(day), "month")) if following else day[:7]
+                   for day in dates)
+        return {month for month in started if since <= month < active["month"]}
+    first = date.fromisoformat(since + "-01")
+    return {month_of(ledger.shift(first, "month", i)) for i in range(ledger.distance(current, first, "month"))}
+
+
+def rollover(data, current, view=None):
+    """Save started periods once, independently of the month selected in the UI."""
+    if not data["budgets"]:
+        return data
+    if view is None or view["budgetPeriod"]["offset"]:
+        view = ledger.overview(data, current, budget_offset=0)
+    active = view["budgetPeriod"]
+    month = active["month"]
+    if not plan_source(data, month):
+        return data
+
+    # Do not manufacture history from before the first use of this feature.
+    # Include missed periods if several paydays arrived in one import.
+    since = data.get("budgetAutoFrom", month)
+    months = missed_months(view, current, since)
+    # A short pay period can need two monthly amounts for its prorated plan.
+    active_months = {m for m, *_ in month_parts(active)} if active["prorated"] else {month}
+    missing = (months | active_months) - data["budgets"].keys()
+    if not missing:
+        return data if "budgetAutoFrom" in data else dict(data, budgetAutoFrom=since)
+
+    updated = dict(data, budgetAutoFrom=since)
+    for key in ("budgets", "budgetDefaults", "budgetSavings", "automaticBudgets"):
+        updated[key] = data.get(key, {}).copy()
+    for target in sorted(missing):
+        source = plan_source(updated, target)
+        if not source:
+            continue
+        # A missed month inherits the last known amounts, not today's rates.
+        live = target in active_months
+        proposed = view["suggested"] if live else None
+        base = working_plan(updated, target, proposed)
+        limits = base["limits"].copy()
+        defaults = proposed["regularLimits"] if live else updated["budgetDefaults"].get(source, {})
+        regular = {k: v for k, v in defaults.items() if k in limits}
+        limits.update(regular)
+        plan = dict(base, limits=limits)
+        if live:
+            for key in COST_KEYS:
+                if not plan[key] and proposed[key] > view["suggestedRates"][key]:
+                    plan[key] = proposed[key]
+            updated["budgetSavings"][target] = saving_rates(view["goals"])
+        elif source in updated["budgetSavings"]:
+            updated["budgetSavings"][target] = updated["budgetSavings"][source].copy()
+        if regular:
+            updated["budgetDefaults"][target] = regular
+        updated["budgets"][target] = plan
+        updated["automaticBudgets"][target] = source
+    return updated
 
 
 def candidates(view):

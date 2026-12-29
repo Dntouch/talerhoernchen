@@ -48,6 +48,7 @@ class Session:
     def lock(self):
         self.cancel()
         self.csv = None
+        self.budget_day = None
         self.token = None
         self.expires = 0
         self.owner = None
@@ -57,6 +58,25 @@ class Session:
         with self.mutex:
             if self.token and time.monotonic() >= self.expires:
                 self.lock()
+
+    def start_period(self, current, view=None):
+        if self.budget_day == current or self.csv is not None:
+            return
+        updated = budget_update.rollover(self.vault.data, current, view)
+        if updated is not self.vault.data:
+            self.save(updated)
+        self.budget_day = current
+
+    def tick(self):
+        with self.mutex:
+            self.expire()
+            if self.token and self.budget_day is not None:
+                # A session can cross midnight. Never unlock a vault or extend
+                # its lifetime. Failed writes are retried on the next data access.
+                try:
+                    self.start_period(ledger.today())
+                except (OSError, VaultError, ValueError, ArithmeticError, LookupError, TypeError):
+                    self.budget_day = None
 
     def save(self, data):
         self.csv = None
@@ -197,7 +217,7 @@ class Session:
                             updated.update(login="", logins=logins)
                             if product is not None:
                                 updated["product"] = product
-                            self.save(updated)
+                            self.save(budget_update.rollover(updated, ledger.today()))
                             self.status = {"stage": "done", "count": count}
                             self.process = None
                             return
@@ -284,15 +304,26 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             ciphers={str(k): name for k, (name, _) in CIPHERS.items()},
         )
 
-    def state_for(data, current, fields):
-        state = ledger.overview(data, current, fields.get("month"), fields.get("budgetOffset"))
+    def state_for(data, current, fields, *, importing=False):
+        def overview(snapshot):
+            return ledger.overview(snapshot, current, fields.get("month"), fields.get("budgetOffset"))
+
+        state = overview(data)
+        if importing:
+            # Keep the new plan and its triggering salary in one atomic save.
+            updated = budget_update.rollover(data, current, state)
+        else:
+            active.start_period(current, state)
+            updated = active.vault.data
+        if updated["budgets"] is not data["budgets"]:
+            state = overview(updated)
         if image_product:
             state.pop("product", None)
         if not demo:
             state["vault"] = active.vault.spec.describe()
-            if not state["budgetPeriod"]["offset"] and (report := budget_update.visible(data, state)):
+            if not state["budgetPeriod"]["offset"] and (report := budget_update.visible(updated, state)):
                 state["budgetUpdate"] = report
-        return state
+        return updated, state
 
     @app.post("/api/<action>")
     def api(action):
@@ -319,6 +350,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     )
                     active.cancel()
                     active.csv = None
+                    active.budget_day = None
                     active.owner = owner
                     active.token = secrets.token_hex(32)
                     active.expires = time.monotonic() + IDLE
@@ -339,6 +371,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 if action not in ("lock", "vault-backup", "vault-rotate", "vault-passkey", "ping", "status"):
                     active.enable_virtual_savings(current)
                     active.update_budget(current)
+                    if action != "state":
+                        active.start_period(current)
                 if action == "lock" and not demo:
                     active.lock()
                 elif action == "vault-backup" and not demo:
@@ -373,7 +407,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     active.next_try = 0
                     return jsonify(keyfile=needs_file, passkeyScope=scope)
                 elif action == "state":
-                    return jsonify(state_for(active.vault.data, current, fields))
+                    _, state = state_for(active.vault.data, current, fields)
+                    return jsonify(state)
                 elif action == "budget-update":
                     updated = deepcopy(active.vault.data)
                     budget_update.finish(updated, fields, current)
@@ -406,12 +441,13 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     else:
                         updated = staged.confirm(fields)
                         # Exercise the same read path as the next unlock before replacing the vault.
-                        # Reuse the result in the UI so large statements only need one evaluation.
+                        # Reuse the result unless the import started a new plan.
                         try:
+                            updated, state = state_for(updated, current, fields, importing=True)
                             response = jsonify(
                                 count=len(staged.added),
                                 account=staged.account["id"],
-                                state=state_for(updated, current, fields),
+                                state=state,
                             )
                         except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
                             return jsonify(
@@ -438,6 +474,11 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 else:
                     updated = deepcopy(active.vault.data)
                     transfer = ledger.change(updated, action, fields, current)
+                    if action in (
+                        "booking", "delete-booking", "edit", "payday", "income-decision",
+                        "bonus-decision", "account", "rule", "delete-rule", "budget",
+                    ):
+                        updated = budget_update.rollover(updated, current)
                     active.save(updated)
                     if transfer:
                         return jsonify(ok=True, transfer=transfer)
@@ -480,7 +521,7 @@ if __name__ == "__main__":
     def lock_timer():
         while True:
             time.sleep(2)
-            application.extensions["active"].expire()
+            application.extensions["active"].tick()
 
     threading.Thread(target=lock_timer, daemon=True).start()
     serve(

@@ -178,6 +178,7 @@ function details(p, scope) {
         <span><small>Abweichung</small><strong class="${delta > 0 && !deposits ? 'negative' : ''}">${difference(delta)}</strong></span>
       </div>
     </div>
+    ${p.automatic && h`<small>Monatsplan automatisch übernommen</small>`}
     ${!p.plan && note('Für diesen Zeitraum fehlt ein gespeicherter Monatsplan. Die Statistik zeigt nur die Ist-Werte.')}
     ${!p.hasData && note('Für diesen Zeitraum sind keine Buchungen erfasst.')}
     ${p.prorated && h`<small>Monatsbeträge anteilig nach Tagen, fällige Zahlungen in voller Höhe.</small>`}

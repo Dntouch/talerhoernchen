@@ -379,6 +379,28 @@ class CSVApiTests(unittest.TestCase):
         self.assertEqual(repeat["count"], 0)
         self.assertFalse(any("watchAlert" in r for r in repeat["state"]["entries"]))
 
+    def test_payday_and_automatic_plan_are_saved_together_on_confirmation(self):
+        self.unlock()
+
+        def statement(months):
+            rows = "".join(INCOME.replace("18.12.26", f"{day}.{month:02}.26") for month, day in months)
+            return (PREFIX + HEADER + rows).encode("utf-8-sig")
+
+        old = self.upload(statement([(9, 28), (10, 28), (11, 27)])).json
+        self.post("csv-import", token=old["token"], mode="file", name="Giro", role="budget")
+        self.post("budget", month="2026-12", income=180000, fixed=5000, housing=60000, limits={"Sport": 7000})
+        before = self.post("vault-backup").data
+        new = self.upload(statement([(12, 22)])).json
+        self.assertEqual(self.post("state").json["budgetPeriod"]["month"], "2026-12")
+        self.assertEqual(self.post("vault-backup").data, before)
+        imported = self.post("csv-import", token=new["token"], mode="keep").json["state"]
+        self.assertEqual(imported["budgetPeriod"]["month"], "2027-01")
+        self.assertEqual(imported["automaticFrom"], "2026-12")
+        self.assertEqual(imported["budgetHistory"][-1]["plan"]["Sport"], 7000)
+        after = self.post("vault-backup").data
+        self.assertEqual(self.post("state").json, imported)
+        self.assertEqual(self.post("vault-backup").data, after)
+
     def test_second_import_and_reopen_with_zero_amount(self):
         self.unlock()
         self.post("setup")

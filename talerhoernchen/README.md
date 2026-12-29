@@ -2,7 +2,7 @@
 
 Haushaltsbudget, Fixkosten, Sparziele und Kontoprognose in Home Assistant. Die deutschsprachige Oberfläche ist für Handy und Rechner ausgelegt. Händler und Kategorien werden lokal zugeordnet.
 
-**Experimentelle Version 0.5.25** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der optionale FinTS-Abruf ist ab Werk ausgeschaltet und wurde nur simuliert.
+**Experimentelle Version 0.5.26** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der optionale FinTS-Abruf ist ab Werk ausgeschaltet und wurde nur simuliert.
 
 Home Assistant lädt das passende Image für `amd64` oder `aarch64`. Wenn das Image keine gemeinsame FinTS-Produkt-ID enthält, bleibt für den optionalen Bankabruf das Feld für eine eigene Produkt-ID sichtbar.
 
@@ -12,7 +12,7 @@ In der **Übersicht** siehst du, wie viel du bis zum nächsten Hauptgehalt noch 
 
 Das **Monatsbudget** folgt diesem Zeitraum. Bei mehreren Gehältern verteilt die Option **Jeweils nächstes Gehalt** die Kategorienlimits nach Kalendertagen. Unter **Umsätze → Ausgabenzeitraum** siehst du die Buchungen seit Beginn des laufenden Zeitraums.
 
-Im **Monatsplan** bearbeitest du rechts den Gesamtbetrag jeder Kategorie. Tippe auf die Kategorie, um die regelmäßigen Zahlungen zu prüfen. Quartals- und Jahresbeiträge sind nur im fälligen Zeitraum enthalten. Speichere jeden Monatsplan separat mit **Budget übernehmen**.
+Im **Monatsplan** bearbeitest du rechts den Gesamtbetrag jeder Kategorie. Tippe auf die Kategorie, um die regelmäßigen Zahlungen zu prüfen. Quartals- und Jahresbeiträge sind nur im fälligen Zeitraum enthalten. Speichere den ersten Plan mit **Budget übernehmen**. Danach speichert die App den Plan für jeden neuen Zeitraum automatisch. Über **Budget anpassen** kannst du ihn jederzeit ändern.
 
 **Monatsplan → Plan & Ist** vergleicht Gesamtbudget und einzelne Kategorien über sechs oder zwölf Zeiträume. Tippe auf einen Zeitraum und eine Kategorie, um Abweichungen bis zur Buchung nachzuvollziehen.
 

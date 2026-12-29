@@ -691,12 +691,17 @@ article .section {
   grid-template-columns: auto 1fr auto;
   row-gap: 3px;
 }
+.plan .row .spread,
 .row.savingsRow .spread {
-  grid-column: 2;
   flex-wrap: nowrap;
   align-items: baseline;
 }
+.row.savingsRow .spread {
+  grid-column: 2;
+}
+.plan .row .spread > :last-child,
 .savingsRow .spread > :last-child {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .dot,

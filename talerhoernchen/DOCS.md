@@ -68,7 +68,7 @@ Probiere in den Autofill-Einstellungen von Bitwarden die Anzeige als **Pop-up**.
 2. Wähle ein eigenes Tresorpasswort mit mindestens zwölf Zeichen. Verwende dafür auf keinen Fall die Banking-PIN. Sichere das Passwort getrennt vom Gerät.
 3. Wähle **CSV importieren** oder lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Für CSV brauchst du vorher kein Konto anzulegen.
 4. Wähle die Rolle **Haushaltsbudget** für Girokonten, aus denen sich dein Budget zusammensetzt. Separate Rücklagen- und Kinderkonten bleiben außerhalb des verfügbaren Guthabens. Über **Umsätze → Buchung** kannst du auf manuellen Konten Einnahmen und Ausgaben erfassen. Der Kontostand ändert sich um den eingegebenen Betrag.
-5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Mit **Budget übernehmen** speicherst du den Plan für den ausgewählten Monat. Im nächsten Monat kannst du die Grundbeträge als Entwurf weiterverwenden.
+5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Speichere deinen ersten Plan mit **Budget übernehmen**. Ab dann legt die App zu Beginn jedes Budgetzeitraums automatisch einen eigenen Plan an.
 
 ## Umsätze per CSV
 
@@ -295,7 +295,13 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 Bei einer Überschreitung zeigt die App auch, bei welchem Händler die Summe der Einzelkäufe am stärksten gestiegen ist. Grundlage ist der Durchschnitt der drei vorherigen vergleichbaren Zeiträume mit Buchungen und einem Plan für diese Kategorie. Serien bleiben dabei außen vor. Im November der Demo liegen die Ausgaben für **Lebensmittel & Drogerie** mit 862 € um 12 € über Plan. Bei Lidl allein sind es 40 € mehr als im Durchschnitt. Andere Einkäufe können einen Teil davon ausgleichen.
 
-**Monatsplan speichern.** Die App übernimmt die Grundbeträge des Vormonats als bearbeitbaren Entwurf. Bei Lücken siehst du, aus welchem gespeicherten Monat die Beträge stammen. Ohne früheren Plan erstellt die App einen Vorschlag aus deinen Buchungen. Kategorien mit dem Hinweis **Regelmäßig** starten im neuen Entwurf mit der aktuellen Summe dieser Zahlungen. Die fälligen Beiträge für den jeweiligen Zeitraum sind rechts im Gesamtbetrag enthalten. Prüfe die Beträge und wähle **Budget übernehmen**. Bis dahin verwenden Übersicht und Prognose weiter die bisherigen Beträge. Ein später separat gespeicherter Monat behält seine eigenen Beträge.
+**Automatische Übernahme.** Speichere den ersten Monatsplan mit **Budget übernehmen**. Zu Beginn des nächsten Budgetzeitraums übernimmt die App die bisherigen Grundbeträge und speichert den neuen Plan samt Sparraten für **Plan & Ist**. Bei Kategorien mit **Regelmäßig** zählt die aktuelle Summe der zugeordneten Zahlungen. Versicherungen und andere fällige Beiträge sind rechts im Gesamtbetrag des betreffenden Zeitraums enthalten. Für einen bereits gespeicherten Monat bleibt dein eigener Plan bestehen.
+
+Bei Kalendermonaten startet der Plan am Ersten. Bei Gehaltszeiträumen zählt der tatsächliche Gehaltseingang. Wenn zum Beispiel am 22. Dezember das Gehalt für Januar eingeht, startet der Januarplan schon an diesem Tag. Bei kurzen Gehaltszeiträumen über den Monatswechsel legt die App die beiden benötigten Monatspläne an, soweit sie noch fehlen. Die Statistik rechnet die Grundbeträge anteilig nach Tagen.
+
+Ist der Tresor gesperrt, holt die App die Übernahme beim nächsten Öffnen nach. Auch ein bestätigter Import mit mehreren Gehaltseingängen kann fehlende Zeiträume ergänzen. Für übersprungene Zeiträume gelten die zuletzt bekannten Planwerte. Beim ersten Start nach dem Update beginnt die Automatik mit dem laufenden Zeitraum. Frühere Lücken bleiben erhalten.
+
+**Manuell anpassen.** Im Monatsplan siehst du, aus welchem Monat ein Plan automatisch übernommen wurde. Wähle **Budget anpassen**, ändere die Beträge und speichere mit **Budget übernehmen**. Die Statistik berücksichtigt die Änderungen sofort. Das Blättern zwischen Zeiträumen speichert keine Entwürfe. Du kannst einen künftigen Monat auch vorab selbst planen.
 
 Die Statistik vergleicht nur Monate mit einem eigenen gespeicherten Plan. Fehlt der Plan, siehst du die Ist-Werte ohne Abweichung. Ein ausdrücklich gesetztes Limit von 0 € ist dagegen ein Planwert. Ein Strich beim Ist bedeutet, dass es im Zeitraum keine erfassten Buchungen gibt. Unvollständige Importe können den Vergleich verzerren.
 
@@ -361,7 +367,7 @@ Unter **Budget** bearbeitest du rechts den Gesamtbetrag von 500 €. Links siehs
 
 Du kannst auch weniger einplanen, als im Zeitraum fällig ist. Die App zeigt dir die Differenz an. Die Kontoprognose berücksichtigt weiterhin die vollen Abbuchungen. Unter **Plan & Ist** siehst du nach der Buchung, welcher Anteil das Budget übersteigt.
 
-**Beispiel mit zwei Kfz-Versicherungen.** Bestätige beide Verträge mit ihrem jeweiligen Intervall und ordne sie **Mobilität** zu. Bei 200 € Grundbetrag und Beiträgen von 450 € und 350 € stehen im Fälligkeitsmonat rechts **1.000 €** im Eingabefeld. Darin sind beide Beiträge bereits enthalten. Bei einer Werkstattrechnung über 220 € zeigt **Plan & Ist** nach beiden Abbuchungen 1.020 € Ist und markiert 20 € bei der Werkstatt. Im Folgemonat ohne Versicherungsbeitrag startet der Entwurf wieder mit 200 €.
+**Beispiel mit zwei Kfz-Versicherungen.** Bestätige beide Verträge mit ihrem jeweiligen Intervall und ordne sie **Mobilität** zu. Bei 200 € Grundbetrag und Beiträgen von 450 € und 350 € stehen im Fälligkeitsmonat rechts **1.000 €** im Eingabefeld. Darin sind beide Beiträge bereits enthalten. Bei einer Werkstattrechnung über 220 € zeigt **Plan & Ist** nach beiden Abbuchungen 1.020 € Ist und markiert 20 € bei der Werkstatt. Im Folgemonat ohne Versicherungsbeitrag startet der Plan automatisch wieder mit 200 €.
 
 ### Budgetzeitraum und Alltagsbudget
 

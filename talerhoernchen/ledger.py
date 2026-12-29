@@ -721,6 +721,7 @@ def change(data, action, fields, current):
             housing=number(fields["housing"]),
             limits=limits,
         )
+        data.get("automaticBudgets", {}).pop(month, None)
         # A zero submitted by the user overrides the recurring default for this
         # month. Older plans and automatic transfers can also leave empty limits.
         zeros = [key for key, amount in limits.items() if not amount]
