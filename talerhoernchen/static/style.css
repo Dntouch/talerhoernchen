@@ -885,6 +885,7 @@ img.brand {
 .day {
   display: flex;
   flex-direction: column;
+  height: fit-content;
   gap: 4px;
 }
 .budgetDates {
@@ -905,7 +906,6 @@ img.brand {
   color: var(--teal);
 }
 .day .meter {
-  flex: 1;
   min-height: 68px;
 }
 .meter .remaining {

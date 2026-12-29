@@ -1,14 +1,16 @@
 # Talerhörnchen im Vergleich mit YNAB, Zerosum und Actual Budget
 
-**Actual Budget kommt Talerhörnchen am nächsten.** Beide lassen sich lokal betreiben und können mit erwartetem Einkommen planen. Talerhörnchen berechnet aus dem Kontostand, den Zahlungsterminen und den Sparraten, wie viel dir heute und pro Tag bis zum nächsten Gehalt bleibt. Actual bietet mehr Wahlfreiheit bei der Budgetmethode und bei eigenen Auswertungen.
+**Für die Frage „Was kann ich heute ausgeben und was bleibt mir bis zum Gehalt?“ ist Talerhörnchen 0.5.38 meine erste Wahl unter diesen vier Apps.** Es verbindet den tatsächlichen Gehaltseingang, die Fälligkeiten auf den einzelnen Girokonten und das Tagesbudget. Wer ein bestimmtes Guthaben am Monatsende behalten möchte, kann schon vor dem Kauf sehen, wie viel davon übrig bliebe.
+
+Der größte praktische Nachteil ist die Aktualität der Daten. Solange der Bankabruf gesperrt ist, hängt die Prognose davon ab, dass du Umsätze und Kontostände aktuell hältst. **Actual Budget** kommt Talerhörnchen beim lokalen Betrieb am nächsten. **YNAB** und **Zerosum** bieten mehr Möglichkeiten, die künftige Tilgung eines Kredits durchzuspielen.
 
 Bei der **Umschlagmethode** verteilst du das Geld, das du schon hast, auf einzelne Kategorien. So arbeiten [YNAB](https://support.ynab.com/en_us/assigning-future-income-an-overview-BJsTo0jCq) und [Zerosum](https://help.zerosumapp.com/articles/7448430-zero-based-budgeting). In Actual kannst du diese Methode wählen. In Talerhörnchen planst du mit regelmäßigem Einkommen und kannst einen Puffer offenlassen.
 
 | Was ist dir wichtig? | Welche App passt dazu? |
 | --- | --- |
 | Ich will von Gehalt zu Gehalt planen, auch über den Monatswechsel hinweg. | **Talerhörnchen** richtet den [Budgetzeitraum](../talerhoernchen/DOCS.md#budgetzeitraum-und-alltagsbudget) auf Wunsch am tatsächlichen Gehaltseingang aus und schlägt anhand früherer Buchungen Kategorienlimits vor. |
-| Wir wollen gemeinsam jeden verfügbaren Euro verplanen und Kreditkartenzahlungen im Blick behalten. | **YNAB** bietet [bis zu sechs Personen](https://www.ynab.com/pricing) ein gemeinsames Abo. Bei gedeckten Kartenkäufen reserviert es den Betrag automatisch für die [Kreditkartenabrechnung](https://support.ynab.com/en_us/getting-started-credit-cards-in-ynab-H1pdorTTWl). |
-| Wir wollen günstig mit Umschlägen starten und Belege am Handy erfassen. | **Zerosum** bietet [Belegscan, geteilte Budgets und Kreditkartenplanung](https://zerosumapp.com/) auch im Basistarif. Den europäischen Bankabruf gibt es bei Pro. |
+| Ich möchte jeden verfügbaren Euro verplanen und Kreditkartenzahlungen im Blick behalten. | **YNAB** reserviert bei gedeckten Kartenkäufen den Betrag automatisch für die [Kreditkartenabrechnung](https://support.ynab.com/en_us/getting-started-credit-cards-in-ynab-H1pdorTTWl). |
+| Ich möchte günstig mit Umschlägen starten und Belege am Handy erfassen. | **Zerosum** kann auf dem Handy [Betrag, Datum und Händler vom Beleg lesen](https://help.zerosumapp.com/articles/0267935-transactions). Den europäischen Bankabruf über Synci gibt es bei [Pro](https://zerosumapp.com/). |
 | Ich will lokal zwischen zwei Budgetmethoden wählen und eigene Berichte bauen. | **Actual Budget** bietet [Umschläge](https://actualbudget.org/docs/budgeting/), ein [Tracking Budget](https://actualbudget.org/docs/getting-started/tracking-budget/) für erwartete Einnahmen und Ausgaben sowie [eigene Berichte](https://actualbudget.org/docs/reports/custom-reports/). |
 
 ## Reichen 526 € bis zum nächsten Gehalt?
@@ -24,7 +26,21 @@ Am 10. liegen 1.000 € auf dem Girokonto. Am 12. gehen 900 € Miete ab, am 15.
 | **Zerosum** | Im Konto kannst du [wiederkehrende Buchungen](https://help.zerosumapp.com/articles/5351284-scheduled-and-recurring-transactions) bis zu 90 Tage in den laufenden Saldo einrechnen. Die separate [Vermögensprognose](https://help.zerosumapp.com/en/help/articles/1290389-analytics-and-reports) schreibt die bisherige Entwicklung des Nettovermögens fort. |
 | **Actual Budget** | Die [experimentelle Kontoprognose](https://actualbudget.org/docs/experimental/balance-forecast-report/) zeigt geplante Buchungen tageweise für ausgewählte Konten. Mit dem Tracking Budget als Datenquelle zeigt sie Monatswerte für das gesamte Budget. Ein Engpass am 12. ist in dieser Monatsansicht nicht zu sehen. |
 
-Bei **mehreren Girokonten** zeigt Talerhörnchen zusätzlich zum gemeinsamen Saldo den [Tiefstand je Konto](../talerhoernchen/DOCS.md#kauf-durchrechnen-und-einzelkonten-prüfen). So erkennst du, wenn auf dem Mietkonto Geld fehlt. Für geschätzte Alltagsausgaben kannst du das belastete Konto auswählen.
+Bei **mehreren Girokonten** zeigt Talerhörnchen zusätzlich zum gemeinsamen Saldo den [Tiefstand je Konto](../talerhoernchen/DOCS.md#kauf-durchrechnen-und-einzelkonten-prüfen). So erkennst du, wenn auf dem Mietkonto Geld fehlt. Die Vorschau legt variable Ausgaben und Zahlungen ohne bekannte Kontozuordnung zusammen auf ein wählbares Konto. Wer im Alltag mehrere Karten nutzt, sollte diese Annahme prüfen.
+
+## Wie viel bleibt am Monatsende wirklich frei?
+
+In der [Demo](kontoprognose.png) liegen am 27. Dezember 910 € auf dem Girokonto. 40 € fürs Internet und 100 € Sparrate gehen noch ab. Für die verbleibenden fünf Tage stehen im Budget 370 € zur Verfügung.
+
+| Welche Frage stellst du? | Antwort von Talerhörnchen |
+| --- | --- |
+| Was bleibt, wenn ich mein Restbudget vollständig nutze? | **400 €** auf dem Girokonto. Das ist die Budgetlinie. |
+| Was bleibt, wenn ich wie bisher einkaufe? | Die Schätzung erwartet noch 232,15 € für den Alltag und damit **537,85 €** auf dem Girokonto. Die Differenz von 137,85 € zum Plan ist unsicher. |
+| Was davon ist frei verfügbar? | **Nach Reservierungen** zieht virtuelle Rücklagen und bereits für den Folgemonat reserviertes Gehalt ab. In diesem Beispiel ist zum 31. Dezember nichts mehr reserviert. Bei 150 € virtueller Rücklage wären von den 400 € noch 250 € frei. |
+
+Für den [nächsten Budgetzeitraum](../talerhoernchen/DOCS.md#wie-sieht-der-nächste-budgetzeitraum-aus) laufen Budget und Schätzung mit ihrem jeweiligen Vortagessaldo weiter. Ein erkanntes Gehalt kann schon den Zeitraum bestimmen. Als Geldeingang in der Kontoprognose zählt es erst, wenn du die Serie bestätigst.
+
+**Wie belastbar ist die Schätzung?** Talerhörnchen prüft die Alltagsausgaben rückwirkend und vergleicht frühere Kontoprognosen nach 7, 30 und 90 Tagen mit den erfassten Salden. Dafür braucht es dieselben Konten und einen Saldo zum jeweiligen Stichtag. Ob Talerhörnchen genauer vorhersagt als die drei anderen Apps, lässt sich aus diesem Funktionsvergleich nicht ableiten.
 
 ## Passt ein Familienausflug für 200 € noch in den Dezember?
 
@@ -37,11 +53,13 @@ Im [Demohaushalt](desktop.png) sind am 27. Dezember von **525 € für Freizeit 
 | Alltagsbudget pro Tag für die letzten fünf Tage | 74 € | 34 € |
 | Kontostand am 31. Dezember bei unveränderten übrigen Ausgaben | 400 € | 200 € |
 
-Von 910 € Kontostand gehen bis Silvester noch 40 € fürs Internet, 100 € Sparrate und laut Plan 370 € für den Alltag ab. Die Kaufvorschau rechnet den Ausflug zusätzlich ein. Der Ausflug lässt das Konto im Plus, überschreitet aber das Freizeitlimit um **80 €**.
+**Wenn du 400 € auf dem Konto behalten willst, musst du nach dem Ausflug mit 170 € für die übrigen fünf Tage auskommen.** Das sind 34 € pro Tag. Die 200 € in der letzten Tabellenzeile zeigen, was passiert, wenn du zusätzlich zum Ausflug weiterhin die ursprünglichen 370 € ausgibst.
 
 **Wie lässt sich die Lücke schließen?** In [YNAB](https://support.ynab.com/en_us/moving-money-in-your-plan-ryyCKbBJi/), [Zerosum](https://help.zerosumapp.com/articles/0870153-budgets-and-categories) und [Actual Budget mit Umschlägen](https://actualbudget.org/docs/budgeting/) kannst du die übrigen 80 € aus „Mobilität“ direkt nach „Freizeit“ verschieben. Für Fahrten bleibt dann im Dezember nichts übrig.
 
-In Talerhörnchen kannst du den Ausflug unter **Kauf durchrechnen** ausprobieren. Unter [Budget → Restbudget → Budget verschieben](../talerhoernchen/DOCS.md#restbudget-je-kategorie) schiebst du einmalig 80 € von Mobilität zu Freizeit. Damit stehen im Dezember 605 € für Freizeit und 370 € für Mobilität bereit. Die Grundbeträge im Januar bleiben gleich. Übriges Geld bleibt standardmäßig frei. Pro Kategorie kannst du es auch übertragen, einer anderen Kategorie zuweisen oder virtuell sparen.
+In Talerhörnchen kannst du den Ausflug unter **Kauf durchrechnen** ausprobieren. Unter [Budget → Restbudget → Budget verschieben](../talerhoernchen/DOCS.md#restbudget-je-kategorie) schiebst du einmalig 80 € von Mobilität zu Freizeit. Damit stehen im Dezember 605 € für Freizeit und 370 € für Mobilität bereit. Das deckt das Freizeitlimit. Insgesamt bleiben nach dem Kauf weiterhin 170 € im Budget. Die Grundbeträge im Januar bleiben gleich.
+
+Übriges Geld bleibt standardmäßig frei. Pro Kategorie kannst du es auch übertragen, einer anderen Kategorie zuweisen oder virtuell sparen. In Actual werden bei der [Umschlagmethode](https://actualbudget.org/docs/budgeting/) positive Reste fortgeführt. Beim [Tracking Budget](https://actualbudget.org/docs/getting-started/tracking-budget/) entfällt der automatische Übertrag. Weitere Regeln bietet die [experimentelle Budgetautomatik](https://actualbudget.org/docs/experimental/budget-automation/).
 
 ## Was passiert mit Jahresrechnungen und Sonderzahlungen?
 
@@ -57,7 +75,26 @@ Im November der Demo liegen **Lebensmittel & Drogerie mit 862 € um 12 € übe
 
 [YNAB](https://support.ynab.com/en_us/spending-trends-H1inlhzAc) zeigt Ausgabentrends im Web bis zur einzelnen Buchung. [Zerosum](https://help.zerosumapp.com/en/help/articles/1290389-analytics-and-reports) bietet Monatsberichte mit Händlern, Kategorien und Tags sowie eigene Dashboards. [Actual Budget](https://actualbudget.org/) bietet frei konfigurierbare Berichte. Seine [experimentelle Budgetanalyse](https://actualbudget.org/docs/experimental/budget-analysis-report/) stellt geplante und ausgegebene Beträge über mehrere Monate gegenüber.
 
-In Talerhörnchen lassen sich [Einkäufe aufteilen und eigene Auswertungen speichern](../talerhoernchen/DOCS.md#buchung-aufteilen-und-ausgaben-vergleichen). Beim Nettovermögen kannst du [einzelne Kredite und Kreditkarten](../talerhoernchen/DOCS.md#vermögen-kredite-und-kreditkarten) berücksichtigen. Kartenkäufe erfasst du manuell und ordnest die spätere Sammelabbuchung zu.
+In Talerhörnchen lassen sich [Einkäufe aufteilen und eigene Auswertungen speichern](../talerhoernchen/DOCS.md#buchung-aufteilen-und-ausgaben-vergleichen). Eine gespeicherte Ansicht behält ihren festen Zeitraum. Wer etwa jeden Monat automatisch die letzten zwölf Monate je Konto oder Händler vergleichen möchte, hat mit den [dynamischen Zeiträumen und Gruppierungen von Actual](https://actualbudget.org/docs/reports/custom-reports/) mehr Möglichkeiten.
+
+## Wie weit reicht die Kreditverwaltung?
+
+Bei 10.000 € Restschuld, 6 % Sollzins und 350 € Monatsrate zeigt Talerhörnchen nach der ersten Zahlung [geschätzt 9.700 € Restschuld](autokredit.png). Die ganze Rate belastet das Girokonto, 300 € davon senken die Schuld. Im Folgemonat verschiebt sich die Aufteilung auf 48,50 € Zinsen und 301,50 € Tilgung. Du kannst die Bankwerte pro Rate übernehmen.
+
+| App | Was kannst du mit einem Kredit machen? |
+| --- | --- |
+| **Talerhörnchen** | [Abbuchungen einem Kredit zuordnen](../talerhoernchen/DOCS.md#kreditrate-zuordnen), bei Bedarf per Vertragsnummer, und die Restschuld im Nettovermögen verfolgen. Die Ratenserie für die Kontoprognose bestätigst und beendest du separat. Ein Rechner für das voraussichtliche Tilgungsende fehlt. |
+| **YNAB** | Der [Kreditrechner](https://www.ynab.com/blog/ynab-loan-planner) zeigt, wie viel Zeit und Zinsen du mit einer höheren Rate oder einer Sondertilgung sparen könntest. |
+| **Zerosum** | Die [Kreditansicht](https://help.zerosumapp.com/en/help/articles/9843146-accounts-and-transfers) vergleicht Mindestzahlung, bisheriges Zahlungstempo und eigenen Plan. Du kannst eine Zielrate oder ein Wunschdatum ausprobieren und frühere Konditionen hinterlegen. |
+| **Actual Budget** | Eine Hypothek lässt sich als [Konto außerhalb des Budgets](https://actualbudget.org/docs/accounts/) im Vermögen führen. Für laufende [Kreditkarten](https://actualbudget.org/docs/budgeting/credit-cards/) empfiehlt Actual ein Konto im Budget. |
+
+Bei der [Kreditkarte in Talerhörnchen](../talerhoernchen/DOCS.md#kreditkarte-abrechnen) erfasst du die Käufe manuell. Die spätere Sammelabbuchung zählt als Umbuchung. Die Prognose nimmt an, dass beim nächsten Termin der gesamte offene Betrag fällig wird. Bei Teilzahlung oder einem abweichenden Abrechnungsstichtag kann die tatsächliche Abbuchung anders ausfallen.
+
+## Stimmen die Zahlen mit der Bank überein?
+
+Talerhörnchen zeigt den [Stichtag je Konto](../talerhoernchen/DOCS.md#kontostand-und-letzte-aktualisierung) und erkennt unveränderte Buchungen beim [erneuten CSV-Import](../talerhoernchen/DOCS.md#weitere-umsätze-einlesen). Ein gefilterter Export kann trotzdem Buchungen auslassen. Der übernommene Saldo kann also stimmen, während in den Kategorien Ausgaben fehlen.
+
+[YNAB](https://support.ynab.com/en_us/reconciling-accounts-a-guide-BJFE3fHys), [Zerosum](https://help.zerosumapp.com/articles/1621609-reconciling-accounts) und [Actual Budget](https://actualbudget.org/docs/accounts/reconciliation/) haben dafür einen geführten Kontoabgleich. Für Talerhörnchen wäre der wichtigste nächste Schritt, bei zwei passenden Salden die Veränderung mit den dazwischen erfassten Buchungen zu vergleichen und eine ungeklärte Differenz direkt beim Import anzuzeigen.
 
 ## Was brauchst du für einen deutschen Haushalt?
 
@@ -70,4 +107,4 @@ In Talerhörnchen lassen sich [Einkäufe aufteilen und eigene Auswertungen speic
 
 **Home Assistant** ist bei beiden lokalen Lösungen möglich. Talerhörnchen ist als [App mit Ingress](../README.md#in-home-assistant-installieren) ausgelegt. Eine Installation auf Home Assistant OS und ein echter FinTS-Abruf stehen noch aus. Actual verweist auf ein [Community-Add-on für den Server](https://actualbudget.org/docs/install/) und eine separate [Integration für einen bestehenden Server](https://actualbudget.org/docs/community-repos/).
 
-*Stand 29. Dezember 2026. Der Vergleich beschreibt den lokalen Entwicklungsstand von Talerhörnchen. Die Beispiele beruhen auf fiktiven Daten der Demo und der Tests. Die Angaben zu den anderen Apps stammen aus der verlinkten Dokumentation. Preise ohne Aktionen, gegebenenfalls zuzüglich Steuern, Hosting und Bankdiensten. Die Unterstützung einzelner Konten hängt von Bank und Kontoart ab.*
+*Stand 29. Dezember 2026. Vergleich von [Talerhörnchen 0.5.38](https://github.com/Dntouch/talerhoernchen/tree/fc7a1503f95e1fd821199e9e65db00e0cc612ecd) anhand der Demo, der Implementierung und der Tests mit den verlinkten Herstellerangaben der anderen Apps. Preise ohne Aktionen, gegebenenfalls zuzüglich Steuern, Hosting und Bankdiensten. Die Unterstützung einzelner Konten hängt von Bank und Kontoart ab.*

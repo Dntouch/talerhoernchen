@@ -1079,6 +1079,15 @@ def test_future_forecast(page, url):
     for width in (320, 980, 1380):
         page.set_viewport_size({"width": width, "height": 900})
         capture(page, f"next-period-{width}")
+        # A taller plan or payments list must not spread out the categories.
+        assert page.locator(".day").evaluate("""card => {
+            const bounds = node => node.getBoundingClientRect()
+            const heading = card.querySelector('.allowanceHeading')
+            const first = card.querySelector('.meter .grow')
+            const last = card.querySelector('.meter:last-child .grow')
+            return bounds(first).top - bounds(heading).bottom < 32 &&
+                   bounds(card).bottom - bounds(last).bottom < 48
+        }""")
     plot.press("Home")
     assert "27.1.2027" in plot.get_attribute("aria-valuetext")
     assert page.locator(".dayAmounts strong").all_inner_texts() == ["4.055 €", "580 €"]

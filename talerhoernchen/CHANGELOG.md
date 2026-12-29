@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.39
+
+- Im **Alltagsbudget** stehen die Kategorien wieder direkt untereinander. Auch wenn der Monatsplan oder die Liste der geplanten Kontobewegungen länger ist, bleiben die Abstände kompakt. Die Budgetberechnung bleibt unverändert.
+- Der [Vergleich mit YNAB, Zerosum und Actual Budget](../docs/vergleich.md) geht ausführlicher auf die Kontoprognose, die Kreditverwaltung und den Kontoabgleich ein.
+
 ## 0.5.38
 
 - Blättere in der **Übersicht** vor oder wähle in der **Kontoprognose** die Option **Nächster Zeitraum**. Für vollständige Budgetzeiträume innerhalb der nächsten 365 Tage siehst du den prognostizierten Startsaldo, den niedrigsten Tagesendstand und den Betrag nach Reservierungen.
