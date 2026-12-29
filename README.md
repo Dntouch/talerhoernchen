@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.36 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.37 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 

@@ -957,6 +957,65 @@ def test_forecast_model(page, url):
     assert "Sonderausgabe" in page.locator("#bookings").inner_text()
 
 
+def reservations_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    ledger.add_account(data, "Giro", "budget", 55000)
+    data["setup"] = True
+    data["budgets"]["2026-12"] = dict(income=200000, housing=0, fixed=0, limits={})
+    ledger.change(data, "goal", dict(name="Notgroschen", kind="plan", rate=15000, day=30), demo.DAY)
+    ledger.change(data, "goal", dict(name="Depot", kind="plan", rate=5000, account="external", day=29), demo.DAY)
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_forecast_reservations(page, url):
+    page.goto(url + "reservations/")
+    page.wait_for_selector(".forecast")
+    toggle = page.get_by_role("checkbox", name="Linie nach Reservierungen anzeigen")
+    line = page.locator(".plot .availableLine")
+    amount = page.locator(".availableToggle b")
+    plot = page.locator(".forecast .plot")
+    assert toggle.is_checked() and line.is_visible()
+    assert amount.inner_text() == "350 €" and plot.locator(".last").inner_text() == "500 €"
+    # The opening balance already excludes the earmark on the purple line.
+    # The transfer to the separate account changes both lines only once.
+    path = line.get_attribute("d").removeprefix("M").split(" L")
+    assert len(path) == 6 and path[0].split(",")[1] == path[1].split(",")[1]
+    assert float(path[2].split(",")[1]) < float(path[3].split(",")[1])
+    assert float(path[-1].split(",")[1]) == 118
+    toggle.uncheck()
+    assert not line.count()
+    click(page, "go", "forecast")
+    assert not toggle.is_checked()
+    toggle.check()
+    for width in (1380, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert amount.inner_text() == "350 €"
+        capture(page, f"reservations-{width}")
+        plot.press("Home")
+        assert amount.inner_text() == "400 €"
+        assert "Nach Reservierungen 400 €" in plot.get_attribute("aria-valuetext")
+        plot.press("ArrowRight")
+        plot.press("ArrowRight")
+        assert "Depot" in page.locator("#forecastDay").inner_text()
+        assert page.locator(".dayReservations b").all_inner_texts() == ["-150 €", "350 €"]
+        assert page.locator(".dayCursor .availablePoint:visible").count() == 1
+        capture(page, f"reservations-day-{width}")
+        plot.press("Escape")
+    click(page, "horizon", "90")
+    assert amount.inner_text() == "-50 €" and plot.locator(".last").inner_text() == "400 €"
+    assert plot.locator(".zeroLine").count() and not plot.locator(".firstMinus").count()
+    assert not page.locator(".forecast .pill.red").count()
+    plot.press("End")
+    toggle.uncheck()
+    assert not plot.locator(".zeroLine").count()
+    assert plot.get_attribute("aria-valuenow") == "91" and page.locator("#forecastDay").is_visible()
+    toggle.check()
+    assert plot.locator(".zeroLine").count() and amount.inner_text() == "-50 €"
+    capture(page, "reservations-negative")
+
+
 def test_forecast_minus(page, url):
     page.goto(url + "drop/")
     warning = page.locator(".forecast .pill.red")
@@ -965,6 +1024,7 @@ def test_forecast_minus(page, url):
     # Rent makes the estimate negative earlier. The budget line spends
     # the remaining €200 across the 31 days until the next payday.
     assert page.locator(".forecastGrid .big").inner_text() == "1.075 €"
+    assert not page.locator(".availableToggle, .availableLine").count()
     assert page.locator(".axis .negative").inner_text() == "07.01."
     assert page.locator(".plot .firstMinus.red").count() == 1
     assert page.locator(".plot .zeroLine").count() == 1
@@ -988,6 +1048,12 @@ def test_forecast_minus(page, url):
     assert not warning.count()
     assert not page.locator(".zeroLine, .firstMinus, .minusDetails, .budgetLine, .budgetWarning").count()
     assert page.locator(".forecastBudget b").inner_text() == "103,23 €"
+    # A salary held for next month is already part of the total reservation.
+    click(page, "horizon", "90")
+    plot = page.locator(".forecast .plot")
+    plot.click(position={"x": plot.bounding_box()["width"] * (18 + 664 * 32 / 91) / 700, "y": 10})
+    assert "Gehalt für Februar" in page.locator(".dayReservations").inner_text()
+    assert page.locator(".availableToggle b").inner_text() == "1.055 €"
     click(page, "horizon", "365")
     assert "07.01." in warning.inner_text()
     assert "26.01." in page.locator(".forecastBudget").inner_text()
@@ -3046,6 +3112,7 @@ if __name__ == "__main__":
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
                 "/drop": payday_demo(folder, dip=True),
+                "/reservations": reservations_demo(folder),
                 "/forecast-model": create_app(folder, True, True),
                 "/comparison": comparison_demo(folder),
                 "/pending": payday_demo(folder, pending=True),
@@ -3096,6 +3163,7 @@ if __name__ == "__main__":
             test_views(page, url)
             test_forecast_model(page, url)
             test_forecast_comparison(page, url)
+            test_forecast_reservations(page, url)
             test_forecast_minus(page, url)
             test_forecast_days(page, url)
             test_payday(page, url)

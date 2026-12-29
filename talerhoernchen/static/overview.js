@@ -224,38 +224,44 @@ function balanceLines(values, coords, x, zero) {
       vector-effect="non-scaling-stroke" points="${points.join(' ')}"/>`
   )
 }
-function plotScale(balances) {
+// The forecast already includes transfers to other accounts in the balance.
+// Only subtract funds that remain in the household accounts but are earmarked.
+const afterReservations = (point) => point.balance - point.reserved
+let showAvailable = true
+function forecastChart(points) {
+  const balances = [
+    { balance: d.balance, reserved: d.forecast.openingReserved, budgetLeft: d.forecast.budgetLeft },
+    ...points,
+  ]
+  const hasReservations = balances.some((p) => p.reserved > 0)
+  const firstMinus = balances.findIndex((p) => p.balance < 0)
+  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && (p.estimateLeft ?? p.budgetLeft) < 0)
+  return { points, balances, hasReservations, firstMinus, overBudget }
+}
+function plotScale({ balances, hasReservations }) {
   const last = balances.length - 1
-  const low = Math.min(...balances.flatMap((p) => [p.balance, p.highSpending ?? p.balance])),
-    high = Math.max(0, ...balances.flatMap((p) => [p.balance, p.frugal ?? p.balance]))
+  const available = showAvailable && hasReservations ? balances.map(afterReservations) : []
+  const low = Math.min(...available, ...balances.flatMap((p) => [p.balance, p.highSpending ?? p.balance]))
+  const high = Math.max(0, ...balances.flatMap((p) => [p.balance, p.frugal ?? p.balance]))
   const x = (i) => 18 + (664 * i) / last
   const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
   // The leftmost point is the booked balance. Day 1 is today's closing estimate.
   const day = (fraction) => Math.round(((fraction * 700 - 18) * last) / 664)
-  return { low, x, y, day }
+  return { low, x, y, day, available }
 }
-function timeline(balances, firstMinus, overBudget) {
+function plotContent({ balances, firstMinus, overBudget }, scale) {
   const values = balances.map((x) => x.balance)
   const last = values.length - 1
-  const { low, x, y } = plotScale(balances)
+  const { low, x, y, available } = scale
   const zero = low < 0 ? y(0) : 138
   const coords = values.map((v, i) => [x(i), y(v)].join(','))
   const estimate = balances.map((p, i) => [x(i), y(p.estimateBalance ?? p.balance)].join(','))
   const band = (key) => estimate.concat(
     balances.map((p, i) => [x(i), y(p[key] ?? p.balance)].join(',')).reverse()
   ).join(' ')
-  // Give the first negative date priority over nearby ticks on small screens.
-  const ticks = last <= 5 ? values.map((_, i) => i) : [1, 2, 3].map((f) => Math.round((f * last) / 4))
-  const indices = []
-  for (const i of [firstMinus, 0, last, ...ticks]) {
-    if (i >= 0 && indices.every((j) => Math.abs(j - i) >= last / 5)) indices.push(i)
-  }
-  indices.sort((a, b) => a - b)
   const markers = new Set([0, last])
   if (firstMinus >= 0) markers.add(firstMinus)
-  return h`<div class="plot ${low < 0 ? 'withMinus' : ''}" tabindex="0" role="slider"
-      aria-label="Tag der Kontoprognose" aria-controls="forecastDay" aria-valuemin="1" aria-valuemax="${last}"
-      aria-valuenow="1" aria-valuetext="${long(balances[1].date)}">
+  return h`
     ${[0, last].map((i) => h`<strong class="${i ? 'last' : 'first'} ${values[i] < 0 ? 'negative' : ''}" style="top:${y(values[i]) / 1.4}%">${euro(values[i])}</strong>`)}
     <svg viewBox="0 0 700 140" preserveAspectRatio="none" aria-hidden="true">
       <polygon class="frugalBand" fill="#bef2d9" points="${band('frugal')}"/>
@@ -264,14 +270,34 @@ function timeline(balances, firstMinus, overBudget) {
         fill="none" stroke-width="2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`}
       ${low < 0 && h`<line class="zeroLine" y1="${zero}" y2="${zero}" x2="700" stroke="#8594a6" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`}
       ${overBudget > 0 && h`<line class="budgetLine" data-day="${overBudget}" x1="${x(overBudget)}" x2="${x(overBudget)}" y1="27" y2="140" stroke="#c97500" stroke-dasharray="4 3" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+      ${available.length > 0 && h`<path class="availableLine" d="M${available.map((v, i) => [x(i), y(v)].join(',')).join(' L')}"
+        fill="none" stroke="var(--available)" stroke-width="2.5" stroke-dasharray="9 3 2 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`}
       <g fill="none" stroke-width="3" stroke-linecap="round">
         ${balanceLines(values, coords, x, zero)}
       </g>
     </svg>
     ${low < 0 && h`<span class="zeroLabel" style="top:${zero / 1.4}%">0 €</span>`}
+    ${available.length > 0 && balances[last].reserved > 0 && h`<i class="availablePoint" data-day="${last}" style="left:${x(last) / 7}%;top:${y(available[last]) / 1.4}%"></i>`}
     ${Array.from(markers, (i) => h`<i class="${values[i] < 0 ? 'red' : ''} ${i === firstMinus ? 'firstMinus' : ''}" data-day="${i}" style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
-    <span class="dayCursor" hidden><i></i></span>
+    <span class="dayCursor" hidden><i></i><i class="availablePoint" hidden></i></span>`
+}
+function timeline({ balances, firstMinus, overBudget, hasReservations }) {
+  const last = balances.length - 1
+  // Give the first negative date priority over nearby ticks on small screens.
+  const ticks = last <= 5 ? balances.map((_, i) => i) : [1, 2, 3].map((f) => Math.round((f * last) / 4))
+  const indices = []
+  for (const i of [firstMinus, 0, last, ...ticks]) {
+    if (i >= 0 && indices.every((j) => Math.abs(j - i) >= last / 5)) indices.push(i)
+  }
+  indices.sort((a, b) => a - b)
+  return h`<div class="plot" tabindex="0" role="slider"
+      aria-label="Tag der Kontoprognose" aria-controls="forecastDay" aria-valuemin="1" aria-valuemax="${last}"
+      aria-valuenow="1" aria-valuetext="${long(balances[1].date)}">
   </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" data-day="${i}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : 'Saldo'}</span>`)}</div>
+  ${hasReservations && h`<label class="availableToggle">
+    <input type="checkbox" aria-label="Linie nach Reservierungen anzeigen" ${checked(showAvailable)}>
+    <span>Nach Reservierungen</span><b></b>
+  </label>`}
   <button type="button" class="dayHint" aria-controls="forecastDay">${icon('calendar-days', 16)} Tagesdetails anzeigen</button>
   <section id="forecastDay" hidden aria-label="Tagesprognose" aria-live="polite">
     <div class="dayNav">
@@ -312,6 +338,11 @@ function dayDetails(point) {
           : h`<b>Gehalt ausstehend</b>`}
       </div>
     </div>
+    ${point.reserved > 0 && h`<div class="dayReservations">
+      ${point.reserved > point.salaryHeld && h`<div class="spread wrap">Virtuelle Reservierungen<b>${euro(-point.reserved + point.salaryHeld)}</b></div>`}
+      ${point.salaryHeld > 0 && h`<div class="spread wrap">${salaryLabel(point.date)}<b>${euro(-point.salaryHeld)}</b></div>`}
+      <div class="spread wrap">Nach Reservierungen<b class="${afterReservations(point) < 0 ? 'negative' : ''}">${euro(afterReservations(point))}</b></div>
+    </div>`}
     ${scenarios(point)}
     <b>Geplante Buchungen</b>
     ${events.map((e) => h`<div class="dayFlow">${icon(flowIcons[e.kind], 17)}
@@ -322,28 +353,58 @@ function dayDetails(point) {
       <b>${euro(point.variable)}</b>${icon('chevron-right', 16)}`, 'dayFlow dayEstimate', point.date)}`
 }
 
-function bindTimeline(points) {
+function bindTimeline(chart) {
   const plot = $('.forecast .plot')
   if (!plot) return
-  const { x, y, day } = plotScale([{ balance: d.balance }, ...points])
-  const cursor = $('.dayCursor')
+  const { balances, points } = chart
+  const toggle = $('.availableToggle input')
+  let scale
   const panel = $('#forecastDay')
   const hint = $('.dayHint')
   const prev = $('.prevDay')
   const next = $('.nextDay')
   let index = 1
+  function draw() {
+    scale = plotScale(chart)
+    plot.classList.toggle('withMinus', scale.low < 0)
+    plot.innerHTML = plotContent(chart, scale)
+    updateCursor()
+  }
+  function updateCursor() {
+    const point = balances[index]
+    const { x, y, available } = scale
+    const cursor = $('.dayCursor')
+    cursor.hidden = panel.hidden
+    cursor.style.left = x(index) / 7 + '%'
+    cursor.firstElementChild.classList.toggle('red', point.balance < 0)
+    cursor.firstElementChild.style.top = y(point.balance) / 1.4 + '%'
+    const marker = cursor.lastElementChild
+    marker.hidden = !available.length || !point.reserved
+    if (!marker.hidden) marker.style.top = y(available[index]) / 1.4 + '%'
+    plot.setAttribute('aria-valuenow', index)
+    plot.setAttribute('aria-valuetext', long(point.date) + ' · Kontostand ' + euro(point.balance) +
+      (available.length ? ' · Nach Reservierungen ' + euro(available[index]) : ''))
+    if (toggle) {
+      const selected = panel.hidden ? points.at(-1) : point
+      const value = $('.availableToggle b')
+      value.textContent = euro(afterReservations(selected))
+      value.classList.toggle('negative', afterReservations(selected) < 0)
+      $('.availableToggle span').textContent = 'Nach Reservierungen am\u00a0' + short(selected.date)
+    }
+  }
+  if (toggle) toggle.onchange = () => {
+    showAvailable = toggle.checked
+    draw()
+  }
+  draw()
   function selectDay(value, reveal = true) {
     const target = Math.max(1, Math.min(points.length, value))
     if (!panel.hidden && target === index) return
     index = target
     const point = points[index - 1]
-    cursor.style.left = x(index) / 7 + '%'
-    cursor.firstElementChild.classList.toggle('red', point.balance < 0)
-    cursor.firstElementChild.style.top = y(point.balance) / 1.4 + '%'
-    cursor.hidden = panel.hidden = false
+    panel.hidden = false
     hint.hidden = true
-    plot.setAttribute('aria-valuenow', index)
-    plot.setAttribute('aria-valuetext', long(point.date) + ' · ' + euro(point.balance))
+    updateCursor()
     prev.disabled = index === 1
     next.disabled = index === points.length
     $('.dayNav b').textContent = new Date(point.date + 'T12:00:00').toLocaleDateString('de-DE', {
@@ -353,13 +414,14 @@ function bindTimeline(points) {
     if (reveal) panel.scrollIntoView({ block: 'nearest' })
   }
   function hideDay() {
-    cursor.hidden = panel.hidden = true
+    panel.hidden = true
+    updateCursor()
     hint.hidden = false
     plot.focus({ preventScroll: true })
   }
   function dayAt(event) {
     const box = plot.getBoundingClientRect()
-    return day((event.clientX - box.left) / box.width)
+    return scale.day((event.clientX - box.left) / box.width)
   }
   plot.onclick = (event) => selectDay(event.target.dataset.day ?? dayAt(event))
   let start
@@ -417,7 +479,8 @@ function minusDetails(point, previous) {
     <small>${previous.date ? 'Vortag' : 'Letzter Saldo'} ${euro(previous.balance)} · ${changes.join(' · ')}</small>
   </div>`
 }
-function forecastCard(points) {
+function forecastCard(chart) {
+  const { points, balances, firstMinus } = chart
   const last = points.at(-1)
   if (!last)
     return h`<article class="forecast">
@@ -425,9 +488,6 @@ function forecastCard(points) {
       <p>Das erwartete Gehalt steht noch aus. Nach dem Eingang berechnen wir das neue Zeitraumende.</p>
       ${btn('go', 'Prognose bis Monatsende', 'secondary', 'forecast')}
     </article>`
-  const balances = [{ balance: d.balance, budgetLeft: d.forecast.budgetLeft }, ...points]
-  const firstMinus = balances.findIndex((p) => p.balance < 0)
-  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && (p.estimateLeft ?? p.budgetLeft) < 0)
   const gap = bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const accounts = household()
@@ -443,7 +503,7 @@ function forecastCard(points) {
       h`<div class="line"><span class="pill ${warning ? 'red' : gap < 0 ? 'orange' : 'green'}">
       ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${status}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
     )}
-    ${timeline(balances, firstMinus, overBudget)}
+    ${timeline(chart)}
     ${scenarios(last, points)}
     ${ui.page === 'forecast' && firstMinus > 0 && minusDetails(balances[firstMinus], balances[firstMinus - 1])}
     <div class="legend">${sums.filter(([k, v]) => v || !['income', 'recurring'].includes(k)).map(([k, v]) => {
@@ -704,7 +764,7 @@ actions.budgetUpdate = () => {
 
 pages.home = () => {
   const past = !!d.budgetPeriod.offset
-  const points = forecastPoints()
+  const chart = forecastChart(forecastPoints())
   const available = d.allowance
   const pending = budgetRows().filter((r) => r.household && r.cents < 0 && !r.category && !r.goal)
   const ranked = ranking().slice(0, 5)
@@ -714,7 +774,7 @@ pages.home = () => {
     ${budgetUpdateBanner()}
     ${watchBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
-    ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available, points.at(-1))}
+    ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available, chart.points.at(-1))}
     ${!past && paydayCard()}
     <div class="homegrid">
       ${
@@ -733,7 +793,7 @@ pages.home = () => {
             ['Alltagsausgaben', sum(Object.values(d.spending))],
             ['Gespart', totals.saved],
           ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
-          : forecastCard(points)
+          : forecastCard(chart)
       }
       <article class="plan">${header('Monatsplan', h`<div class="line">${historyButton()}${ib('go', 'chevron-right', 'Details zu Monatsplan', 'budget')}</div>`)}${draftHint()}${d.budgetPeriod.prorated && h`<small>Anteiliges Grundbudget und alle fälligen Zahlungen</small>`}${planRows()}</article>
       ${allDay(available)}
@@ -749,7 +809,7 @@ pages.home = () => {
         ${d.accounts.some((a) => !a.iban) && btn('newBooking', h`${icon('plus')} Buchung erfassen`, 'secondary full')}
       </article>
     </div>`
-  bindTimeline(points)
+  bindTimeline(chart)
 }
 actions.today = () => actions.budgetStep(0)
 actions.budgetStep = async (step) => {
@@ -776,19 +836,20 @@ pages.forecast = () => {
   ]
   const horizon = horizons.some(([key]) => key === ui.sub) ? ui.sub : horizons[0][0]
   const points = forecastPoints(horizon)
+  const chart = forecastChart(points)
   const last = points.at(-1)
   const events = d.forecast.events.filter((e) => e.date <= last.date)
   const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
   const virtual = last.reserved - last.salaryHeld
   const buffer = activeBuffer()
-  const after = last.balance - last.reserved
+  const after = afterReservations(last)
   const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date)
   getMain().innerHTML = h`${title(
     'Kontoprognose',
     h`<div class="seg">${horizons.map(([key, name]) => btn('horizon', name, key === horizon ? 'chosen' : '', key))}</div>`,
     'home',
   )}
-    <div class="grid forecastGrid">${forecastCard(points)}
+    <div class="grid forecastGrid">${forecastCard(chart)}
     <article>${header('Prognose für den ' + long(last.date))}
       <div class="spread wrap"><strong class="big ${last.balance < 0 ? 'negative' : ''}">${euro(last.balance)}</strong>
         <small>${household().length > 1 ? 'Kontostand Haushalt' : 'Kontostand'}</small></div>
@@ -816,7 +877,7 @@ pages.forecast = () => {
     <article>${header('Geplante Kontobewegungen', stamp())}
     ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${paymentDate(e)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
     ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
-  bindTimeline(points)
+  bindTimeline(chart)
   bindBreakdown()
   bindAccounts(points)
 }

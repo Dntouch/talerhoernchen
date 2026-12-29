@@ -392,7 +392,9 @@ export function forecastDetails(points) {
     <details>
       <summary>Wie entstehen die Szenarien?</summary>
       <p>Mit Budget zeigt die durchgezogene Linie den Plan, die blau gestrichelte die Schätzung. Ohne Plan folgt die Hauptlinie der Schätzung. Die grüne und die orange Fläche zeigen geringere und höhere Ausgaben rund um die Schätzung.
-      </p>${bandExplanation(model)}
+      </p>
+      ${(d.forecast.openingReserved > 0 || points.some((p) => p.reserved > 0)) && h`<p>Die violette Linie zeigt, wie viel vom prognostizierten Kontostand nach Reservierungen bleibt. Abgezogen werden virtuelle Sparbeträge und gegebenenfalls bereits für den Folgemonat reserviertes Gehalt. Tippe auf einen Tag, um die Beträge zu sehen.</p>`}
+      ${bandExplanation(model)}
       <p>Der Abstand bleibt auf die geschätzten variablen Ausgaben begrenzt. Die orange Fläche ist keine Untergrenze. Der tatsächliche Kontostand kann darunter liegen.</p>
     </details>
     ${accuracyPanel()}

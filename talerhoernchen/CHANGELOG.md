@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.37
+
+- Die **Kontoprognose** zeigt mit einer violetten Linie, wie viel nach virtuellen Reservierungen und bereits für den Folgemonat zurückgelegtem Gehalt bleibt. Über **Nach Reservierungen** kannst du die Linie in der Übersicht und der Kontoprognose ein- und ausblenden.
+- Wähle einen Tag aus, um den prognostizierten Kontostand, die einzelnen Abzüge und den verfügbaren Betrag zu sehen. Wenn die Reservierungen den Kontostand übersteigen, zeigt die violette Linie den Fehlbetrag. Die rote Kontowarnung richtet sich weiterhin nach dem erwarteten Kontostand.
+
 ## 0.5.36
 
 - Unter **Fixkosten** kannst du nach Namen, Kategorien, Buchungstexten und Notizen suchen und nach Frequenz filtern. Die Liste zeigt gebuchte und offene Termine im laufenden Budgetzeitraum getrennt an.

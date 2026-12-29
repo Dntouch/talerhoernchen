@@ -444,6 +444,10 @@ Die **durchgezogene Linie** zeigt den Kontostand, wenn du dein restliches Budget
 
 Die **blau gestrichelte Linie** zeigt die Schätzung aus den bisherigen Einkäufen und den Monatslimits. Sie kann über das Budget hinausgehen. Ohne gespeicherten oder fortgeführten Plan oder bei ausstehendem Gehalt ohne bekanntes Zeitraumende folgt die Hauptlinie der Schätzung.
 
+Die **violette Linie** zeigt, wie viel vom prognostizierten Kontostand nach Reservierungen bleibt. Bei 500 € Kontostand und 150 € für einen virtuellen Notgroschen sind das 350 €. Gehalt, das bereits für den Folgemonat reserviert ist, wird ebenfalls abgezogen. Überweisungen auf separate Sparkonten sind schon im Kontostand enthalten. Ein negativer Wert auf der violetten Linie bedeutet, dass die Reservierungen den prognostizierten Kontostand übersteigen.
+
+Sobald im gewählten Zeitraum Geld reserviert ist, kannst du die Linie in der Übersicht und in der Kontoprognose über **Nach Reservierungen** ein- und ausblenden. Der Betrag daneben gilt für den letzten Tag der Prognose. Wenn du einen Tag auswählst, siehst du den Betrag für diesen Tag und die einzelnen Abzüge in den Tagesdetails.
+
 Tippe auf **Variable Ausgaben** unter der Kurve oder in den Tagesdetails. Du siehst [Budget und Schätzung je Kategorie](../docs/variable-ausgaben.png) für genau die gewählten Tage. Öffne eine Kategorie für die Rechnung. Bei der Schätzung findest du größere Käufe, die laufende Anpassung und die Monatsberechnung mit den Vorjahreswerten. **Laufende Käufe der letzten 90 Tage** zeigt die berücksichtigten Einkäufe je Monat und den Durchschnitt pro erfasstem Tag. Das hilft, ungewöhnlich teure Wochen einzuordnen. Die Posten aus **Aus Monatslimits** sind getrennt aufgeführt.
 
 #### Start mit oder ohne Import

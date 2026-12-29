@@ -437,6 +437,7 @@ article .section {
   grid-column: span 2;
 }
 .forecast {
+  --available: #7142b7;
   display: flex;
   flex-direction: column;
 }
@@ -574,6 +575,62 @@ article .section {
 }
 .plot .firstMinus {
   box-shadow: 0 0 0 2px white, 0 0 0 5px #ce48413d;
+}
+.plot .availablePoint {
+  width: 9px;
+  height: 9px;
+  background: var(--available);
+  box-shadow: 0 0 0 2px white;
+}
+.availableToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #f3edfc;
+  color: #583197;
+  cursor: pointer;
+  font-size: .9rem;
+  font-weight: 550;
+}
+.availableToggle input[type='checkbox'] {
+  accent-color: var(--available);
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+}
+.availableToggle span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.availableToggle span::before {
+  content: '';
+  display: inline-block;
+  width: 23px;
+  height: 3px;
+  vertical-align: middle;
+  margin-right: 6px;
+  background: repeating-linear-gradient(to right, var(--available) 0 9px, transparent 9px 12px,
+    var(--available) 12px 14px, transparent 14px 17px);
+}
+.availableToggle:has(input:not(:checked)) {
+  background: #f2f5f8;
+  color: var(--sub);
+  --available: #8995a5;
+}
+.dayReservations {
+  margin: 0 0 10px;
+  font-size: .87rem;
+  color: var(--sub);
+}
+.dayReservations > div:last-child {
+  margin-top: 3px;
+  font-weight: 650;
+  color: #583197;
 }
 .plot strong {
   position: absolute;
