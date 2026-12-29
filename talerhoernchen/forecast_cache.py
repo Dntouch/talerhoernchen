@@ -5,7 +5,7 @@ import json
 from datetime import date
 
 # Bump when a stored test, predictor or input contract changes.
-VERSION = 1
+VERSION = 2
 FIELD = "forecastLearning"
 
 

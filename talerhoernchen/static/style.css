@@ -3039,3 +3039,20 @@ main > .watchBanner {
 .replayGrid > div { background: #f0f6fa; padding: 12px; border-radius: 10px; }
 .replayGrid b { font-size: 1.24rem; }
 .replayRows { max-height: 360px; overflow-y: auto; margin: 8px 0; }
+.replayRows:has(details[open]) { max-height: 70vh; }
+.methodWindows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 8px;
+}
+.methodWindows > div, .monthTest { padding: 12px; background: #f0f6fa; border-radius: 10px; }
+.methodWindows span { display: block; color: var(--sub); margin-top: 5px; font-size: .9rem; }
+#forecastReplay .accuracyRow { border-bottom: 0; margin: 0; padding: 0; }
+#forecastReplay .accuracyRow summary span + span { float: right; color: var(--ink); }
+#forecastReplay .accuracyRow summary::after { content: ''; display: block; clear: both; }
+#forecastReplay .accuracyRow[open] { padding-bottom: 10px; }
+.categoryError { padding: 9px 0; border-top: 1px solid var(--line); font-size: .92rem; }
+.categoryError:last-child { padding-bottom: 0; }
+@media (max-width: 520px) {
+  #forecastReplay .accuracyRow summary span + span { display: block; float: none; padding-left: 1.15em; }
+}

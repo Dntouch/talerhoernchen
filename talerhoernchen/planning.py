@@ -929,7 +929,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
                    [date.fromisoformat(d) for d in dates[-1:] + future if d >= current.isoformat()])
     history = forecasting.sample(rows, current, variable, paydays, learning=learning)
     forecasting.measured_bands(history, data, current)
-    shaped = any(p["shape"] != "flat" for p in history["profiles"])
+    shaped = any(p["shape"] != "flat" or p["plans"] for p in history["profiles"])
     estimates = {}
 
     def discretionary(day):
@@ -942,7 +942,8 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         daily = estimates[month].pop("daily")
         # A learned pattern follows the calendar. For a uniform rate start
         # rounding from today, so even a short projection gets the right cents.
-        return iter(daily[day.day - 1:] if shaped else daily)
+        adjusted = any(g["adjustment"] for g in estimates[month]["groups"])
+        return iter(daily[day.day - 1:] if shaped or adjusted else daily)
 
     daily = discretionary(current)
     monthly = estimates[month_of(current)]["total"]

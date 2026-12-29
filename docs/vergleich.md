@@ -35,9 +35,9 @@ Im [Demohaushalt](desktop.png) sind am 27. Dezember von **525 € für Freizeit 
 | Freizeit & Alltag am 27. Dezember | 120 € | −80 € |
 | Alltagsbudget insgesamt am 27. Dezember | 370 € | 170 € |
 | Alltagsbudget pro Tag für die letzten fünf Tage | 74 € | 34 € |
-| Geschätzter Kontostand am 31. Dezember | 479,86 € | 279,86 € |
+| Geschätzter Kontostand am 31. Dezember | 537,85 € | 337,85 € |
 
-Von 910 € Kontostand gehen bis Silvester noch 40 € fürs Internet, 100 € Sparrate und geschätzt 290,14 € für den Alltag ab. Der Ausflug lässt das Konto im Plus, überschreitet aber das Freizeitlimit um **80 €**.
+Von 910 € Kontostand gehen bis Silvester noch 40 € fürs Internet, 100 € Sparrate und geschätzt 232,15 € für den Alltag ab. Der Ausflug lässt das Konto im Plus, überschreitet aber das Freizeitlimit um **80 €**.
 
 **Wie lässt sich die Lücke schließen?** In [YNAB](https://support.ynab.com/en_us/moving-money-in-your-plan-ryyCKbBJi/), [Zerosum](https://help.zerosumapp.com/articles/0870153-budgets-and-categories) und [Actual Budget mit Umschlägen](https://actualbudget.org/docs/budgeting/) kannst du die übrigen 80 € aus „Mobilität“ direkt nach „Freizeit“ verschieben. Für Fahrten bleibt dann im Dezember nichts übrig.
 

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.5.33
+
+- Die **Kontoprognose** vergleicht die Kategorieprognosen mit der Kurzfristprognose über die letzten 3, 6 und 12 Monate. Die genauere Methode bekommt mehr Gewicht. Liegen beide wiederholt zu hoch oder zu niedrig, korrigiert die App die Schätzung der laufenden Ausgaben um bis zu 8 %.
+- Regelmäßige größere Käufe erhalten einen voraussichtlichen Termin. Für unregelmäßige Anschaffungen schätzt die App einen Monatsdurchschnitt. Einzelne außergewöhnlich hohe Ausgaben bleiben aus der Hochrechnung heraus.
+- Ab sieben abgeschlossenen Tagen kann die App die laufenden Ausgaben für den Restmonat um bis zu 15 % anpassen. Sie berücksichtigt dabei typische Einkaufstage, Gehaltstermine und Tankabstände.
+- Im **Rücktest der Alltagsausgaben** kannst du jeden Monat öffnen. Dort siehst du die Gewichtung und die Abweichungen je Kategorie, beginnend mit der größten.
+- Beim ersten Öffnen nach dem Update berechnet die App den Lernstand aus deinen vorhandenen Buchungen einmal neu. Anschließend verwendet sie die gespeicherten Ergebnisse im verschlüsselten Tresor weiter.
+
 ## 0.5.32
 
 - Die **Kontoprognose** speichert Monatstests, Kategoriegewichte und Prognosefehler im verschlüsselten Tresor. Beim ersten Öffnen nach dem Update baut die App den Lernstand aus den vorhandenen Buchungen auf. Danach verwendet sie ihn auch nach einem Neustart weiter.

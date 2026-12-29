@@ -378,7 +378,7 @@ def test_views(page, url):
                     "910 €",
                     "5.500 €",
                     "370 €",
-                    "479,86 €",
+                    "537,85 €",
                 ]
                 assert "08:15" in page.locator(".balanceTile").inner_text()
                 click(page, "balances")
@@ -788,13 +788,21 @@ def test_forecast_model(page, url):
     click(page, "horizon", "365")
     model = page.locator("#forecastModel")
     assert "Selbstkalibriert" in model.locator(".learningStatus").inner_text()
-    model.locator("#forecastReplay summary").click()
+    model.locator(".householdMethods summary").click()
+    assert "Letzte 3 Monate" in model.locator(".methodWindows").inner_text()
+    model.locator("#forecastReplay > summary").click()
     assert model.locator(".replayRows .accuracyRow").count() == 9
     assert "Kurzfristprognose" in model.locator(".replayGrid").inner_text()
+    latest = model.locator(".replayRows .accuracyRow").first
+    latest.locator("summary").click()
+    assert latest.locator(".categoryError").count() > 1
+    assert "Gebucht" in latest.locator(".categoryError").first.inner_text()
+    assert "zu hoch" in latest.inner_text() or "zu niedrig" in latest.inner_text()
     model.get_by_text("Berechnung nach Kategorien", exact=True).click()
     model.locator("select").select_option("2027-01")
     model.locator(".modelGroup > summary").filter(has_text="Mobilität").click()
     assert "Tanken" in model.inner_text()
+    assert "Größerer Kauf" in model.inner_text()
     model.locator(".methodScores summary").filter(has_text="Tanken").click()
     assert "mittlere Abweichung" in model.inner_text()
     model.get_by_text("Wie entstehen die drei Szenarien?", exact=True).click()

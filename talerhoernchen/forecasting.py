@@ -6,7 +6,9 @@ from math import sqrt
 from statistics import median, stdev
 
 import calibration as cal
+import forecast_adjustments as adjust
 import forecast_cache as cache
+import large_purchases
 from merchants import normalize
 
 WINDOWS = (90, 30, 7)
@@ -43,12 +45,6 @@ def outlier_limit(purchases):
         typical = median(amounts)
         deviation = median(abs(value - typical) for value in amounts)
         limit = max(2000, 3 * typical, typical + 4.5 * deviation)
-    # A second similar purchase on a different day supports a higher ceiling.
-    # Only examine neighbours, even with large statement imports.
-    large = sorted((-r["cents"], r["date"]) for r in purchases if -r["cents"] > limit / 1.2)
-    for (a, first), (b, second) in zip(large, large[1:]):
-        if first != second and b <= 1.2 * a:
-            limit = max(limit, b)
     return limit
 
 
@@ -69,37 +65,40 @@ def base_rate(totals, days, origin, category, is_fuel, rare):
     return sum(w * v for w, v in zip(WEIGHTS, rates)), dict(details, method="weighted")
 
 
-def purchase_totals(key, purchases, excluded=None, rule=None):
-    """Rebuild display details from live rows, even when reusing the learned filter."""
+def purchase_totals(key, purchases, dates, origin, excluded=None, rule=None):
+    """Keep normal purchases, predictable extras and one-off exclusions separate."""
     if rule is None:
         limit = outlier_limit([row for _, row in purchases])
-        regular = {d for d, row in purchases if -row["cents"] <= limit}
-        repeated = len({d.month for d in regular}) < len({(d.year, d.month) for d in regular})
-        rule = [limit, key[3] and len(regular) < 3 and not repeated]
-    limit, infrequent = rule
+        rule = large_purchases.classify(purchases, dates, limit, key[3], origin)
     totals = Counter()
+    activity = set()
     for day, row in purchases:
-        if -row["cents"] > limit or infrequent:
+        amount = -row["cents"]
+        if any(plan["low"] <= amount <= plan["high"] for plan in rule["plans"]):
+            activity.add(day)
+        elif rule["rare"] or (amount > rule["limit"] and
+                             not any(low <= amount <= high for low, high in rule["ordinary"])):
             if excluded is not None:
-                excluded.append(exception(row, "outlier", int(limit)) if -row["cents"] > limit
+                excluded.append(exception(row, "outlier", int(rule["limit"])) if amount > rule["limit"]
                                 else exception(row, "rare"))
         else:
-            totals[day] -= row["cents"]
-    return totals, rule
+            totals[day] += amount
+            activity.add(day)
+    return totals, activity, rule
 
 
-def fit(key, totals, origin, dates, paid, scores, timing, complete):
+def fit(key, totals, origin, dates, paid, scores, timing, complete, activity, plans):
     """Fit exclusively to the prefix available at this origin."""
-    if not totals:
+    if not activity:
         return None
 
     category, assigned, is_fuel, rare = key
     base, details = base_rate(totals, dates, origin, category, is_fuel, rare)
-    first = min(totals).replace(day=1)
+    first = min(totals or activity).replace(day=1)
     # A new category in an established household still starts in short mode.
     history = [d for d in dates if d >= first]
     values, change = cal.rates_by_month(totals, history, origin, base)
-    annual = "year" in values and len({d.month for d in totals}) == 1 and len({d.year for d in totals}) > 1
+    annual = any(p["every"] == 12 for p in plans)
     by_month = Counter()
     for d, amount in totals.items():
         by_month[d.replace(day=1)] += amount
@@ -112,14 +111,12 @@ def fit(key, totals, origin, dates, paid, scores, timing, complete):
     eligible = [k for k in options if k in timing_scores and timing_scores[k]["count"] >= cal.MIN_TESTS
                 and timing_scores[k]["skill"] > .03]
     shape = max(eligible, key=lambda k: timing_scores[k]["skill"], default="flat")
-    return dict(category=category, assignedBucket=assigned, totals=totals, **details, values=values,
+    return dict(category=category, assignedBucket=assigned, totals=totals, plans=plans, **details, values=values,
                 seasons=seasons, annual=annual, scores=scores.summary(), change=change, shape=shape, options=options,
                 timingScores=timing_scores)
 
 
 def method_weights(profile, methods, seasonal):
-    if profile["annual"] and profile["scores"].get("recent", {}).get("count", 0) < cal.MIN_TESTS:
-        return {"year": 50, "season": 50} if seasonal else {"year": 100}
     return cal.combine(methods, profile["scores"], len(seasonal))
 
 
@@ -144,25 +141,28 @@ def replay_month(key, purchases, origin, dates, paid, scores, timing, complete, 
     previous = [(d, row) for d, row in purchases if dates[0] <= d < origin]
     if not previous:
         return None
-    totals, _ = purchase_totals(key, previous)
-    profile = fit(key, totals, origin, dates, paid, scores, timing, complete)
+    totals, activity, rule = purchase_totals(key, previous, dates, origin)
+    profile = fit(key, totals, origin, dates, paid, scores, timing, complete, activity, rule["plans"])
     if not profile:
         return None
     # Store all three predictions now. A 90-day comparison can become
     # observable much later, without fitting this origin again.
-    forecast = []
+    forecast, short, extras = [], [], []
     while len(forecast) < max(HORIZONS):
         month = origin + len(forecast) * cal.DAY
         rate, _, methods, pattern = prediction(profile, month, paid)
         if not forecast:
             month_rates = methods
         forecast.extend(cal.allocate(round(rate * len(pattern)), pattern))
+        short.extend(cal.allocate(round(methods["recent"] * len(pattern)), pattern))
+        extras.extend(large_purchases.path(profile["plans"], month))
 
     target = cal.month_days(origin)
+    special = sum(extras[:len(target)])
     outcomes = [actual[d] for d in target]
     total = sum(outcomes)
-    reference = round(month_rates["recent"] * len(target))
-    errors = {name: [abs(round(value * len(target)) - total), abs(reference - total)]
+    reference = round(month_rates["recent"] * len(target)) + special
+    errors = {name: [abs(round(value * len(target)) + special - total), abs(reference - total)]
               for name, value in month_rates.items()}
     daily_errors = {}
     if total:
@@ -170,8 +170,9 @@ def replay_month(key, purchases, origin, dates, paid, scores, timing, complete, 
         for name in profile["options"]:
             weights = cal.pattern(origin, name, profile["options"], paid)
             daily_errors[name] = [cal.timing_error(weights, outcomes), flat]
-    return dict(predicted=sum(forecast[:len(target)]), baseline=reference,
-                horizons=[sum(forecast[:n]) for n in HORIZONS], errors=errors, timing=daily_errors)
+    return dict(predicted=sum(forecast[:len(target)]) + special, baseline=reference, special=special,
+                horizons=[[sum(path[:n]) for path in (forecast, short, extras)] for n in HORIZONS],
+                errors=errors, timing=daily_errors)
 
 
 def learn_group(key, purchases, timeline, live, previous, excluded):
@@ -182,12 +183,15 @@ def learn_group(key, purchases, timeline, live, previous, excluded):
         months[row["date"][:7]].append((day.day, row["cents"]))
     stamps = {m: cache.fingerprint(sorted(values)) for m, values in months.items()}
     dates, paid, clock = live
-    inputs = cache.fingerprint(stamps)
+    inputs = cache.fingerprint([stamps, timeline.current.isoformat()[:7], sorted({(d.year, d.month) for d in dates})])
     source = cache.fingerprint([clock, inputs])
     rule = previous.get("rule") if previous.get("inputs") == inputs else None
-    totals, rule = purchase_totals(key, purchases, excluded, rule)
+    totals, activity, rule = purchase_totals(key, purchases, dates, timeline.current, excluded, rule)
     if previous.get("source") == source:
-        return cache.load_profile(previous["profile"], totals), actual, previous
+        profile = cache.load_profile(previous["profile"], totals)
+        if profile:
+            profile["activity"] = activity
+        return profile, actual, previous
 
     scores, timing = cal.Scores(), cal.Scores()
     tests = {}
@@ -213,9 +217,10 @@ def learn_group(key, purchases, timeline, live, previous, excluded):
                 timing.add(name, *pair)
 
     # Daily windows can move independently of the completed monthly tests.
-    profile = fit(key, totals, timeline.current, dates, paid, scores, timing, timeline.complete)
+    profile = fit(key, totals, timeline.current, dates, paid, scores, timing, timeline.complete,
+                  activity, rule["plans"])
     if profile:
-        first = min(totals)
+        first = min(activity)
         profile["days"] = sum(d >= first for d in dates)
         profile["monthWeights"] = {}
         for number in range(1, 13):
@@ -223,47 +228,75 @@ def learn_group(key, purchases, timeline, live, previous, excluded):
             methods = cal.candidates(profile["values"], [rate for _, rate in seasonal])
             profile["monthWeights"][str(number)] = method_weights(profile, methods, seasonal)
     saved = cache.dump_profile(profile)
-    return profile, actual, dict(inputs=inputs, rule=rule, source=source, tests=tests, profile=saved)
+    if profile:
+        profile["activity"] = activity
+    return profile, actual, dict(category=key[0], inputs=inputs, rule=rule, source=source, tests=tests, profile=saved)
 
 
 def comparisons(trials, groups, actual):
-    """Reconcile overlapping horizons against the current bookings, including corrections."""
+    """Apply the same household decision as in the live forecast, then observe outcomes."""
     errors = defaultdict(list)
     rows = []
     for origin, horizons, *_ in trials:
         month = origin.isoformat()[:7]
-        results = [group["tests"][month]["result"] for group in groups.values()]
-        results = [r for r in results if r]
-        if not results:
+        categories = defaultdict(Counter)
+        inputs = []
+        for name, group in groups.items():
+            r = group["tests"][month]["result"]
+            observed = sum(actual[name][d] for d in cal.month_days(origin))
+            if r or observed:
+                detail = categories[group["category"]]
+                detail["actual"] += observed
+                if r:
+                    inputs.append(r)
+                    detail.update(categoryTotal=r["predicted"], baseline=r["baseline"], special=r["special"])
+        if not inputs:
             continue
+        settings = adjust.calibration(rows, month)
+        details = []
+        for category, item in sorted(categories.items()):
+            details.append(dict(category=category, actual=item["actual"], special=item["special"],
+                                categoryTotal=item["categoryTotal"], baseline=item["baseline"]))
+        pairs = [(r["categoryTotal"] - r["special"], r["baseline"] - r["special"]) for r in details]
+        for item, amount in zip(details, adjust.allocate(settings, pairs)):
+            item["predicted"] = amount + item["special"]
+            item["difference"] = item["predicted"] - item["actual"]
+        details.sort(key=lambda r: -abs(r["difference"]))
         for i, n in enumerate(HORIZONS):
             if n in horizons:
-                observed = sum(actual[origin + j * cal.DAY] for j in range(n))
-                errors[n].append(sum(r["horizons"][i] for r in results) - observed)
-        rows.append(dict(month=month, actual=sum(actual[d] for d in cal.month_days(origin)),
-                         predicted=sum(r["predicted"] for r in results), baseline=sum(r["baseline"] for r in results)))
+                category, short, extras = map(sum, zip(*(r["horizons"][i] for r in inputs)))
+                forecast = adjust.corrected(settings, category, short) + extras
+                observed = sum(values[origin + j * cal.DAY] for values in actual.values() for j in range(n))
+                errors[n].append(forecast - observed)
+        summary = {k: sum(r[k] for r in details) for k in ("categoryTotal", "baseline", "actual", "predicted", "special")}
+        rows.append(dict(month=month, **summary, categories=details, weight=settings["weight"], bias=settings["bias"]))
     return rows, cal.band(errors)
 
 
 def sample(rows, current, variable, paydays=None, *, learning=None):
     timeline = cal.Calendar(rows, current, paydays)
     groups = defaultdict(list)
+    booked_today = defaultdict(list)
     excluded = []
     for row in rows:
         if not variable(row) or row.get("card"):
             continue
         day = date.fromisoformat(row["date"])
-        if not timeline.start <= day < current:
+        if not timeline.start <= day <= current:
+            continue
+        key = row["category"], row.get("assignedBucket"), fuel(row), occasional(row)
+        if day == current:
+            if not row.get("oneOff"):
+                booked_today[key].append(-row["cents"])
             continue
         if row.get("oneOff"):
             excluded.append(exception(row, "manual"))
         else:
-            key = row["category"], row.get("assignedBucket"), fuel(row), occasional(row)
             groups[key].append((day, row))
 
     stored = learning.groups if learning else {}
     learned = {}
-    actual = Counter()
+    actual = {}
     dates, paid = timeline.window(current)
     live = dates, paid, cache.live_key(timeline, dates, paid)
     profiles = []
@@ -276,9 +309,17 @@ def sample(rows, current, variable, paydays=None, *, learning=None):
         name = cache.fingerprint(key)
         profile, outcomes, learned[name] = learn_group(
             key, purchases, timeline, live, stored.get(name, {}), excluded)
-        actual.update(outcomes)
+        actual[name] = outcomes
         if not profile:
             continue
+        # A purchase already in the balance must not be charged again on
+        # its expected date. Never let today's match change the saved model.
+        if profile["plans"] and key in booked_today:
+            profile["plans"] = [
+                dict(plan, booked=large_purchases.month_index(current))
+                if any(plan["low"] <= amount <= plan["high"] for amount in booked_today[key]) else plan
+                for plan in profile["plans"]
+            ]
         profiles.append(profile)
         for day, amount in profile["totals"].items():
             age = (current - day).days
@@ -293,7 +334,8 @@ def sample(rows, current, variable, paydays=None, *, learning=None):
             learning.comparisons = tests
             learning.bands = bands
     excluded.sort(key=lambda r: r["date"], reverse=True)
-    return dict(days=len(dates), recentDays=len(ages), divisors=divisors, complete=len(timeline.complete),
+    return dict(asOf=current.isoformat(), calibration=adjust.calibration(tests, current.isoformat()[:7]),
+                days=len(dates), recentDays=len(ages), divisors=divisors, complete=len(timeline.complete),
                 start=timeline.start.isoformat(), gaps=timeline.gaps, profiles=profiles, paid=paid,
                 excluded=excluded, weeks=len(weekly), comparisons=tests, bands=bands.copy(),
                 deviation=round(stdev(weekly.values())) if len(weekly) >= 2 and any(weekly.values()) else None)
@@ -303,40 +345,63 @@ def estimate(history, limits, scheduled, month, bucket):
     """Pool categories only after modelling, so a shared limit is counted once."""
     days = len(cal.month_days(month))
     groups = {key: [] for key in limits}
-    rates = []
-    paths = []
-    details = []
+    current = date.fromisoformat(history["asOf"])
+    elapsed = current.day - 1 if current.replace(day=1) == month else 0
+    pairs, patterns, extra_paths, details = [], [], [], []
     for i, profile in enumerate(history["profiles"]):
         key = profile["assignedBucket"] or bucket({"category": profile["category"]}, limits)
         if key not in limits and not profile["assignedBucket"]:
             key = profile["category"] or "Ohne Kategorie"
         groups.setdefault(key, []).append(i)
         rate, weights, methods, factors = prediction(profile, month, history["paid"])
-        rates.append(rate)
-        unit = rate * days / sum(factors)
-        paths.append([unit * factor for factor in factors])
+        raw, short = round(rate * days), round(methods["recent"] * days)
+        pairs.append((raw, short))
+        patterns.append(factors)
+        extra = large_purchases.path(profile["plans"], month)
+        extra_paths.append(extra)
         seasonal = profile["seasons"].get(month.month, [])
-        details.append(dict(daily=round(rate), weights=weights,
+        details.append(dict(categoryTotal=raw, special=sum(extra), weights=weights,
                             methods={k: round(v * days) for k, v in methods.items()},
                             years=[year for year, _ in seasonal]))
+    ordinary = adjust.allocate(history["calibration"], pairs)
+    paths = []
+    for i, amount in enumerate(ordinary):
+        path = cal.allocate(amount, patterns[i])
+        paths.append(path)
+        progress = adjust.progress(history["profiles"][i], month, elapsed, path)
+        details[i].update(daily=round((amount + details[i]["special"]) / days),
+                          ordinary=amount, progress=progress)
     result = []
     daily = [0] * days
     for key, indices in groups.items():
         profiles = [history["profiles"][i] for i in indices]
-        observed = round(sum(rates[i] for i in indices) * days)
-        purchase_days = len(set().union(*(p["totals"].keys() for p in profiles)))
+        observed = sum(ordinary[i] + details[i]["special"] for i in indices)
+        purchase_days = len(set().union(*(p["activity"] for p in profiles)))
         planned = max(0, limits.get(key, 0) - scheduled[key])
         covered = max((p["days"] for p in profiles), default=0)
         weight = (round(70 * min(1, covered / 90) * min(1, purchase_days / 3))
                   if key in limits else 100)
-        expected = round((observed * weight + planned * (100 - weight)) / 100)
+        base = adjust.blend(observed, planned, weight)
         if profiles or planned or scheduled[key]:
-            result.append(dict(key=key, indices=indices, observed=observed, planned=planned, purchaseDays=purchase_days,
-                               days=covered,
-                               scheduled=scheduled[key], weight=weight, expected=expected))
+            # Apply the budget once per shared limit. Keep dated large
+            # purchases separate so a plan cannot turn into a single spike.
+            extras = [sum(extra_paths[i][j] for i in indices) for j in range(days)]
+            reserved = round(sum(extras) * weight / 100)
+            fixed_path = cal.allocate(reserved, extras) if reserved else [0] * days
             factors = [sum(paths[i][j] for i in indices) for j in range(days)]
-            for j, value in enumerate(cal.allocate(expected, factors if observed else [1] * days)):
-                daily[j] += value
+            path = cal.allocate(base - reserved, factors if any(factors) else [1] * days)
+            delta = round(sum(details[i]["progress"]["delta"] for i in indices
+                              if details[i]["progress"]) * weight / 100)
+            if delta:
+                remaining = sum(path[elapsed:])
+                delta = max(-remaining, delta) if remaining else 0
+                if delta:
+                    path[elapsed:] = cal.allocate(remaining + delta, path[elapsed:])
+            result.append(dict(key=key, indices=indices, observed=observed, planned=planned, purchaseDays=purchase_days,
+                               days=covered, scheduled=scheduled[key], weight=weight, adjustment=delta,
+                               expected=base + delta))
+            for j, value in enumerate(path):
+                daily[j] += value + fixed_path[j]
     return dict(total=sum(r["expected"] for r in result), groups=result, details=details, daily=daily)
 
 
@@ -344,7 +409,7 @@ def describe(history, estimates):
     profiles = []
     for p in history["profiles"]:
         visible = {k: v for k, v in p.items() if k not in (
-            "totals", "assignedBucket", "values", "seasons", "options", "monthWeights",
+            "totals", "activity", "assignedBucket", "values", "seasons", "options", "monthWeights",
         )}
         shape = p["shape"]
         if shape == "weekday":

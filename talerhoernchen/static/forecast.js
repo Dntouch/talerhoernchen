@@ -40,7 +40,7 @@ function timing(profile) {
 
 function profileLine(profile, model, detail) {
   const { category, rates, method, interval, amount, scores, change } = profile
-  const { daily, weights, methods, years } = detail
+  const { daily, weights, methods, years, progress, special, ordinary } = detail
   const name = method === 'fuel' ? 'Tanken' : category || 'Ohne Kategorie'
   const short = method === 'fuel'
     ? euro(amount) + ' etwa alle ' + interval.toLocaleString('de-DE') + ' Tage'
@@ -50,7 +50,11 @@ function profileLine(profile, model, detail) {
   const calibrated = profile.calibrated || profile.annual
   return h`<div class="modelLine"><span class="grow"><b>${name}</b>
       <small>${timing(profile)}</small>
-      ${profile.annual && h`<small>Ausgaben wiederholt im selben Kalendermonat</small>`}
+      ${profile.plans.map((p) => p.kind === 'regular'
+        ? h`<small>Größerer Kauf · ${euro(p.amount)} ${p.every === 1 ? 'monatlich' : 'alle ' + p.every + ' Monate'} um den ${p.day}.</small>`
+        : h`<small>Unregelmäßige Anschaffungen · ${euro(p.amount)} im Monatsmittel</small>`)}
+      ${profile.plans.length > 0 && h`<small>Für diesen Monat zusätzlich angesetzt · ${euro(special)}</small>`}
+      ${progress && h`<small>Bis gestern · ${euro(progress.actual)} laufend ausgegeben, ${euro(progress.expected)} erwartet</small>`}
       ${change != null && h`<small>Letzte 90 Tage gegenüber den 90 davor · ${change > 0 ? '+' : ''}${change.toLocaleString('de-DE')} %</small>`}
       ${years.length > 0 && h`<small>Vergleichsmonat aus ${years.join(' und ')}</small>`}
     </span><b>${euro(daily)}/Tag</b></div>
@@ -60,6 +64,7 @@ function profileLine(profile, model, detail) {
           <small>${scores[key] ? euro(scores[key].error) + ' mittlere Abweichung · ' + scores[key].count + ' Tests' : 'Noch kein Vergleich'}</small>
           </span><b>${euro(methods[key])} × ${weights[key] || 0} %</b></div>`)}
         ${methods.mix != null && h`<small>Der Monatsvergleich kombiniert 24, 12, 6 und 3 Monate sowie den Vorjahresmonat mit 25, 25, 20, 15 und 15 %. Fehlt ein Zeitraum, verteilen wir dessen Gewicht anteilig.</small>`}`}
+      <small>Nach Gewichtung für den Haushalt · ${euro(ordinary)} laufende Ausgaben</small>
       <small>Kurzfristige Berechnung</small><small>${short}</small>
     </details>`
 }
@@ -82,24 +87,61 @@ function learningStatus(model) {
   </div>`
 }
 
+function difference(value) {
+  if (!value) return 'Genau getroffen'
+  return euro(Math.abs(value)) + (value > 0 ? ' zu hoch' : ' zu niedrig')
+}
+
+function household(model) {
+  const { weight, bias, windows } = model.calibration
+  if (!windows.some((w) => w.used) && !bias) return ''
+  return h`<details class="householdMethods">
+    <summary>Gewichtung für den Haushalt</summary>
+    <p>Für den gesamten Haushalt zählen die Kategorieprognosen zu <b>${weight} %</b> und die Kurzfristprognose zu <b>${100 - weight} %</b>. Je kleiner der mittlere absolute Fehler, desto stärker zählt die Methode. Bei wenigen unterschiedlichen Ergebnissen hat die Kurzfristprognose Vorrang.</p>
+    <div class="methodWindows">
+      ${windows.filter((w) => w.used).map((w) => h`<div>
+          <b>Letzte ${w.months} Monate</b>
+          <span>Kategorien ${euro(w.category)}</span><span>Kurzfristig ${euro(w.baseline)}</span>
+        </div>`)}
+    </div>
+    <p>${bias ? 'Beide Methoden lagen wiederholt ' + (bias < 0 ? 'zu hoch' : 'zu niedrig') +
+      '. Für laufende Ausgaben korrigieren wir die Schätzung um ' + (bias > 0 ? '+' : '') + bias + ' %.'
+      : 'Für eine zusätzliche Korrektur der laufenden Ausgaben gibt es aktuell kein ausreichend stabiles Muster.'}</p>
+  </details>`
+}
+
+function monthTest(r) {
+  return h`<details class="accuracyRow">
+    <summary><span>${monthName(r.month)}</span><span>${difference(r.predicted - r.actual)}</span></summary>
+    <div class="monthTest">
+      <b>Prognose ${euro(r.predicted)} · Gebucht ${euro(r.actual)}</b>
+      <small>Kategorien ${euro(r.categoryTotal)} × ${r.weight} % · Kurzfristig ${euro(r.baseline)} × ${100 - r.weight} %</small>
+      ${r.bias !== 0 && h`<small>Korrektur für laufende Ausgaben ${r.bias > 0 ? '+' : ''}${r.bias} %</small>`}
+      <p>Größte Abweichungen zuerst. „Zu hoch“ bedeutet, dass weniger ausgegeben wurde als geschätzt.</p>
+      ${r.categories.map((c) => h`<div class="categoryError">
+        <div class="spread wrap"><b>${c.category || 'Ohne Kategorie'}</b>
+          <b class="${c.difference < 0 ? 'negative' : ''}">${difference(c.difference)}</b></div>
+        <small>Prognose ${euro(c.predicted)} · Gebucht ${euro(c.actual)}</small>
+        ${c.special > 0 && h`<small>Davon für größere Käufe erwartet ${euro(c.special)}</small>`}
+      </div>`)}
+    </div>
+  </details>`
+}
+
 function replayPanel(model) {
   const tests = model.comparisons
   if (!tests.length) return ''
   const error = (key) => Math.round(sum(tests, (r) => Math.abs(r.actual - r[key])) / tests.length)
   return h`<details id="forecastReplay">
     <summary>Rücktest der Alltagsausgaben</summary>
-    <p>Wir haben für jeden Testmonat nur frühere Buchungen zum Lernen verwendet. Der Vergleich nutzt die heutigen Zuordnungen. Er umfasst variable Ausgaben vor der Gewichtung mit deinem Budget. Manuell markierte Sonderausgaben bleiben außen vor.</p>
+    <p>Für jeden Testmonat verwenden wir nur frühere Buchungen und die heutigen Zuordnungen. Wir prüfen die Ausgaben zum Monatsanfang vor dem Abgleich mit Budget und laufendem Monat. Markierte Sonderausgaben bleiben außen vor.</p>
     <div class="replayGrid">
-      <div><small>Mittlere Abweichung pro Monat</small><b>${euro(error('predicted'))}</b></div>
-      <div><small>Mit der Kurzfristprognose</small><b>${euro(error('baseline'))}</b></div>
+      <div><small>Gesamtprognose</small><b>${euro(error('predicted'))}</b></div>
+      <div><small>Nur Kategorieprognosen</small><b>${euro(error('categoryTotal'))}</b></div>
+      <div><small>Kurzfristprognose</small><b>${euro(error('baseline'))}</b></div>
     </div>
-    <small>Jeder Monat zählt einmal. Die ersten Tests verwenden noch die Kurzfristprognose.</small>
-    <div class="replayRows">
-      ${tests.slice().reverse().map((r) => h`<div class="accuracyRow">
-        <div class="spread wrap"><b>${monthName(r.month)}</b><b>${euro(Math.abs(r.predicted - r.actual))} Abweichung</b></div>
-        <small>Prognose ${euro(r.predicted)} · Gebucht ${euro(r.actual)} · Kurzfristig ${euro(r.baseline)}</small>
-      </div>`)}
-    </div>
+    <small>Mittlere absolute Abweichung pro Monat. Jeder Monat zählt einmal. Öffne einen Monat für die Aufschlüsselung nach Kategorien.</small>
+    <div class="replayRows">${tests.slice().reverse().map(monthTest)}</div>
   </details>`
 }
 
@@ -125,7 +167,8 @@ function breakdown(month) {
       ${group.weight < 100
         ? h`<div class="modelLine"><span>Plan ohne Serien</span><b>${euro(group.planned)} × ${100 - group.weight} %</b></div>`
         : h`<small>Kein gespeichertes Limit für diese Kategorie.</small>`}
-      <div class="modelLine"><b>Gewichtete Summe</b><b>${euro(group.expected)}</b></div>
+      ${group.adjustment !== 0 && h`<div class="modelLine"><span>Anpassung für den Restmonat</span><b>${group.adjustment > 0 ? '+' : ''}${euro(group.adjustment)}</b></div>`}
+      <div class="modelLine"><b>Schätzung mit Plan</b><b>${euro(group.expected)}</b></div>
     </details>`)}
     ${!groups.length && h`<small>Für diesen Monat fehlen variable Ausgaben und gespeicherte Limits.</small>`}`
 }
@@ -162,6 +205,7 @@ export function forecastDetails(points) {
     <div class="spread wrap"><h2>Variable Ausgaben</h2><b>${euro(-sum(points, (p) => p.variable))} bis ${short(points.at(-1).date)}</b></div>
     <p>Für heute schätzen wir ${euro(-points[0].variable)}. Bestätigte Zahlungstermine und externe Sparraten zählen in allen Szenarien gleich.</p>
     ${learningStatus(model)}
+    ${household(model)}
     <details>
       <summary>Berechnung nach Kategorien</summary>
       <p>${days ? 'Die Historie umfasst ' + days + (days === 1 ? ' abgeschlossenen Tag.' : ' abgeschlossene Tage.') : 'Bislang gibt es keine abgeschlossenen Tage mit Buchungen.'}
@@ -171,6 +215,7 @@ export function forecastDetails(points) {
       Beim Tanken berücksichtigen wir typische Beträge und Abstände.</p>
       <p>Je Limit zählen wir die Tage ab dem ersten berücksichtigten Kauf. Ab 90 erfassten Tagen und mindestens drei Einkaufstagen zählen die Ausgaben zu 70 % und der Monatsplan zu 30 %.
       Mit weniger Daten zählt der Plan stärker. Ohne Limit zählt nur die Historie. Tageswerte sind gerundete Monatsdurchschnitte. Typische Wochentage, Tankabstände und die ersten drei Tage ab Gehalt können die Verteilung verändern.</p>
+      <p>Ab sieben abgeschlossenen Tagen vergleichen wir laufende Käufe mit dem erwarteten Tagesverlauf. Bei ausreichenden Daten passen wir die verbleibenden laufenden Ausgaben um höchstens 15 % an. Bestätigte Termine und separat geschätzte größere Käufe bleiben unverändert.</p>
       ${select('modelMonth', 'Monat', months.map((month) => [month, monthName(month)]), months[0])}
       <div id="forecastGroups"></div>
     </details>
