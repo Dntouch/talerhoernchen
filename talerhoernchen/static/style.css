@@ -282,6 +282,10 @@ nav .active,
   grid-template-columns: 1fr 0.99fr 1.03fr;
   align-items: stretch;
 }
+.homegrid > .plan,
+.homegrid > .day {
+  height: fit-content;
+}
 .switchBack {
   margin-bottom: 14px;
 }
@@ -885,7 +889,6 @@ img.brand {
 .day {
   display: flex;
   flex-direction: column;
-  height: fit-content;
   gap: 4px;
 }
 .budgetDates {
@@ -2088,6 +2091,37 @@ input:invalid:focus {
   cursor: pointer;
   font-weight: 650;
   color: var(--teal);
+}
+.balanceCheck {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.balanceCheck summary {
+  margin-top: 8px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.balanceCheck small {
+  color: inherit;
+}
+.checkDetails {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 0.9rem;
+}
+.checkDetails > .spread {
+  gap: 4px;
+}
+.checkWarning {
+  color: #854c00;
+  font-weight: 650;
+}
+.checkOk {
+  color: var(--teal);
+}
+#csvCheck:empty {
+  display: none;
 }
 .csvButtons {
   grid-template-columns: 1fr 2fr;

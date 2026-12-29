@@ -2,7 +2,7 @@
 
 Haushaltsbudget, Fixkosten, Sparziele und Kontoprognose in Home Assistant. Die deutschsprachige Oberfläche ist für Handy und Rechner ausgelegt. Händler und Kategorien werden lokal zugeordnet.
 
-**Experimentelle Version 0.5.39** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
+**Experimentelle Version 0.5.40** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
 
 Home Assistant lädt das passende Image für `amd64` oder `aarch64`.
 

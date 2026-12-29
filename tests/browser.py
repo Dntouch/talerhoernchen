@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 from app import create_app
 import demo
 import ledger
+import reconciliation
 from merchants import CATEGORIES, LOGOS
 from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
 from test_vault import legacy, OLD, NEW
@@ -1133,6 +1134,19 @@ def test_future_forecast(page, url):
     assert "-70 €" in detail.inner_text() and "-190 €" in detail.inner_text()
     assert detail.inner_text().count("Vermieter") == 1
     click(page, "close")
+
+    # This household has enough scheduled payments to stretch both adjacent cards.
+    click(page, "go", "home")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".homegrid .plannedEvents")
+    assert page.locator(".homegrid").evaluate("""grid => {
+        const payments = grid.querySelector('.plannedEvents')
+        return ['.plan', '.day'].every(selector => {
+            const card = grid.querySelector(selector)
+            const gap = card.getBoundingClientRect().bottom - card.lastElementChild.getBoundingClientRect().bottom
+            return card.offsetHeight < payments.offsetHeight && gap <= parseFloat(getComputedStyle(card).paddingBottom) + 2
+        })
+    }""")
 
     page.goto(url + "reservations/")
     click(page, "budgetStep", "1")
@@ -2572,6 +2586,7 @@ def test_csv_history(page, url):
     page.click("#csvFile button[type=submit]")
     page.wait_for_selector("#csvReview")
     assert not page.locator("#csvReview .amber").count()
+    assert "Trotzdem übernehmen" in page.locator("#csvReview button[type=submit]").inner_text()
     page.click("#csvReview button[type=submit]")
     page.wait_for_selector("#bookings:has-text('6 Buchungen')")
     assert page.locator("[name=account] option").count() == 2  # one account plus "Alle Konten"
@@ -2583,6 +2598,13 @@ def test_csv_history(page, url):
     page.select_option("[name=range]", "month")
     assert page.locator(".booking").count() == 2
     click(page, "go", "home")
+    click(page, "balances")
+    click(page, "reviewBalance")
+    assert "Berechneter Saldo" in page.locator("#dialog").inner_text()
+    click(page, "checkBookings")
+    assert page.locator("#dialog .booking").count() == 4
+    click(page, "reviewBalance")
+    click(page, "close")
     click(page, "go", "income")
     page.wait_for_selector(".incomeSource:has-text('Gehalt')")
     assert not page.locator("[data-act=showEntries][data-key=salary]").count()
@@ -2665,6 +2687,7 @@ def test_csv(page, url):
     click(page, "csv")
     select_file(ORIGINAL)
     assert page.locator(".csvCounts b").all_inner_texts() == ["2", "0", "1"]
+    assert "zweiten Saldo" in page.locator("#csvCheck").inner_text()
     assert page.locator("#csvReview [name=mode]").input_value() == "file"
     capture(page, "csv-mobile")
     page.set_viewport_size({"width": 320, "height": 740})
@@ -2681,6 +2704,7 @@ def test_csv(page, url):
     assert "Aktualisiert am" in page.locator(".balanceTile").inner_text()
     click(page, "balances")
     assert "CSV · Aktualisiert" in page.locator(".balanceList").inner_text()
+    assert "Erster Import" in page.locator(".balanceList").inner_text()
     click(page, "close")
     click(page, "sync")
     page.wait_for_selector("#dialog:has-text('Letzter CSV-Import')")
@@ -2706,8 +2730,18 @@ def test_csv(page, url):
     )
     assert page.locator(".csvCounts b").all_inner_texts() == ["2", "2", "1"]
     assert page.locator("#csvReview [name=mode]").input_value() == "file"
+    assert "36,70" in page.locator("#csvCheck").inner_text()
+    assert "Trotzdem übernehmen" in page.locator("#csvReview button[type=submit]").inner_text()
+    page.set_viewport_size({"width": 320, "height": 740})
+    page.click("#csvCheck summary")
+    assert "1.999,01" in page.locator("#csvCheck").inner_text()
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    capture(page, "csv-difference")
+    page.set_viewport_size({"width": 1380, "height": 970})
     page.select_option("#csvReview [name=mode]", value="manual")
     page.fill("#csvBalance input", "1.999,01")
+    assert "Abgeglichen bis" in page.locator("#csvCheck").inner_text()
+    assert "2 Buchungen importieren" in page.locator("#csvReview button[type=submit]").inner_text()
     page.click("#csvReview button[type=submit]")
     page.wait_for_selector("#bookings:has-text('4 Buchungen')")
     page.wait_for_selector("#dialog .watchBanner:has-text('1 neuer Treffer')")
@@ -2992,14 +3026,16 @@ def test_bank_steps(page, url, bundled=False):
         route.fulfill(response=response, json={**response.json(), "fints": True, "bundledProduct": bundled})
 
     page.route("**/csv/api/info", show_bank_ui)
-    responses = iter(
-        [
-            dict(stage="method", choices={"900": "TAN-Test", "901": "App"}),
-            dict(stage="tan", challenge="<b>Testfreigabe</b>"),
-            dict(stage="selection", accounts=["DEMO1234"]),
-            dict(stage="done", count=0),
-        ]
-    )
+    steps = [
+        dict(stage="method", choices={"900": "TAN-Test", "901": "App"}),
+        dict(stage="tan", challenge="<b>Testfreigabe</b>"),
+        dict(stage="selection", accounts=["DEMO1234"]),
+    ]
+    if bundled:
+        check = reconciliation.assess({"2026-12-22": {"balance": 5000}, "2026-12-23": {"balance": 0}},
+                                      [], "2026-12-23")
+        steps.append(dict(stage="reconcile", count=0, accounts=[dict(name="Giro", check=check)], token="abc"))
+    responses = iter([*steps, dict(stage="done", count=0)])
     page.route("**/csv/api/status", lambda r: r.fulfill(json=next(responses)))
     replies = []
 
@@ -3035,13 +3071,17 @@ def test_bank_steps(page, url, bundled=False):
     page.click("#bankStep button[type=submit]")
     page.select_option("#selectAccounts select", "budget")
     page.click("#selectAccounts button[type=submit]")
+    if bundled:
+        page.wait_for_selector("#bankCheck:has-text('50,00')")
+        page.click("#bankCheck button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
     assert replies[0]["bank"] == "sparkasse"
     if bundled:
         assert "product" not in replies[0]
     else:
         assert replies[0]["product"] == "manual-test"
-    assert replies[1:] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": "budget"}}]
+    assert replies[1:4] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": "budget"}}]
+    assert replies[4:] == ([{"token": "abc", "accept": True}] if bundled else [])
     click(page, "lock")
 
 

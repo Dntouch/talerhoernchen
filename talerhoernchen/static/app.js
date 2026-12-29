@@ -45,6 +45,7 @@ import { setupFields, bindUnlock } from './security.js'
 import './overview.js'
 import './debts.js'
 import { balanceStatus } from './balances.js'
+import { checkStatus, previewCheck, reviewButton } from './reconciliation.js'
 import './bookings.js'
 import './savings.js'
 import './rules.js'
@@ -167,7 +168,7 @@ actions.account = (key) => {
     h`<form id="account" class="stack">
     ${field('name', 'Kontoname', a?.name || 'Girokonto', 'text', h`required maxlength="80"`)}
     ${select('role', 'Verwendung', roles, a?.role)}
-    ${a && h`<div>${balanceStatus(a)}</div>`}
+    ${a && h`<div>${balanceStatus(a)}${checkStatus(a)}${reviewButton(a)}</div>`}
     ${a?.csv && h`<div>${csvStatus(a)}</div>${btn('csv', h`${icon('file-up')} Neue CSV importieren`, 'secondary', a.id)}`}
     ${!a?.iban ? cash('balance', a ? 'Aktueller Saldo in €' : 'Startsaldo vor der ersten Buchung in €', a?.balance || 0, true) : !a.csv && note('Saldo ' + euro(a.balance) + (a.asof ? ' vom ' + long(a.asof) : ''))}
     ${a && !a.iban && check('verified', 'Saldo heute geprüft')}
@@ -378,6 +379,17 @@ function monitor(bankName) {
           ${submit('Umsätze abrufen')}</form>`
         form('selectAccounts', async (v, f) => {
           await api('select', { selected: Object.fromEntries(Object.entries(v).filter((pair) => pair[1])) })
+          if (f.isConnected) monitor(bankName)
+        })
+        return
+      }
+      if (state.stage === 'reconcile') {
+        $('#stage').innerHTML = h`<form class="stack" id="bankCheck">
+          <h3>Kontoabgleich · ${state.count} neue Buchungen</h3>
+          ${state.accounts.map((a) => h`<div><b>${a.name}</b>${previewCheck(a.check, 'bank').body}</div>`)}
+          ${submit('Trotzdem übernehmen')}</form>`
+        form('bankCheck', async (_, f) => {
+          await api('select', { token: state.token, accept: true })
           if (f.isConnected) monitor(bankName)
         })
         return

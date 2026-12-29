@@ -9,6 +9,7 @@ from datetime import date, datetime
 
 import income
 import ledger
+import reconciliation
 from banks import BANKS
 from merchants import decorate, label, number
 
@@ -382,8 +383,26 @@ class Preview:
             self.data, key, self.account["balance"], statement.rows, source="csv", added=self.added
         )
         self.file_balance_ok = statement.balance is not None and (
-            not statement.asof or self.account.get("asof", "") <= statement.asof <= self.current
+            not statement.asof or max(self.account.get("asof", ""),
+                                      max(reconciliation.history(self.data, self.account), default=""))
+            <= statement.asof <= self.current
         )
+
+    def checks(self):
+        """Preview each balance option without recording dates or changing the vault."""
+        s = self.statement
+        account = self.account
+        points = reconciliation.history(self.data, account)
+        rows = reconciliation.postings(self.data, account["id"])
+        def result(day, balance):
+            return reconciliation.assess(reconciliation.with_balance(points, day, balance, s.pending), rows, day)
+
+        checks = {"manual": result(self.current, None)}
+        if self.existing:
+            checks["keep"] = reconciliation.assess(points, rows, account.get("asof"))
+        if self.file_balance_ok:
+            checks["file"] = result(s.asof, s.balance)
+        return checks
 
     def summary(self):
         s = self.statement
@@ -408,6 +427,7 @@ class Preview:
             previousDate=self.account.get("asof", ""),
             previous=self.existing["balance"] if self.existing else None,
             fileBalanceOk=self.file_balance_ok,
+            checks=self.checks(),
             first=min(days, default=""),
             last=max(days, default=""),
             added=len(self.added),
@@ -423,18 +443,18 @@ class Preview:
             raise ValueError("Die Datei enthält keine gebuchten Umsätze.")
         mode = fields.get("mode")
         updated = datetime.now(ledger.BERLIN).isoformat()
-        if mode == "file" and self.file_balance_ok:
-            ledger.record_balance(
-                self.account, self.statement.balance, "csv", self.statement.asof, updated
-            )
-        elif mode == "manual":
-            ledger.record_balance(self.account, fields["balance"], "manual", self.current, updated)
-        elif mode != "keep" or not self.existing:
-            raise ValueError("Bitte den aktuellen Kontostand angeben.")
         if not self.existing:
             if fields.get("role") not in ledger.ROLES:
                 raise ValueError("Bitte eine Kontorolle wählen.")
             self.account.update(name=label(fields["name"]), role=fields["role"])
+        if mode == "file" and self.file_balance_ok:
+            ledger.observe_balance(self.data, self.account["id"], self.statement.balance, "csv",
+                                   self.statement.asof, updated, self.statement.pending)
+        elif mode == "manual":
+            ledger.observe_balance(self.data, self.account["id"], fields["balance"], "manual",
+                                   self.current, updated, self.statement.pending)
+        elif mode != "keep" or not self.existing:
+            raise ValueError("Bitte den aktuellen Kontostand angeben.")
         self.data["updated"] = updated
         dates = [r[0] for r in self.statement.rows]
         self.account["csv"] = dict(

@@ -23,6 +23,7 @@ import demo as sample
 from forecast_cache import Learning
 import forecasting
 import ledger
+import reconciliation
 from product import bundled_id, valid_id
 from vault import CIPHERS, PROFILES, Vault, VaultError
 
@@ -48,6 +49,7 @@ class Session:
             self.process.terminate()
             self.process = None
         self.status = {"stage": "idle"}
+        self.bank_preview = None
 
     def lock(self):
         self.cancel()
@@ -88,6 +90,9 @@ class Session:
 
     def save(self, data):
         self.csv = None
+        if self.bank_preview is not None:
+            self.bank_preview = None
+            self.status = {"stage": "idle"}
         if self.demo:
             self.vault.data = data
         else:
@@ -127,7 +132,7 @@ class Session:
             self.save(dict(data, goals=data["goals"] | updates))
 
     def start(self, fields, image_product=""):
-        if self.demo or self.process is not None:
+        if self.demo or self.process is not None or self.bank_preview is not None:
             abort(409)
         data = self.vault.data
         connection = banks.resolve(fields)
@@ -165,6 +170,13 @@ class Session:
 
     def select(self, fields):
         stage = self.status["stage"]
+        if stage == "reconcile":
+            if fields.get("accept") is not True or fields.get("token") != self.status["token"]:
+                abort(409)
+            count = self.status["count"]
+            self.save(self.rolled_snapshot(self.bank_preview, ledger.today()))
+            self.status = {"stage": "done", "count": count}
+            return
         if stage in ("tan", "method"):
             value = fields.get(stage)
             if stage == "method" and value not in self.status["choices"]:
@@ -208,6 +220,7 @@ class Session:
                         if stage == "result":
                             updated = deepcopy(self.vault.data)
                             count = 0
+                            imported = []
                             for iban, role, balance, rows, asof, received in payload:
                                 old = next(
                                     (a for a in updated["accounts"].values() if a["iban"] == iban), None
@@ -217,7 +230,9 @@ class Session:
                                     if old
                                     else banks.BANKS[connection.bank].name + " ·· " + iban[-4:]
                                 )
-                                key = ledger.add_account(updated, name, role, balance, iban)
+                                # Keep the last observed balance until ingest has captured it.
+                                key = ledger.add_account(updated, name, role, old["balance"] if old else balance, iban)
+                                imported.append(key)
                                 updated["accounts"][key]["bank"] = connection.bank
                                 count += ledger.ingest(
                                     updated,
@@ -234,8 +249,18 @@ class Session:
                             updated.update(login="", logins=logins)
                             if product is not None:
                                 updated["product"] = product
-                            self.save(self.rolled_snapshot(updated, ledger.today()))
-                            self.status = {"stage": "done", "count": count}
+                            checks = reconciliation.summaries(updated)
+                            issues = [dict(name=updated["accounts"][key]["name"], check=checks[key])
+                                      for key in imported if checks[key]["status"] == "difference"]
+                            if issues:
+                                # Close the bank connection now. Keep the whole batch in memory
+                                # until accepted, cancelled, locked or invalidated by a write.
+                                self.bank_preview = updated
+                                self.status = dict(stage="reconcile", count=count, accounts=issues,
+                                                   token=secrets.token_urlsafe(24))
+                            else:
+                                self.save(self.rolled_snapshot(updated, ledger.today()))
+                                self.status = {"stage": "done", "count": count}
                             self.process = None
                             return
                         self.status = {"stage": stage}

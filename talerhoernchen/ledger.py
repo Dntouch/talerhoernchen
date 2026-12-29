@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import income
+import reconciliation
 import watches
 import wealth
 from merchants import (
@@ -119,6 +120,15 @@ def manual_balance(data, key, amount, current):
     record_balance(data["accounts"][key], amount, "manual", current.isoformat(), data["updated"])
 
 
+def observe_balance(data, key, balance, source, asof, updated, pending=0, *, opening=False):
+    """Only independent observations can be used to check the running balance."""
+    account = data["accounts"][key]
+    day = checked_date(asof) if asof else ""
+    amount = number(balance, -(10**12))
+    reconciliation.remember(data, account, day, amount, pending, opening=opening)
+    record_balance(account, amount, source, day, updated)
+
+
 def check_role(data, key, role):
     if role != "budget" and any(d.get("account") == key for d in data.get("debts", {}).values()):
         raise ValueError("Dieses Konto wird zur Kreditkartenabrechnung verwendet.")
@@ -176,7 +186,9 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
             added.append(entries[key])
     data["updated"] = datetime.now(BERLIN).isoformat()
     if source == "fints":
-        record_balance(data["accounts"][account], balance, source, asof, received or data["updated"])
+        # A late response can deliver older postings without a newer balance.
+        if not asof or asof >= data["accounts"][account].get("asof", ""):
+            observe_balance(data, account, balance, source, asof, received or data["updated"])
     elif source != "csv":
         data["accounts"][account]["balance"] = number(balance, -(10**12))
     return len(entries) - before
@@ -438,6 +450,7 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
         art=ART,
         updated=data["updated"],
         accounts=list(data["accounts"].values()),
+        reconciliations=reconciliation.summaries(data),
         rules=list(data["rules"].values()),
         setup=data["setup"],
         logins=bank_logins(data),
@@ -766,11 +779,14 @@ def change(data, action, fields, current):
                     day = current.isoformat()
                     changes[day] = changes.get(day, 0) + balance - acc["balance"]
                 if balance != acc["balance"] or fields.get("verified") is True:
-                    manual_balance(data, key, balance, current)
+                    data["updated"] = datetime.now(BERLIN).isoformat()
+                    observe_balance(data, key, balance, "manual", current.isoformat(), data["updated"])
             acc.update(name=name, role=role)
         else:
             key = add_account(data, name, role, fields["balance"])
-            manual_balance(data, key, fields["balance"], current)
+            data["updated"] = datetime.now(BERLIN).isoformat()
+            observe_balance(data, key, fields["balance"], "manual", current.isoformat(), data["updated"],
+                            opening=True)
     elif action == "booking":
         account = fields["account"]
         acc = data["accounts"][account]

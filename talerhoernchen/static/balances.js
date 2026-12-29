@@ -1,4 +1,5 @@
 import { wealthLink } from './wealth.js'
+import { checkStatus, reviewButton } from './reconciliation.js'
 import { h, d, btn, icon, euro, sum, roles, show, actions, note, long } from './core.js'
 
 const sources = { csv: 'CSV', fints: 'FinTS', manual: 'Manuell', demo: 'Beispiel' }
@@ -35,29 +36,31 @@ export function household() {
 export function balanceTile() {
   const accounts = household()
   const first = accounts[0]
+  const review = Object.values(d.reconciliations).some((item) => item.status === 'difference')
   return btn(
     'balances',
     h`<span class="spread metricTitle"><span>${accounts.length > 1 ? 'Kontostand Haushalt' : 'Kontostand'}</span>${icon('chevron-right', 18)}</span>
     <strong>${first ? euro(d.balance) : '–'}</strong>
     ${first ? balanceStatus(first, true, accounts.length > 1) : h`<small>Kein Haushaltskonto</small>`}
-    ${first && h`<small class="metricDetail">${accounts.length > 1 ? accounts.length + ' Haushaltskonten' : first.name}</small>`}
+    ${first && h`<small class="metricDetail">${review ? 'Kontoabgleich prüfen' : accounts.length > 1 ? accounts.length + ' Haushaltskonten' : first.name}</small>`}
     ${icon('landmark', 55)}`,
     'metric balanceTile',
   )
 }
 
 function accountRow(a) {
-  return btn(
+  return h`${btn(
     'account',
     h`<span class="grow">
     <span class="spread wrap"><b>${a.name}</b><b>${euro(a.balance)}</b></span>
     <small>${roles.find(([key]) => key === a.role)[1]}</small>
     ${balanceStatus(a)}
+    ${checkStatus(a)}
     ${a.csv && a.csv.imported !== a.balanceUpdated && h`<small>Letzter CSV-Import am ${stamp(a.csv.imported)}</small>`}
     </span>${icon('chevron-right', 16)}`,
     'row',
     a.id,
-  )
+  )}${reviewButton(a)}`
 }
 
 actions.balances = () => {

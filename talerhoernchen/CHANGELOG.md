@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.40
+
+- In der **Übersicht** endet der Monatsplan direkt unter dem letzten Eintrag. Auch bei einer langen Liste geplanter Kontobewegungen behalten Monatsplan und Alltagsbudget jeweils ihre eigene Höhe.
+- Der **Kontoabgleich** vergleicht die Buchungen zwischen zwei Stichtagen mit der Veränderung des Kontostands. Die CSV-Vorschau zeigt mögliche Differenzen vor dem Import. Unter **Kontostand** kannst du offene Differenzen und die zugehörigen Buchungen prüfen. Die App erstellt keine automatische Ausgleichsbuchung.
+
 ## 0.5.39
 
 - Im **Alltagsbudget** stehen die Kategorien wieder direkt untereinander. Auch wenn der Monatsplan oder die Liste der geplanten Kontobewegungen länger ist, bleiben die Abstände kompakt. Die Budgetberechnung bleibt unverändert.

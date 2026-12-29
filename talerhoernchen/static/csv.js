@@ -26,12 +26,14 @@ import {
   render,
   go,
   cents,
+  inputAmount,
   euro,
   long,
   current,
   monthMove,
 } from './core.js'
 import { announceBookings } from './watches.js'
+import { previewCheck } from './reconciliation.js'
 
 export const csvStatus = (
   a,
@@ -151,6 +153,7 @@ function preview(p) {
       ${p.sample.map((r) => h`<div class="row">${logo(r)}<span class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${r.category || 'Zu prüfen'}</small>${notePreview(r.note)}</span><b>${euro(r.cents)}</b></div>`)}
     </details>`
     }
+    ${canSave && h`<div id="csvCheck" aria-live="polite"></div>`}
     <div class="csvButtons">
       ${btn('close', 'Abbrechen', 'secondary')}
       ${canSave && submit(p.added === 1 ? '1 Buchung importieren' : p.added + ' Buchungen importieren', 'file-up')}
@@ -196,13 +199,17 @@ function preview(p) {
     )
   })
   if (!canSave) return
+  const submitButton = f.querySelector('[type=submit]')
+  const normal = submitButton.textContent
   const toggle = () => {
     const mode = f.elements.mode.value
     $('#csvBalance').hidden = f.elements.balance.disabled = mode !== 'manual'
-    if (!p.added)
-      f.querySelector('button[type=submit]').textContent =
-        mode === 'keep' ? 'Fertig' : 'Nur Saldo aktualisieren'
+    const { body, warn } = previewCheck(p.checks[mode], mode, inputAmount(f.elements.balance))
+    $('#csvCheck').innerHTML = body
+    submitButton.textContent = !p.added && mode === 'keep' ? 'Fertig'
+      : warn ? 'Trotzdem übernehmen' : p.added ? normal : 'Nur Saldo aktualisieren'
   }
   f.elements.mode.onchange = toggle
+  f.elements.balance.oninput = toggle
   toggle()
 }
