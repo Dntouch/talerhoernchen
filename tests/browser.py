@@ -1107,6 +1107,20 @@ def test_budget_history(page, url):
     page.wait_for_selector(".draftHint")
     assert "200 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
     assert "Kfz" not in page.locator(".plan").inner_text()
+    click(page, "budgetStep", "-1")
+    page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("Kfz")')
+    click(page, "go", "budget")
+    field = page.locator('#budget [name="Mobilität"]')
+    assert field.input_value() == "1000,00"
+    field.fill("750")
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    click(page, "budgetHistory")
+    root.locator('[data-scope="expense:Mobilität"]').click()
+    assert figures.all_inner_texts() == ["750 €", "1.020 €", "+270 €"]
+    assert "Davon 50 € über Plan" in root.locator('.historyBooking:has-text("Kfz-Versicherung B")').inner_text()
+    assert "220 € über Plan" in root.locator('.historyBooking:has-text("Werkstatt")').inner_text()
+    click(page, "close")
 
 
 def insurance_demo(folder):
@@ -1302,9 +1316,11 @@ def test_annual_bills(page, url):
     click(page, "close")
     click(page, "go", "budget")
     field = page.locator('#budget [name="Mobilität"]')
-    assert field.input_value() == "200,00"
+    assert field.input_value() == "500,00"
+    assert page.locator("#budget [name=fixed]").input_value() == "100,00"
+    assert page.locator("#budget [name=Sport]").input_value() == "160,00"
     assert "240 €" in page.locator("#budgetSummary").inner_text()
-    assert "500 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
+    assert "200 €" in page.locator('#budget [data-key="Mobilität"] .periodBase').inner_text()
     click(page, "limitDetails", "Sport")
     assert page.locator('#dialog .booking:has-text("Sportverein")').count() == 1
     assert not page.locator("#dialog .periodCost").count()
@@ -1312,14 +1328,126 @@ def test_annual_bills(page, url):
     for width in (1380, 320, 390):
         page.set_viewport_size({"width": width, "height": 844})
         capture(page, f"annual-budget-{width}")
-    field.fill("210")
-    assert "510 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
-    page.click("#budget button[type=submit]")
+    field.fill("510")
+    assert "210 €" in page.locator('#budget [data-key="Mobilität"] .periodBase').inner_text()
+    with page.expect_request("**/api/budget") as request:
+        page.click("#budget button[type=submit]")
+    assert request.value.post_data_json["limits"] == {"Mobilität": 21000, "Sport": 10000}
+    assert request.value.post_data_json["fixed"] == 5000
     page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("510")')
     click(page, "budgetStep", "1")
     page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("210")')
     assert "Kfz-Beitrag" not in mobility.inner_text()
     assert "Haftpflicht" not in page.locator(".plan").inner_text()
+
+
+def regular_limit_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 300000)
+    for day, name, amount, period in (
+        ("2025-12-29", "Fahrzeug A", -25000, "year"),
+        ("2026-09-30", "Fahrzeug B", -40000, "quarter"),
+        ("2026-11-18", "Tankstelle", -2300, ""),
+        ("2026-12-04", "Monatskarte", -5800, "month"),
+        ("2026-12-09", "Leasingrate", -32050, "month"),
+    ):
+        ledger.ingest(data, account, 300000, [(day, name, "", amount, "")])
+        fields = dict(category="Mobilität")
+        if period:
+            fields["period"] = period
+        ledger.edit(data, next(reversed(data["entries"])), fields)
+    data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+    data["budgetUpdate"] = {}
+    data["setup"] = True
+    for month in ("2026-11", "2026-12"):
+        data["budgets"][month] = dict(income=300000, housing=0, fixed=0, limits={"Mobilität": 0, "Sport": 7000})
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_regular_limit(page, url):
+    page.goto(url + "regular-limit/")
+    page.wait_for_selector(".plan")
+    mobility = page.locator('.plan [data-key="Mobilität"]')
+    field = page.locator('#budget [name="Mobilität"]')
+    base = page.locator('#budget [data-key="Mobilität"] .periodBase')
+    assert "650 €" in mobility.inner_text()
+    click(page, "go", "budget")
+    assert field.input_value() == "1028,50"
+    assert "bisher 0 €" in page.locator('#limitRows [data-act="limitDetails"][data-key="Mobilität"]').inner_text()
+    assert base.inner_text() == "Grundbetrag 378,50 €"
+    assert "1.098,50 €" in page.locator("#budgetSummary").inner_text()
+    # No amount can be moved in the saved plan. The open draft must still
+    # count both monthly payments exactly once on either assignment.
+    for assignment, expected in (("", "0 €"), ("Mobilität", "378,50 €")):
+        click(page, "categoryBudget")
+        page.select_option("#categoryBudget [name=category]", "Mobilität")
+        page.select_option("#categoryBudget [name=recurring]", assignment)
+        page.click("#categoryBudget button[type=submit]")
+        page.wait_for_selector("#dialog", state="hidden")
+        assert field.input_value() == "1028,50"
+        assert page.locator("#budget [name=fixed]").input_value() == "0,00"
+        assert base.inner_text() == "Grundbetrag " + expected
+        assert "1.098,50 €" in page.locator("#budgetSummary").inner_text()
+    field.fill("1070")
+    assert base.inner_text() == "Grundbetrag 420 €"
+    assert "1.140 €" in page.locator("#budgetSummary").inner_text()
+    click(page, "limitDetails", "Mobilität")
+    assert "378,50 €" in page.locator("#dialog .smalltitle").first.inner_text()
+    assert page.locator("#dialog .costItem").count() == 2
+    assert "58 €" in page.locator('#dialog .costItem:has-text("Monatskarte")').inner_text()
+    assert "320,50 €" in page.locator('#dialog .costItem:has-text("Leasingrate")').inner_text()
+    assert page.locator("#dialog .periodCost").count() == 2
+    for width in (1380, 320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"regular-limit-{width}")
+    assert "1.028,50 € einsetzen" in page.locator('#dialog [data-act="useCost"]').inner_text()
+    click(page, "useCost", "Mobilität")
+    assert field.input_value() == "1028,50"
+    assert base.inner_text() == "Grundbetrag 378,50 €"
+    click(page, "go", "home")
+    assert "650 €" in mobility.inner_text()
+    click(page, "go", "budget")
+    field.fill("1070")
+    with page.expect_request("**/api/budget") as request:
+        page.click("#budget button[type=submit]")
+    assert request.value.post_data_json["limits"]["Mobilität"] == 42000
+    page.wait_for_selector(".plan")
+    assert "1.070 €" in mobility.inner_text()
+    click(page, "go", "budget")
+    assert field.input_value() == "1070,00"
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    assert "1.070 €" in mobility.inner_text()
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".draftHint")
+    assert "378,50 €" in mobility.inner_text()
+    click(page, "go", "budget")
+    assert field.input_value() == "378,50"
+    assert page.locator('#budget [name="Sport"]').input_value() == "70,00"
+    assert not base.count()
+    field.fill("0")
+    click(page, "delLimit", "Sport")
+    assert field.input_value() == "0,00"
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    click(page, "go", "budget")
+    assert field.input_value() == "0,00"
+    click(page, "budgetStep", "-1")
+    page.wait_for_selector("#limitRows .periodBase")
+    assert field.input_value() == "1070,00"
+    field.fill("600")
+    assert base.inner_text() == "50 € unter den fälligen Zahlungen"
+    page.click("#budget button[type=submit]")
+    page.wait_for_selector(".plan")
+    assert "600 €" in mobility.inner_text()
+    click(page, "go", "budget")
+    assert field.input_value() == "600,00"
+    assert "670 €" in page.locator("#budgetSummary").inner_text()
+    click(page, "budgetStep", "-1")
+    page.wait_for_selector("#limitRows .periodBase", state="detached")
+    assert field.input_value() == "0,00"
 
 
 def automatic_rates_demo(folder):
@@ -1351,7 +1479,8 @@ def test_automatic_rates(page, url):
     click(page, "close")
     for fixed in ("0,00", "50,00"):
         click(page, "go", "budget")
-        assert page.locator("#budget [name=Mobilität]").input_value() == "200,00"
+        assert page.locator("#budget [name=Mobilität]").input_value() == "550,00"
+        assert page.locator("#budget [name=Sport]").input_value() == "60,00"
         assert page.locator("#budget [name=fixed]").input_value() == fixed
         page.fill("#budget [name=fixed]", "50")
         assert "340 €" in page.locator("#budgetSummary .big").inner_text()
@@ -1381,8 +1510,8 @@ def test_recurring_mobility(page, url):
     page.wait_for_selector("#dialog .costItem:has-text('Mobilität')")
     click(page, "close")
     assert page.locator("#budget [name=fixed]").input_value() == "275,00"
-    assert page.locator("#budget [name=Mobilität]").input_value() == "450,00"
-    assert "800 €" in page.locator('#budget [data-key="Mobilität"] .periodTotal').inner_text()
+    assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
+    assert "450 €" in page.locator('#budget [data-key="Mobilität"] .periodBase').inner_text()
     assert "400 €" in page.locator("#budgetSummary .big").inner_text()
     click(page, "limitDetails", "Mobilität")
     assert "Automatisch im Zeitraum" in page.locator("#dialog").inner_text()
@@ -1399,7 +1528,7 @@ def test_recurring_mobility(page, url):
     assert target.evaluate("el => el.validity.valid")
     click(page, "close")
     page.fill("#budget [name=fixed]", "721,03")
-    page.fill("#budget [name=Mobilität]", "501,95")
+    page.fill("#budget [name=Mobilität]", "851,95")
     page.fill("#budget [name=income]", "5712")
     before = page.locator("#budgetSummary .big").inner_text()
     click(page, "categoryBudget")
@@ -2415,6 +2544,7 @@ if __name__ == "__main__":
                 "/insurance": insurance_demo(folder),
                 "/mobility": create_app(folder, True, True),
                 "/annual": annual_demo(folder),
+                "/regular-limit": regular_limit_demo(folder),
                 "/rates": automatic_rates_demo(folder),
                 "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
@@ -2458,6 +2588,7 @@ if __name__ == "__main__":
             test_cost_assignment(page, url)
             test_recurring_mobility(page, url)
             test_annual_bills(page, url)
+            test_regular_limit(page, url)
             test_automatic_rates(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)

@@ -123,20 +123,19 @@ function expenseRows(p, key, { plan, delta }) {
   const bySeq = new Map(d.entries.map((r) => [r.seq, r]))
   const rows = value(p.bookings, key, []).map((seq) => bySeq.get(seq))
   const costs = p.costs.filter((c) => c.key === key)
-  const included = new Set(costs.filter((c) => c.booked).map((c) => c.entry))
+  const included = new Map(costs.filter((c) => c.booked).map((c) => [c.entry, c.planned ?? c.amount]))
   const open = costs.filter((c) => !c.booked)
-  const extra = sum(costs, (c) => c.amount)
-  // Use only the uncovered part of the newest debits. A separately
-  // budgeted bill adds the same amount to Plan and Ist when it posts.
+  const extra = sum(costs, (c) => c.planned ?? c.amount)
+  // Only the share actually budgeted for a bill is covered.
   let over = Math.max(0, delta)
   const list = rows.map((r) => {
-    const part = included.has(r.id) ? 0 : Math.min(-r.cents, over)
+    const part = Math.min(Math.max(0, -r.cents - (included.get(r.id) || 0)), over)
     over -= part
     return h`<details class="historyBooking">
       <summary class="row">${logo(r)}
         <span class="grow"><b>${r.shop}</b>
           <small>${long(r.date)} · ${r.category || 'Ohne Kategorie'}</small>
-          ${included.has(r.id) && h`<small>${periodName(r.period)} · automatisch eingeplant</small>`}
+          ${included.has(r.id) && h`<small>${periodName(r.period)} · ${included.get(r.id) === -r.cents ? 'automatisch eingeplant' : euro(included.get(r.id)) + ' eingeplant'}</small>`}
           ${part > 0 && h`<small class="negative">${!plan ? 'Ohne Budget' : (part < -r.cents ? 'Davon ' : '') + euro(part) + ' über Plan'}</small>`}
         </span><b>${euro(-r.cents)}</b>${icon('chevron-right', 16)}
       </summary>

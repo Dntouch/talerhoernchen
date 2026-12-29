@@ -92,6 +92,60 @@ class BudgetHistoryTests(unittest.TestCase):
         self.assertEqual(self.view(1)["budgetHistory"], history)
         self.assertEqual(self.data, before)
 
+    def test_explicit_zero_override_only_applies_to_the_saved_month(self):
+        self.book("2026-12-03", -3500, "Bus", "Mobilität", "month")
+        self.data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+        self.data["budgets"]["2026-11"] = dict(income=300000, housing=0, fixed=0, limits={"Mobilität": 0})
+        self.assertEqual(self.view()["zeroLimits"], [])
+        self.plan("2026-12", {"Mobilität": 0, "Sport": 7000})
+        self.assertEqual(self.view()["zeroLimits"], ["Mobilität"])
+        self.assertEqual(self.view()["budgetHistory"][-1]["plan"]["Mobilität"], 0)
+        self.assertEqual(self.view(-1)["zeroLimits"], [])
+        self.assertEqual(self.view(1)["zeroLimits"], [])
+        self.plan("2026-12", {"Mobilität": 3500})
+        self.assertEqual(self.view()["zeroLimits"], [])
+        self.assertEqual(self.view()["budgetLimits"], {"Mobilität": 3500})
+
+    def test_editing_total_does_not_repeat_the_bills_or_manual_top_up(self):
+        self.book("2026-12-04", -5800, "Monatskarte", "Mobilität", "month")
+        self.book("2025-12-29", -35000, "Fahrzeug A", "Mobilität", "year")
+        self.book("2026-09-30", -45000, "Fahrzeug B", "Mobilität", "quarter")
+        self.data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+        params = dict(month="2026-12", income=300000, fixed=0, housing=0,
+                      limits={"Mobilität": 10345, "Sport": 7000}, regularLimits={"Mobilität": 5800})
+        for _ in range(2):
+            ledger.change(self.data, "budget", params, TODAY)
+            current = self.view()
+            self.assertEqual(current["budgetLimits"]["Mobilität"], 90345)
+            self.assertEqual(current["budgetHistory"][-1]["plan"]["Mobilität"], 90345)
+            self.assertEqual(current["savingsBudget"]["current"], 300000 - 90345 - 7000)
+            self.assertEqual(self.view(1)["budgetLimits"], {"Mobilität": 5800, "Sport": 7000})
+            self.assertNotIn("2027-01", self.data["budgets"])
+        self.plan("2027-01", {"Mobilität": 14000})
+        self.assertEqual(self.view(1)["budgetLimits"]["Mobilität"], 14000)
+
+    def test_smaller_total_keeps_payments_in_cash_forecast_and_actuals(self):
+        self.book("2025-12-29", -35000, "Fahrzeug A", "Mobilität", "year")
+        self.book("2026-09-30", -45000, "Fahrzeug B", "Mobilität", "quarter")
+        params = dict(month="2026-12", income=300000, fixed=0, housing=0, limits={"Mobilität": 0})
+        ledger.change(self.data, "budget", dict(params, billCaps={"Mobilität": 60000}), TODAY)
+        current = self.view()
+        self.assertEqual(current["budgetLimits"]["Mobilität"], 60000)
+        self.assertEqual(current["activeBillTotal"], 60000)
+        self.assertEqual(current["allowance"]["pending"], 80000)
+        self.assertEqual([x["planned"] for x in current["periodCosts"]], [35000, 25000])
+        self.assertEqual(current["forecast"]["points"][3]["balance"], 220000)
+        self.book("2026-12-29", -35000, "Fahrzeug A", "Mobilität")
+        self.book("2026-12-30", -45000, "Fahrzeug B", "Mobilität")
+        paid = self.view(when=date(2026, 12, 31))
+        latest = paid["budgetHistory"][-1]
+        self.assertEqual(latest["plan"]["Mobilität"], 60000)
+        self.assertEqual(latest["spent"]["Mobilität"], 80000)
+        self.assertEqual(paid["allowance"]["left"], -20000)
+        self.assertEqual(self.view(1)["budgetLimits"]["Mobilität"], 0)
+        ledger.change(self.data, "budget", params, date(2026, 12, 31))
+        self.assertEqual(self.view(when=date(2026, 12, 31))["budgetLimits"]["Mobilität"], 80000)
+
     def test_automatic_recurring_cost_changes_bucket_with_its_month(self):
         self.plan("2026-11", {}, fixed=3500)
         self.plan("2026-12", {"Mobilität": 20000}, fixed=3500)

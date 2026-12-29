@@ -1221,9 +1221,14 @@ body:has(dialog[open]) {
 }
 .budgetRows .field {
   max-width: 118px;
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--sub);
 }
 .budgetRows input {
   text-align: right;
+  font-size: 1rem;
+  color: var(--ink);
 }
 .budgetLink {
   min-height: 44px;

@@ -703,12 +703,36 @@ def change(data, action, fields, current):
             raise ValueError("Bitte einen anderen Kategorienamen verwenden.")
         if len(limits) > 60:
             raise ValueError("Zu viele Kategorien.")
+        # A total below the scheduled bills limits only the planned share.
+        # Short pay periods can have several sets of bills in the same month.
+        period = checked_date(fields["periodStart"]) if "periodStart" in fields else month
+        caps = fields.get("billCaps", {})
+        if period[:7] != month or not isinstance(caps, dict) or caps.keys() - limits.keys() - {"fixed", "housing"}:
+            raise ValueError("Ungültige Zuordnung für fällige Zahlungen.")
+        caps = {key: number(value) for key, value in caps.items()}
+        # A manual top-up to a recurring category belongs to this month only.
+        defaults = fields.get("regularLimits", {})
+        if not isinstance(defaults, dict) or defaults.keys() - limits.keys():
+            raise ValueError("Unbekanntes Monatslimit für regelmäßige Zahlungen.")
+        defaults = {key: number(value, 1) for key, value in defaults.items()}
         data["budgets"][month] = dict(
             income=number(fields["income"]),
             fixed=number(fields["fixed"]),
             housing=number(fields["housing"]),
             limits=limits,
         )
+        # A zero submitted by the user overrides the recurring default for this
+        # month. Older plans and automatic transfers can also leave empty limits.
+        zeros = [key for key, amount in limits.items() if not amount]
+        for name, key, values in (
+            ("budgetBillCaps", period, caps),
+            ("budgetDefaults", month, defaults),
+            ("budgetZeroLimits", month, zeros),
+        ):
+            if values:
+                data.setdefault(name, {})[key] = values
+            else:
+                data.get(name, {}).pop(key, None)
         goals = overview(data, current)["goals"] if data["goals"] else []
         data.setdefault("budgetSavings", {})[month] = saving_rates(goals)
         data["setup"] = True

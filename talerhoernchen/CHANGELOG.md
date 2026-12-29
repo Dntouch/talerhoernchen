@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.25
+
+- Im **Monatsplan** bearbeitest du rechts das Gesamtbudget der jeweiligen Kategorie. Fällige Zahlungen wie Kfz-Versicherungen sind bereits enthalten und zählen auch beim erneuten Speichern nur einmal.
+- Bei **Regelmäßig** startet der neue Entwurf mit der Summe der zugeordneten Zahlungen. Tippe auf die Kategorie, um die einzelnen Beträge zu prüfen und die berechnete Summe wieder einzusetzen. Eigene Beträge bleiben für den gespeicherten Monat erhalten.
+- Liegt dein Budget unter den fälligen Zahlungen, siehst du die Differenz. Die Kontoprognose berücksichtigt die vollen Abbuchungen. **Plan & Ist** zeigt nach der Buchung den Anteil über dem Budget.
+
 ## 0.5.24
 
 - **Monatsplan → Plan & Ist** vergleicht Gesamtbudget, Ausgaben und einzelne Kategorien über sechs oder zwölf Zeiträume. Tippe auf einen Balken und eine Kategorie, um die zugehörigen Buchungen zu sehen.

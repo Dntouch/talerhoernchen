@@ -295,7 +295,7 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 Bei einer Überschreitung zeigt die App auch, bei welchem Händler die Summe der Einzelkäufe am stärksten gestiegen ist. Grundlage ist der Durchschnitt der drei vorherigen vergleichbaren Zeiträume mit Buchungen und einem Plan für diese Kategorie. Serien bleiben dabei außen vor. Im November der Demo liegen die Ausgaben für **Lebensmittel & Drogerie** mit 862 € um 12 € über Plan. Bei Lidl allein sind es 40 € mehr als im Durchschnitt. Andere Einkäufe können einen Teil davon ausgleichen.
 
-**Monatsplan speichern.** Die App übernimmt die Grundbeträge des Vormonats als bearbeitbaren Entwurf. Bei Lücken siehst du, aus welchem gespeicherten Monat die Beträge stammen. Ohne früheren Plan erstellt die App einen Vorschlag aus deinen Buchungen. Übersicht und Prognose nutzen den Entwurf zur Orientierung. Prüfe ihn unter **Budget** und wähle **Budget übernehmen**, auch wenn die Grundbeträge gleich bleiben. Ein später separat gespeicherter Monat behält seine eigenen Beträge.
+**Monatsplan speichern.** Die App übernimmt die Grundbeträge des Vormonats als bearbeitbaren Entwurf. Bei Lücken siehst du, aus welchem gespeicherten Monat die Beträge stammen. Ohne früheren Plan erstellt die App einen Vorschlag aus deinen Buchungen. Kategorien mit dem Hinweis **Regelmäßig** starten im neuen Entwurf mit der aktuellen Summe dieser Zahlungen. Die fälligen Beiträge für den jeweiligen Zeitraum sind rechts im Gesamtbetrag enthalten. Prüfe die Beträge und wähle **Budget übernehmen**. Bis dahin verwenden Übersicht und Prognose weiter die bisherigen Beträge. Ein später separat gespeicherter Monat behält seine eigenen Beträge.
 
 Die Statistik vergleicht nur Monate mit einem eigenen gespeicherten Plan. Fehlt der Plan, siehst du die Ist-Werte ohne Abweichung. Ein ausdrücklich gesetztes Limit von 0 € ist dagegen ein Planwert. Ein Strich beim Ist bedeutet, dass es im Zeitraum keine erfassten Buchungen gibt. Unvollständige Importe können den Vergleich verzerren.
 
@@ -337,7 +337,11 @@ Wähle **Variable Ausgabe** oder **Als Einzelbuchungen behandeln**, wenn die App
 
 Ist nur die Kategorie einer einzelnen Buchung falsch, öffne **Letzte Buchung bearbeiten** oder wähle die Buchung in der Liste der Zahlung aus. Bei variablen Ausgaben kannst du direkt auf die Buchung tippen. Mit **Nur diese Buchung** bleibt die Korrektur auf diesen Umsatz beschränkt.
 
-Bei **Auto** kommt jede bestätigte wöchentliche oder monatliche Zahlung im passenden Kategorienlimit zum Grundbetrag hinzu. Bei 200 € für Mobilität und 350 € monatlicher Leasingrate zeigt der Monatsplan **550 € für Mobilität**. Die 350 € sind bis zur Abbuchung vorgemerkt. Bei ausreichendem Kontostand bleiben 200 € für weitere Ausgaben. Unter **Budget** bearbeitest du die 200 €. Die Rate erscheint mit Datum und Betrag unter der Kategorie.
+**Regelmäßig im Grundbetrag.** Tippe unter **Budget** auf die Kategorie. Unter **Regelmäßige Zahlungen pro Monat** siehst du die einzelnen Empfänger, ihre Beträge und die Summe. Auch unbestätigte Vorschläge sind gekennzeichnet und mitgerechnet. Wenn du zum Beispiel eine Monatskarte für 58 € und eine Leasingrate von 320 € dem Limit **Mobilität** zugeordnet hast, stehen im neuen Entwurf 378 € im Feld. Für weitere 100 € zum Tanken trägst du 478 € ein. Über **378 € einsetzen** kannst du wieder die Summe der beiden Raten wählen. Der Median der Einzelkäufe dient hier zum Vergleich.
+
+Bei einem älteren Plan mit 0 € Grundbetrag schlägt die App ab dem laufenden Zeitraum ebenfalls die regelmäßige Summe vor. **Bisher** zeigt den vorherigen Grundbetrag. Mit **Budget übernehmen** speicherst du deine Eingabe für den ausgewählten Monat, auch wenn du bewusst 0 € einträgst.
+
+Bei **Auto** kommt jede bestätigte wöchentliche oder monatliche Zahlung im passenden Kategorienlimit zum Grundbetrag hinzu. Bei 200 € für Mobilität und 350 € monatlicher Leasingrate zeigt der Monatsplan **550 € für Mobilität**. Rechts bearbeitest du die 550 €. Die Rate erscheint mit Datum und Betrag unter der Kategorie. Sie bleibt bis zur Abbuchung vorgemerkt. Bei ausreichendem Kontostand bleiben 200 € für weitere Ausgaben.
 
 Für einen wöchentlichen Beitrag von 10 € kommen bei vier Terminen 40 € und bei fünf Terminen 50 € hinzu. Auch bei Gehaltszeiträumen zählt jeder Termin im angezeigten Datumsbereich. Eine passende Buchung ersetzt den offenen Termin. Unter **Fixkosten → Im Monatslimit** findest du die bestätigten Serien.
 
@@ -353,9 +357,11 @@ Eine bestätigte Zahlung erhöht den Monatsplan um den vollen Betrag in dem Zeit
 
 Bei 200 € für Mobilität und einem fälligen Jahresbeitrag von 300 € zeigt der Monatsplan **500 € für Mobilität**. Davon sind 300 € für den Beitrag eingeplant. Für weitere Ausgaben bleiben bei ausreichendem Kontostand 200 €. Sobald die Abbuchung zur Serie passt, ersetzt der gebuchte Betrag den offenen Posten. Eine mit einer Rücklage verknüpfte Rechnung ist bereits über die Rücklage eingeplant.
 
-Unter **Budget** steht neben dem regulären Monatsbetrag, welche Zahlungen in diesem Zeitraum hinzukommen. **Budget übernehmen** speichert im Beispiel die 200 €. Im nächsten Zeitraum ohne fälligen Beitrag gelten wieder 200 €.
+Unter **Budget** bearbeitest du rechts den Gesamtbetrag von 500 €. Links siehst du die darin enthaltenen Beiträge und den Grundbetrag. Ändere das Feld zum Beispiel auf 550 €. Der Grundbetrag steigt auf 250 €. Beim Speichern trennt die App den Jahresbeitrag vom Grundbetrag. Im nächsten Zeitraum ohne fälligen Beitrag gelten wieder die 250 €. Bei Kategorien mit **Regelmäßig** startet der nächste Entwurf mit der Summe der regelmäßigen Zahlungen.
 
-**Beispiel mit zwei Kfz-Versicherungen.** Bestätige beide Verträge mit ihrem jeweiligen Intervall und ordne sie **Mobilität** zu. Bei 200 € Grundbetrag und Beiträgen von 450 € und 350 € stehen im Fälligkeitsmonat 1.000 € im Plan. Lass im Eingabefeld die 200 € stehen, damit die Beiträge nur einmal zählen. Bei einer Werkstattrechnung über 220 € zeigt **Plan & Ist** nach beiden Abbuchungen 1.020 € Ist und markiert 20 € bei der Werkstatt. Im Folgemonat ohne Versicherungsbeitrag startet der Entwurf wieder mit 200 €.
+Du kannst auch weniger einplanen, als im Zeitraum fällig ist. Die App zeigt dir die Differenz an. Die Kontoprognose berücksichtigt weiterhin die vollen Abbuchungen. Unter **Plan & Ist** siehst du nach der Buchung, welcher Anteil das Budget übersteigt.
+
+**Beispiel mit zwei Kfz-Versicherungen.** Bestätige beide Verträge mit ihrem jeweiligen Intervall und ordne sie **Mobilität** zu. Bei 200 € Grundbetrag und Beiträgen von 450 € und 350 € stehen im Fälligkeitsmonat rechts **1.000 €** im Eingabefeld. Darin sind beide Beiträge bereits enthalten. Bei einer Werkstattrechnung über 220 € zeigt **Plan & Ist** nach beiden Abbuchungen 1.020 € Ist und markiert 20 € bei der Werkstatt. Im Folgemonat ohne Versicherungsbeitrag startet der Entwurf wieder mit 200 €.
 
 ### Budgetzeitraum und Alltagsbudget
 

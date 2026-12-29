@@ -59,11 +59,24 @@ const getMain = () => $('#main')
 const limitNames = () =>
   alphabetical(new Set([...Object.keys(d.suggested.limits), ...Object.keys(d.plan.limits)]))
 const costSeries = (key) => d.series.filter((s) => s.budgetKey === key)
+// The editable total includes dated payments. Only the base carries forward.
+const regularSeries = (key) => costSeries(key).filter((s) => !s.periodCost)
+const monthlyTotal = (groups) => sum(groups, (s) => s.monthly)
+const regularAmount = (key) => monthlyTotal(regularSeries(key))
+function draftLimit(key, proposed) {
+  const value = (proposed ? d.suggested : d.plan).limits[key] ?? 0
+  const saved = d.planSaved && (value > 0 || d.zeroLimits.includes(key))
+  const fill = proposed || (d.budgetPeriod.offset >= 0 && !saved)
+  return (fill ? regularAmount(key) || value : value) + draftBills(key, proposed)
+}
 const inBudget = (r) => r.date >= d.budgetPeriod.start && r.date <= d.budgetPeriod.through
 const budgetRows = () => d.entries.filter(inBudget)
 const singleCosts = (key) => budgetRows().filter((r) => r.costKey === key && !r.monthlyCost && !r.periodCost)
 const periodCosts = (key) => d.periodCosts.filter((item) => item.key === key)
 const billTotal = (items) => sum(items, (item) => item.amount)
+const scheduled = (key) => billTotal(periodCosts(key))
+const plannedBills = (items) => sum(items, (item) => item.planned ?? item.amount)
+const draftBills = (key, proposed) => proposed ? scheduled(key) : plannedBills(periodCosts(key))
 const includedRates = () => ui.sub === 'suggest' || ui.setup === 5 ? d.suggestedRates : d.includedRates
 const suggestedCost = (key) => d.suggested[key] - d.suggestedRates[key]
 function storedCost(key, amount) {
@@ -84,7 +97,7 @@ const budgetPicker = () =>
 const periodLabel = () => h`<small class="budgetDates">${budgetDates()}</small>`
 const tiles = (txt, page) => header(txt, ib('go', 'chevron-right', 'Details zu ' + txt, page))
 const extra = () => sum(d.goals, (g) => g.monthly)
-const total = (p, bills = billTotal(d.periodCosts) - sum(Object.values(d.includedRates))) =>
+const total = (p, bills = plannedBills(d.periodCosts) - sum(Object.values(d.includedRates))) =>
   p.fixed + p.housing + sum(Object.values(p.limits)) + extra() + bills
 const planned = () => d.plan.income - total(d.plan)
 const activeBuffer = () => d.activePlan.income - total(d.activePlan, d.activeBillTotal)
@@ -117,10 +130,11 @@ function planRows() {
   const row = (action, key, name, value) => {
     const bills = periodCosts(key)
     return btn(
-      bills.length && action === 'bucket' ? 'limitDetails' : action,
+      action === 'bucket' && (bills.length || regularAmount(key)) ? 'limitDetails' : action,
       h`${glyph(name)}<span class="grow">
         <span class="spread"><span>${name}</span><b>${euro(value)}</b></span>
         ${bills.map((item) => h`<small class="spread"><span>${billLabel(item)}</span><span>${euro(item.amount)}</span></small>`)}
+        ${plannedBills(bills) < billTotal(bills) && h`<small class="negative">${euro(billTotal(bills) - plannedBills(bills))} der Zahlungen sind nicht eingeplant.</small>`}
       </span>${icon('chevron-right', 16)}`,
       'row',
       key,
@@ -725,22 +739,25 @@ function budgetLink(action, key, name, detail, editable = true) {
   return btn(
     action,
     h`${glyph(name)}<span class="grow"><b>${name}</b><small>${detail}</small>
-      ${bills.map((item) => h`<small>+ ${euro(item.amount)} · ${billLabel(item)}</small>`)}
-      ${editable && bills.length > 0 && h`<small class="periodTotal"></small>`}
+      ${bills.map((item) => h`<small>${euro(item.amount)} · ${billLabel(item)}</small>`)}
+      ${editable && bills.length > 0 && h`<small class="periodBase"></small>`}
     </span>${icon('chevron-right', 17)}`,
     'line grow budgetLink',
     key,
   )
 }
 
-function costRow(key, value) {
+const budgetField = (key, total) => cash(key, scheduled(key) ? 'Gesamt in €' : '', total)
+
+function costRow(key, value, proposed) {
   const calculated = suggestedCost(key)
   const groups = costSeries(key)
   const singles = singleCosts(key)
   const count = groups.length === 1 ? '1 Zahlung' : groups.length + ' Zahlungen'
   const pending = groups.some((s) => s.status === 'suggested')
   // Fill empty positions in the draft only. The saved plan still applies until submission.
-  const fill = !value && calculated > 0 && d.budgetPeriod.offset >= 0
+  const fill = !value && calculated > 0 && d.budgetPeriod.offset >= 0 &&
+    (proposed || !d.planSaved || !scheduled(key))
   let detail = groups.length
     ? (pending ? 'Vorschlag' : count) + ' · ' + euro(calculated)
     : periodCosts(key).length ? 'Monatsbetrag' : 'Keine Serie erkannt'
@@ -748,7 +765,7 @@ function costRow(key, value) {
     detail = (groups.length ? detail + ' · ' : '') + 'Einzeln gebucht ' + euro(sum(singles, (r) => -r.cents))
   return h`<div class="row">
     ${budgetLink('costDetails', key, costNames[key], detail + (fill ? ' · bisher 0 €' : ''))}
-    ${cash(key, '', fill ? calculated : value)}
+    ${budgetField(key, (fill ? calculated : value) + draftBills(key, proposed))}
   </div>`
 }
 
@@ -799,22 +816,36 @@ function transferHint(select, source, target, monthly) {
   if (amount && amount < monthly)
     hint += ' Für den vollen Monatsbetrag von ' + euro(monthly) + ' reicht der bisherige Planbetrag nicht aus.'
   if (budget) {
-    const draft = Math.min(monthly, draftAmount(source))
+    const draft = Math.min(monthly, Math.max(0, draftAmount(source) - scheduled(source)))
     if (draft !== amount) hint += ' Im offenen Entwurf werden ' + euro(draft) + ' verschoben.'
   }
   return hint
+}
+
+function movedAutomaticRates(before, after, source, target) {
+  // Creating a limit can also change the automatic assignment of unrelated series.
+  const moved = new Set(after.filter((s) => s.monthlyKey === target).map((s) => s.id))
+  return monthlyTotal(before.filter((s) => s.periodCost && s.monthlyKey === source && moved.has(s.id)))
 }
 
 async function changeBudgetItem(action, params) {
   const budget = $('#budget')
   const draft = budget && new FormData(budget)
   const previous = d.suggested
+  const previousSeries = d.series
+  const limitKeys = budget ? Array.from(budget.querySelectorAll('#limitRows input'), (el) => el.name) : []
+  const proposed = ui.sub === 'suggest' || ui.setup === 5
+  const unchanged = new Set(limitKeys.filter((key) => inputAmount(budget.elements[key]) === draftLimit(key, proposed)))
+  const stored = {}
   if (draft) {
-    // Apply transfers to the same monthly amounts the server updates, then
-    // display the part left under fixed costs after reclassification.
-    for (const key of Object.keys(costNames)) {
+    // Keep dated charges out of transfers. Restoring the new schedule below
+    // also handles a booking that moved to another category during this edit.
+    for (const key of [...Object.keys(costNames), ...limitKeys]) {
       const value = inputAmount(budget.elements[key])
-      if (value !== null) draft.set(key, cashValue(storedCost(key, value)))
+      if (value === null) continue
+      const base = value - scheduled(key)
+      draft.set(key, cashValue(base))
+      if (Object.hasOwn(costNames, key) && base >= 0) stored[key] = storedCost(key, base)
     }
   }
   const { transfer } = await api(action, { ...params, budgetOffset: d.budgetPeriod.offset })
@@ -824,40 +855,34 @@ async function changeBudgetItem(action, params) {
     return transfer
   }
   // Keep the draft, including partially typed values and added or removed limits.
-  const limitKeys = Array.from(budget.querySelectorAll('#limitRows input'), (el) => el.name)
   if (transfer) {
-    // Apply the move once to the original inputs, not to the reloaded plan.
+    // A rate leaving Auto was already budgeted by date, even if the saved
+    // fixed amount was zero. In reverse it will now be counted by date.
     const { source, target, monthly } = transfer
     const debit = draft.has(source) ? cents(draft.get(source)) : 0
     const credit = draft.has(target) ? cents(draft.get(target)) : 0
-    if (debit > 0 && credit !== null) {
-      const amount = Math.min(monthly, debit)
+    const fromAuto = movedAutomaticRates(previousSeries, d.series, source, target)
+    const toAuto = movedAutomaticRates(d.series, previousSeries, target, source)
+    const amount = Math.min(monthly, debit + fromAuto)
+    if (amount > 0) {
       if (!draft.has(target)) limitKeys.push(target)
-      draft.set(source, cashValue(debit - amount))
-      draft.set(target, cashValue(credit + amount))
+      draft.set(source, cashValue(debit + fromAuto - amount))
+      draft.set(target, cashValue(credit + Math.max(0, amount - toAuto)))
     }
   }
   pages.budget(limitKeys)
   const updated = $('#budget')
   for (const [key, value] of draft) {
-    if (Object.hasOwn(costNames, key) && inputAmount(budget.elements[key]) !== null) {
-      const amount = !transfer && cents(value) === previous[key] ? d.suggested[key] : cents(value)
-      updated.elements[key].value = cashValue(Math.max(0, amount - includedRates()[key]))
+    if (!transfer && Object.hasOwn(stored, key)) {
+      const amount = stored[key] === previous[key] ? d.suggested[key] : stored[key]
+      updated.elements[key].value = cashValue(Math.max(0, amount - includedRates()[key]) + scheduled(key))
       continue
     }
-    if (transfer) {
-      updated.elements[key].value = value
-      continue
-    }
-    const oldAmount = inputAmount(budget.elements[key])
-    // The rebuilt form already contains the updated limits for a suggested plan.
-    if (
-      limitKeys.includes(key) &&
-      oldAmount === previous.limits[key] &&
-      inputAmount(updated.elements[key]) === d.suggested.limits[key]
-    )
-      continue
-    updated.elements[key].value = value
+    // Editing a booking may change the recurring total in an untouched field.
+    if (!transfer && unchanged.has(key)) continue
+    const old = budget.elements.namedItem(key)
+    updated.elements[key].value = key === 'income' || (old && inputAmount(old) === null)
+      ? value : cashValue(Math.max(0, cents(value) + scheduled(key)))
   }
   updated.oninput()
   return transfer
@@ -911,7 +936,7 @@ actions.categoryBudget = (selected) => {
     const source = current.recurring || defaults.source
     const groups = d.series.filter((s) =>
       s.monthlyKey === source && !s.costGroup && s.costCategory === category.value)
-    const monthly = sum(groups, (s) => s.monthly)
+    const monthly = monthlyTotal(groups)
     const recurring = f.elements.recurring
     const hint = $('#transferHint')
     recurring.onchange = () => {
@@ -1026,7 +1051,7 @@ actions.costBookings = (id) => {
 
 function billDetails(items) {
   if (!items.length) return ''
-  return h`<h3 class="smalltitle">Zusätzlich in diesem Zeitraum</h3>
+  return h`<h3 class="smalltitle">Fällige Zahlungen im Zeitraum</h3>
     ${items.map((item) => {
       const row = entry(item.entry)
       return btn(item.booked ? 'editSingleCost' : 'seriesMatches',
@@ -1042,20 +1067,19 @@ actions.costDetails = (key) => {
   const groups = costSeries(key).sort((a, b) => b.monthly - a.monthly)
   const singles = singleCosts(key)
   const bills = periodCosts(key)
-  const total = suggestedCost(key)
+  const total = suggestedCost(key) + billTotal(bills)
   const paid = sum(
     budgetRows().filter((r) => r.costKey === key),
     (r) => -r.cents,
   )
   const field = $('#budget')?.elements[key]
-  const amount = field ? inputAmount(field) : d.plan[key] - d.includedRates[key]
+  const amount = field ? inputAmount(field) : d.budgetFixed[key]
   const pending = groups.some((s) => s.status === 'suggested')
   show(
     costNames[key],
     h`<div class="costSummary">
-      <div class="spread"><b>Berechnet pro Monat</b><strong>${euro(total)}</strong></div>
+      <div class="spread"><b>${bills.length ? 'Mit fälligen Zahlungen' : 'Berechnet pro Monat'}</b><strong>${euro(total)}</strong></div>
       ${amount !== null && amount !== total && h`<div class="spread"><span>${field ? 'Im Entwurf' : 'Im Monatsplan'}</span><b>${euro(amount)}</b></div>`}
-      ${bills.length > 0 && amount !== null && h`<div class="spread"><b>Mit zusätzlichen Zahlungen</b><strong>${euro(amount + billTotal(bills))}</strong></div>`}
       ${paid > 0 && h`<div class="spread wrap"><span>Gebucht · ${budgetDates()}</span><b>${euro(paid)}</b></div>`}
     </div>
     ${field && amount !== total && btn('useCost', euro(total) + ' einsetzen', 'secondary full', key)}
@@ -1091,17 +1115,24 @@ actions.limitDetails = (key) => {
   const rows = budgetRows().filter(
     (r) => r.bucket && (r.assignedBucket || d.bucketChoices[r.category].find((k) => keys.includes(k))) === key,
   )
-  const groups = costSeries(key).filter((s) => !s.periodCost)
+  const groups = regularSeries(key)
+  const regular = monthlyTotal(groups)
+  const total = regular + scheduled(key)
+  const pending = monthlyTotal(groups.filter((s) => s.status === 'suggested'))
+  const field = $('#budget')?.elements.namedItem(key)
   const automatic = costSeries(key).filter((s) => s.periodCost)
   const open = periodCosts(key).filter((item) => !item.booked && !entry(item.entry).monthlyCost)
   actions.matches(
     rows,
     key,
-    h`${groups.length > 0 && h`<h3 class="smalltitle">Regelmäßige Zahlungen pro Monat</h3>
-      ${groups.map(costItem)}`}
+    h`${groups.length > 0 && h`<div class="spread wrap smalltitle"><b>Regelmäßige Zahlungen pro Monat</b><b>${euro(regular)}</b></div>
+      ${groups.map(costItem)}
+      ${groups.some((s) => s.period === 'week') && h`<small>Wöchentliche Zahlungen rechnen wir mit 52 Wochen pro Jahr auf einen Monat um.</small>`}
+      ${pending > 0 && note('Davon ' + euro(pending) + ' aus unbestätigten Vorschlägen. Prüfe sie unter „Fixkosten“.')}`}
       ${automatic.length > 0 && h`<h3 class="smalltitle">Automatisch im Zeitraum eingeplant</h3>
       ${automatic.map(costItem)}`}
       ${billDetails(open)}
+      ${field && total > 0 && inputAmount(field) !== total && btn('useCost', euro(total) + ' einsetzen', 'secondary full', key)}
       ${historyButton(key)}
       ${(groups.length > 0 || automatic.length > 0 || open.length > 0) && h`<h3 class="smalltitle">Gebucht im Zeitraum</h3>`}
       <div class="costSummary spread wrap"><b>${budgetDates()}</b><strong>${euro(sum(rows, (r) => -r.cents))}</strong></div>`,
@@ -1116,7 +1147,8 @@ pages.budget = (limitKeys) => {
   const proposed = ui.sub === 'suggest' || ui.setup === 5
   const p = proposed ? d.suggested : d.plan
   const over = !proposed && d.allowance.left < 0
-  const limits = limitKeys ? Object.fromEntries(limitKeys.map((k) => [k, p.limits[k] ?? 0])) : { ...p.limits }
+  // Initialise once. Rebuilding the rows after a manual edit must also keep a typed zero.
+  const limits = Object.fromEntries((limitKeys || Object.keys(p.limits)).map((key) => [key, draftLimit(key, proposed)]))
   getMain().innerHTML = h`${title(proposed ? 'Dein Budgetvorschlag' : 'Monatsbudget', budgetPicker(), ui.setup ? '' : 'home')}
     <form id="budget" class="grid planGrid"><article>${header('Monatsplan', !ui.setup && btn('suggest', 'Vorschlag ansehen', 'secondary'))}
     ${!proposed && draftHint()}
@@ -1136,7 +1168,7 @@ pages.budget = (limitKeys) => {
       <div class="incomeBudget">${!ui.setup && btn('go', h`${icon('chart-line', 17)} Einnahmen prüfen ${icon('chevron-right', 16)}`, 'textbtn', 'income')}
       ${d.income.monthly > 0 && btn('incomeSuggestion', euro(d.income.monthly) + ' einsetzen', 'textbtn')}
       <small>${d.income.sources.length ? 'Aus regelmäßigen Einnahmen · ohne Sonderzahlungen und Erstattungen' : 'Noch keine Serie erkannt. Du kannst dein Einkommen selbst eintragen.'}</small></div>
-      ${Object.keys(costNames).map((key) => costRow(key, p[key] - includedRates()[key]))}
+      ${Object.keys(costNames).map((key) => costRow(key, p[key] - includedRates()[key], proposed))}
       <div id="limitRows"></div>
       <div class="line wrap">${btn('addLimit', h`${icon('plus')}Kategorie ergänzen`, 'textbtn')}
       ${btn('categoryBudget', h`${icon('tags')}Kategorien zuordnen`, 'textbtn')}</div>
@@ -1144,11 +1176,12 @@ pages.budget = (limitKeys) => {
     </div></article>
     <div class="stack"><article class="hero" id="budgetSummary"></article>
     <article>${header('Wie entsteht dein Vorschlag?')}
-    <p>Bei „Auto“ kommen bestätigte Zahlungen im passenden Kategorienlimit zum Grundbetrag hinzu. Für wöchentliche Zahlungen zählt jeder Termin im Zeitraum. Ohne passendes Limit bleiben die Zahlungen bei den Fixkosten.</p>
-    <p>Für Einzelbuchungen im Monatslimit werten wir bis zu zwölf abgeschlossene ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monate'} aus und runden den Median auf die nächsten 50 € auf. Dazu kommen die regelmäßigen Zahlungen.</p>
+    <p>Rechts bearbeitest du das Gesamtbudget. Die aufgeführten Zahlungen sind darin schon enthalten. Im nächsten Zeitraum zählen nur die dann fälligen Termine.</p>
+    <p>Bei „Regelmäßig“ startet der Grundbetrag mit der Summe der zugeordneten Zahlungen. Tippe auf die Kategorie, um die Beträge zu prüfen. Für Einzelkäufe kannst du das Gesamtbudget erhöhen.</p>
+    <p>Der Median zeigt die Einzelkäufe aus bis zu zwölf abgeschlossenen ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monaten'}. Ohne zugeordnete regelmäßige Zahlungen runden wir ihn für den Vorschlag auf die nächsten 50 € auf.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Zeiträume in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
     <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
-    ${submit('Budget übernehmen')}<small>Speichert nur den Plan für ${monthName(d.budgetPeriod.month)}. Der nächste Entwurf übernimmt die Grundbeträge. Fällige Zahlungen kommen je Zeitraum hinzu.</small>
+    ${submit('Budget übernehmen')}<small>Speichert nur den Plan für ${monthName(d.budgetPeriod.month)}.</small>
     ${ui.setup ? btn('step', 'Zurück', 'textbtn', '4') : proposed && btn('go', 'Änderungen verwerfen', 'textbtn', 'budget')}</article></div></form>`
   const readLimits = () =>
     Object.fromEntries(
@@ -1157,23 +1190,22 @@ pages.budget = (limitKeys) => {
   function update() {
     try {
       const income = cents(f.elements.income.value)
+      const totals = { ...readLimits(), housing: cents(f.elements.housing.value), fixed: cents(f.elements.fixed.value) }
+      // Only payments without an editable row still need to be added.
+      const separate = d.periodCosts.filter((item) => !Object.hasOwn(totals, item.key))
+      const amount = sum(Object.values(totals)) + extra() + plannedBills(separate)
       const bills = billTotal(d.periodCosts)
-      const amount =
-        cents(f.elements.housing.value) +
-        cents(f.elements.fixed.value) +
-        sum(Object.values(readLimits())) +
-        extra() + bills
-      for (const label of f.querySelectorAll('.periodTotal')) {
+      for (const label of f.querySelectorAll('.periodBase')) {
         const input = label.closest('.row').querySelector('input')
-        const key = input.name
-        const amount = d.budgetPeriod.prorated && Object.hasOwn(d.budgetLimits, key)
-          ? d.budgetLimits[key]
-          : cents(input.value) + billTotal(periodCosts(key))
-        label.textContent = 'Gesamt ' + euro(amount)
+        const base = totals[input.name] - scheduled(input.name)
+        label.classList.toggle('negative', base < 0)
+        label.textContent = base < 0
+          ? euro(-base) + ' unter den fälligen Zahlungen'
+          : 'Grundbetrag ' + euro(base)
       }
       $('#budgetSummary').innerHTML =
         h`<h2>Dein Budget im Überblick</h2><div class="row spread">Einnahmen<b>${euro(income)}</b></div><div class="row spread">Verplant<b>${euro(amount)}</b></div>
-          ${bills > 0 && h`<small>Davon ${euro(bills)} zusätzlich in diesem Zeitraum</small>`}
+          ${bills > 0 && h`<small>Fällige Zahlungen im Zeitraum · ${euro(bills)}</small>`}
           <div class="spread"><b>${amount > income ? 'Überplant' : 'Freier Puffer'}</b><strong class="big">${euro(income - amount)}</strong></div>`
     } catch {
       $('#budgetSummary').textContent = 'Bitte Beträge prüfen.'
@@ -1187,20 +1219,23 @@ pages.budget = (limitKeys) => {
       const detail = Object.hasOwn(d.suggested.medians, key)
         ? 'Median ' + euro(d.suggested.medians[key])
         : 'Eigenes Limit'
-      const regular = sum(costSeries(key).filter((s) => !s.periodCost), (s) => s.monthly)
-      const share = d.budgetPeriod.prorated && Object.hasOwn(d.budgetLimits, key) && !periodCosts(key).length
+      const regular = regularAmount(key)
+      const share = d.budgetPeriod.prorated && Object.hasOwn(d.budgetLimits, key)
         ? 'Im Zeitraum ' + euro(d.budgetLimits[key]) + ' laut Plan'
         : detail
-      return h`<div class="row">${budgetLink('limitDetails', key, key, regular ? share + ' · Regelmäßig ' + euro(regular) : share)}
-          ${cash(key, '', v)}${ib('delLimit', 'x', 'Limit entfernen', key)}</div>`
+      const previous = !proposed && d.planSource && Object.hasOwn(p.limits, key) &&
+        v !== p.limits[key] + plannedBills(periodCosts(key)) ? ' · bisher ' + euro(p.limits[key]) : ''
+      const info = regular ? 'Regelmäßig ' + euro(regular) + previous + ' · ' + share : share
+      return h`<div class="row">${budgetLink('limitDetails', key, key, info)}
+          ${budgetField(key, v)}${ib('delLimit', 'x', 'Limit entfernen', key)}</div>`
     })}
     ${Array.from(additional, (key) => h`<div class="row">
       ${budgetLink('limitDetails', key, key, 'Nur für diesen Zeitraum', false)}
-      <b>${euro(billTotal(periodCosts(key)))}</b>
+      <b>${euro(plannedBills(periodCosts(key)))}</b>
     </div>`)}`
     for (const input of f.querySelectorAll('.budgetRows input')) {
       const name = input.closest('.row').querySelector('b').textContent
-      input.setAttribute('aria-label', name + ' in Euro')
+      input.setAttribute('aria-label', name + (scheduled(input.name) ? ' Gesamtbudget in Euro' : ' in Euro'))
     }
     update()
   }
@@ -1209,7 +1244,8 @@ pages.budget = (limitKeys) => {
     update()
   }
   actions.useCost = (key) => {
-    f.elements[key].value = cashValue(suggestedCost(key))
+    const amount = Object.hasOwn(costNames, key) ? suggestedCost(key) : regularAmount(key)
+    f.elements.namedItem(key).value = cashValue(amount + scheduled(key))
     close()
     update()
   }
@@ -1226,23 +1262,40 @@ pages.budget = (limitKeys) => {
         'category',
         'Kategorie',
         categoryOptions().filter((k) => !(k in limits) && !['Einkommen', 'Umbuchung'].includes(k)),
-      )}${cash('amount', 'Monatsbetrag in €', 0)}${submit('Hinzufügen')}</form>`,
+      )}${cash('amount', 'Gesamtbudget in €', 0)}${submit('Hinzufügen')}</form>`,
     )
-    form('limit', (v) => {
+    const add = form('limit', (v) => {
       if (!v.category) throw Error('Bitte eine Kategorie auswählen.')
       limits[v.category] = cents(v.amount)
       close()
       draw()
     })
+    add.elements.category.onchange = () => {
+      const key = add.elements.category.value
+      add.elements.amount.value = cashValue(regularAmount(key) + scheduled(key))
+    }
+    add.elements.category.onchange()
   }
   const f = form('budget', async (v) => {
+    // The existing plan format stores bases. A bill belongs only to its due
+    // period, including when a total is edited and saved more than once.
+    const billCaps = {}
+    function base(key, total) {
+      const due = scheduled(key)
+      if (total < due) billCaps[key] = total
+      return Math.max(0, total - due)
+    }
     const params = {
       month: d.budgetPeriod.month,
       income: cents(v.income),
-      fixed: storedCost('fixed', cents(v.fixed)),
-      housing: storedCost('housing', cents(v.housing)),
-      limits: readLimits(),
+      fixed: storedCost('fixed', base('fixed', cents(v.fixed))),
+      housing: storedCost('housing', base('housing', cents(v.housing))),
+      limits: Object.fromEntries(Object.entries(readLimits()).map(([k, total]) => [k, base(k, total)])),
     }
+    if (Object.keys(billCaps).length) params.billCaps = billCaps
+    const regular = Object.entries(d.suggested.regularLimits).filter(([key]) => Object.hasOwn(params.limits, key))
+    if (regular.length) params.regularLimits = Object.fromEntries(regular)
+    if (d.budgetPeriod.prorated) params.periodStart = d.budgetPeriod.start
     await api('budget', params)
     ui.setup = 0
     await reload()
