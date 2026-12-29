@@ -108,6 +108,57 @@ class BudgetHistoryTests(unittest.TestCase):
         self.assertEqual(paid["forecast"]["budgetPlans"][0]["amount"], 5000)
         self.assertEqual(paid["remainder"]["available"], {"Mobilität": 5000})
 
+    def test_savings_follow_salary_period_and_one_rate_across_new_year(self):
+        for month, day in ((8, 28), (9, 28), (10, 28), (11, 27), (12, 23)):
+            ledger.ingest(self.data, self.main, 300000, [(f"2026-{month:02}-{day}", "Studio", "Gehalt", 300000, "")])
+        self.book("2026-11-25", -999, "Auto-Abo", "Mobilität", "month")
+        self.book("2026-12-26", -999, "Auto-Abo", "Mobilität")
+        self.data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+        self.plan("2026-12", {"Mobilität": 999}, fixed=20000)
+        self.plan("2027-01", {"Mobilität": 999}, fixed=243002)
+        self.data["forecastHistory"] = {"2026-12-22": {"balances": {self.main: -25000}}}
+        planning.save_goal(self.data, dict(name="Armaturen", kind="goal", target=120000,
+                                           day=27, due="2027-03-31"), TODAY)
+        first = self.view()
+        self.assertEqual(first["savingsPeriods"]["current"], dict(
+            start="2026-12-23", end="2027-01-27", income=300000, expenses=245000, deficit=25000, available=30000))
+        self.assertEqual(first["savingsBudget"], dict(current=30000, next=55999))
+        self.assertEqual(first["goals"][0]["monthly"], 40000)
+        self.assertEqual(first["goals"][0]["paid"], 30000)
+        self.assertEqual(first["goals"][0]["nextRate"], 45000)
+        self.assertEqual(first["forecast"]["points"][5]["reserved"], 30000)
+        for offset in (-1, 0, 1):
+            after = self.view(offset, date(2027, 1, 1))
+            self.assertEqual(after["savingsPeriods"], first["savingsPeriods"])
+            self.assertEqual(after["movements"], first["movements"])
+            self.assertEqual(after["goals"], first["goals"])
+        ledger.ingest(self.data, self.main, 300000, [("2027-01-28", "Studio", "Gehalt", 300000, "")])
+        following = self.view(when=date(2027, 1, 28))
+        self.assertEqual(following["goals"][0]["saved"], 30000)
+        self.assertEqual(following["goals"][0]["virtualPending"], 45000)
+        self.assertEqual(following["goals"][0]["paid"], 0)
+        self.assertEqual(following["savingsBudget"]["current"], 55999)
+
+    def test_virtual_savings_payment_day_and_edit_stay_in_salary_period(self):
+        for month, day in ((9, 28), (10, 28), (11, 27), (12, 23)):
+            ledger.ingest(self.data, self.main, 300000, [(f"2026-{month:02}-{day}", "Studio", "Gehalt", 300000, "")])
+        self.plan("2027-01", {}, fixed=290000)
+        goal = dict(name="Rad", kind="plan", rate=15000, day=1)
+        planning.save_goal(self.data, goal, TODAY)
+        key = next(iter(self.data["goals"]))
+        first = self.view()
+        self.assertEqual(first["goals"][0]["virtualPending"], 10000)
+        self.assertEqual(first["goals"][0]["virtualDate"], "2027-01-01")
+        self.assertEqual(first["forecast"]["points"][5]["reserved"], 10000)
+        edit_day = date(2027, 1, 15)
+        planning.save_goal(self.data, dict(goal, id=key, rate=8000), edit_day)
+        self.assertEqual(self.view(when=edit_day)["goals"][0]["saved"], 8000)
+        ledger.ingest(self.data, self.main, 300000, [("2027-01-28", "Studio", "Gehalt", 300000, "")])
+        planning.save_goal(self.data, dict(goal, id=key, rate=5000), date(2027, 1, 28))
+        following = self.view(when=date(2027, 2, 1))
+        self.assertEqual([(m["date"], m["cents"]) for m in following["movements"]],
+                         [("2027-02-01", 5000), ("2027-01-01", 8000)])
+
     def test_short_pay_periods_prorate_only_the_discretionary_part(self):
         for month in (10, 11, 12):
             for day, employer in ((10, "Werkstatt"), (27, "Studio")):

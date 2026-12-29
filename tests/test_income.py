@@ -490,7 +490,9 @@ class IncomeTests(unittest.TestCase):
         self.book(12, 300000, day=27)
         self.data["accounts"][self.key]["balance"] = 305000
         self.assertEqual(self.view()["allowance"]["usable"], 60000)
-        self.assertEqual(self.view()["allowance"]["ceiling"], 299500)
+        # A salary arriving today starts the new plan. The new savings goal
+        # has one instalment up to the next salary, including January 1.
+        self.assertEqual(self.view()["allowance"]["ceiling"], 305000 - 2500 - 1500)
 
     def test_salary_month_uses_typical_payday_and_excludes_the_bonus(self):
         for m in (9, 10, 11):

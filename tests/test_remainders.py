@@ -83,6 +83,11 @@ class RemainderTests(unittest.TestCase):
         self.assertEqual(self.view(NEXT)["remainder"]["carry"][planning.DAILY], 12000)
 
     def test_virtual_saving_keeps_monthly_rate_and_respects_target(self):
+        # Fund the ordinary rate as well as the separate surplus. The demo's
+        # inferred opening overdraft would consume the savings budget.
+        self.data["forecastHistory"] = {"2026-11-30": {"balances": {
+            key: 0 for key, account in self.data["accounts"].items() if account["role"] == "budget"
+        }}}
         goal = dict(kind="goal", name="Rad", rate=3000, target=11000)
         ledger.change(self.data, "goal", goal, demo.DAY)
         key = next(reversed(self.data["goals"]))

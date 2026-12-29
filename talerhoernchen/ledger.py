@@ -236,10 +236,11 @@ def series_for(data, rows, current):
 
     def mark(anchor, period, state, candidates):
         base = date.fromisoformat(anchor["date"])
+        end = data["series"].get(anchor["id"], {}).get("endDate")
         hits = {}
         # One payment per period, prefer the actual anchor and the closest date.
         for item in candidates:
-            if "series" in item or not matches(item, anchor, period):
+            if "series" in item or (end and item["date"] > end) or not matches(item, anchor, period):
                 continue
             day = date.fromisoformat(item["date"])
             index = distance(day, base, period)
@@ -280,10 +281,13 @@ def series_for(data, rows, current):
         return True
 
     for candidates in groups.values():
-        for anchor in candidates:
-            setting = data["series"].get(anchor["id"])
-            if setting:
-                mark(anchor, setting["period"], setting["status"], candidates)
+        # Claim the old contract's bookings before a new contract with the
+        # same merchant and amount can match them.
+        anchors = [r for r in candidates if r["id"] in data["series"]]
+        anchors.sort(key=lambda r: data["series"][r["id"]].get("endDate", "9999"))
+        for anchor in anchors:
+            setting = data["series"][anchor["id"]]
+            mark(anchor, setting["period"], setting["status"], candidates)
         # A long statement can contain thousands of payments to one merchant.
         # Skip the full series search if even the previous due date has no match.
         amounts = defaultdict(list)
@@ -315,7 +319,38 @@ def series_for(data, rows, current):
                     continue
                 if mark(anchor, period, "suggested", candidates[i:]):
                     break
+    for group in result:
+        settings = data["series"].get(group["id"], {})
+        if end := settings.get("endDate"):
+            immediate = settings.get("stopNow", False)
+            group.update(endDate=end, stopNow=immediate, ended=immediate or end < current.isoformat())
     return sorted(result, key=lambda group: group["due"])
+
+
+def set_series_end(data, fields, current):
+    """Keep the original anchor and assignments for history and future imports."""
+    key = fields["id"]
+    settings = data["series"].get(key)
+    if not settings or settings["status"] != "confirmed":
+        raise ValueError("Bitte eine bestätigte Serie wählen.")
+    rows, series = classified(data, current)
+    group = next((s for s in series if s["id"] == key), None)
+    if not group or group["last"] != fields.get("last"):
+        raise ValueError("Die Serie hat sich geändert. Bitte öffne sie erneut.")
+    last = next(r for r in rows if r["id"] == group["last"])
+    if not last["household"]:
+        raise ValueError("Bitte eine Serie eines Haushaltskontos wählen.")
+    mode = fields.get("mode")
+    if mode == "resume":
+        settings.pop("endDate", None)
+        settings.pop("stopNow", None)
+        return
+    if mode not in ("now", "date"):
+        raise ValueError("Bitte wähle, wann die Serie endet.")
+    end = current.isoformat() if mode == "now" else checked_date(fields.get("endDate"))
+    if end < last["date"]:
+        raise ValueError("Das Ende darf nicht vor der letzten Buchung liegen.")
+    settings.update(endDate=end, stopNow=mode == "now")
 
 
 def merchant_lookup(data, own=None):
@@ -501,6 +536,9 @@ def edit(data, key, change):
                 if not rule_matches(data["entries"][anchor], rule):
                     anchor = key
         settings = dict(period=period, status=status)
+        previous = data["series"].get(anchor, {})
+        if status == "confirmed" and "endDate" in previous:
+            settings.update(endDate=previous["endDate"], stopNow=previous.get("stopNow", False))
         if "expected" in change and change["expected"] is not None:
             if row["cents"] <= 0 or status != "confirmed":
                 raise ValueError("Nur bestätigte Einnahmen haben einen Planwert.")
@@ -678,6 +716,8 @@ def change(data, action, fields, current):
         del data["reports"][key]
     elif action == "split":
         split_expense(data, key, fields["parts"], current)
+    elif action == "series-end":
+        set_series_end(data, fields, current)
     elif action == "edit":
         edit(data, key, fields)
         if "watch" in fields:

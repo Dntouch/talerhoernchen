@@ -1227,6 +1227,118 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["cents"], -60000)
 
+    def test_end_series_now_clears_overdue_but_keeps_historical_costs(self):
+        anchor = self.book("2026-10-24")
+        last = self.book("2026-11-24")
+        ledger.edit(self.data, anchor, dict(period="month"))
+        self.data["budgets"]["2026-12"] = dict(income=300000, housing=0, fixed=5000, limits={})
+        self.assertTrue(self.view()["forecast"]["events"][0]["overdue"])
+        fields = dict(id=anchor, last=last, mode="now")
+        ledger.change(self.data, "series-end", fields, demo.DAY)
+        view = self.view()
+        self.assertTrue(view["series"][0]["ended"])
+        self.assertEqual(view["forecast"]["events"], [])
+        self.assertEqual(view["budgetFixed"]["fixed"], 3800)
+        self.assertEqual(view["regularCosts"], [])
+
+        # A late import from before the end still belongs to the old series.
+        actual = self.book("2026-12-24")
+        view = self.view()
+        self.assertEqual(view["series"][0]["count"], 3)
+        self.assertEqual(view["regularCosts"][0]["entry"], actual)
+        self.assertTrue(view["regularCosts"][0]["booked"])
+        self.assertEqual(view["budgetFixed"]["fixed"], 5000)
+        self.assertEqual(ledger.overview(self.data, demo.DAY, budget_offset=1)["budgetFixed"]["fixed"], 3800)
+        self.assertEqual(view["forecast"]["events"], [])
+
+    def test_end_date_includes_last_day_and_allows_resume(self):
+        anchor = self.book("2026-11-29")
+        ledger.edit(self.data, anchor, dict(period="month"))
+        fields = dict(id=anchor, last=anchor, mode="date", endDate="2027-01-29")
+        ledger.change(self.data, "series-end", fields, demo.DAY)
+        ledger.edit(self.data, anchor, dict(period="month", note="Vertragsende"))
+        self.assertEqual([e["date"] for e in self.view()["forecast"]["events"]], ["2026-12-29", "2027-01-29"])
+        last = self.book("2026-12-29")
+        final = ledger.overview(self.data, date(2027, 1, 29))
+        self.assertFalse(final["series"][0]["ended"])
+        self.assertEqual([e["date"] for e in final["forecast"]["events"]], ["2027-01-29"])
+        following = date(2027, 1, 30)
+        view = ledger.overview(self.data, following)
+        self.assertTrue(view["series"][0]["ended"])
+        self.assertEqual(view["forecast"]["events"], [])
+        ledger.change(self.data, "series-end", dict(fields, mode="resume", last=last), following)
+        view = ledger.overview(self.data, following)
+        self.assertNotIn("endDate", view["series"][0])
+        self.assertEqual(view["forecast"]["events"][1]["date"], "2027-02-28")
+
+    def test_same_payee_after_cutoff_can_start_new_series(self):
+        anchor = self.book("2026-10-05")
+        self.book("2026-11-05")
+        last = self.book("2026-12-05")
+        ledger.edit(self.data, anchor, dict(period="month"))
+        ledger.change(self.data, "series-end", dict(id=anchor, last=last, mode="now"), demo.DAY)
+        new = self.book("2027-01-05")
+        current = date(2027, 1, 6)
+        rows, series = ledger.classified(self.data, current)
+        self.assertNotIn("series", rows[0])
+        self.assertEqual(len(series), 1)
+        ledger.edit(self.data, new, dict(period="month"))
+        rows, series = ledger.classified(self.data, current)
+        self.assertEqual([r["series"] for r in rows], [new, anchor, anchor, anchor])
+        self.assertEqual([s["id"] for s in series if not s.get("ended")], [new])
+
+    def test_end_series_removes_due_today_from_monthly_limit(self):
+        anchor = self.book("2026-11-27")
+        ledger.edit(self.data, anchor, dict(period="month", category="Mobilität"))
+        self.data["budgets"]["2026-12"] = dict(income=300000, housing=0, fixed=0, limits={"Mobilität": 20000})
+        self.assertEqual(self.view()["budgetLimits"]["Mobilität"], 21200)
+        fields = dict(id=anchor, last=anchor, mode="date", endDate=demo.DAY.isoformat())
+        ledger.change(self.data, "series-end", fields, demo.DAY)
+        self.assertEqual(len(self.view()["allowance"]["payments"]), 1)
+        ledger.change(self.data, "series-end", dict(fields, mode="now"), demo.DAY)
+        view = self.view()
+        self.assertFalse(view["allowance"].get("payments"))
+        self.assertEqual(view["periodCosts"], [])
+        self.assertEqual(view["budgetLimits"]["Mobilität"], 20000)
+
+    def test_end_series_validates_last_booking_and_date(self):
+        anchor = self.book("2026-11-05")
+        last = self.book("2026-12-05")
+        ledger.edit(self.data, anchor, dict(period="month"))
+        fields = dict(id=anchor, last=last, mode="date", endDate="2027-02-01")
+        for invalid in (dict(id=last), dict(mode="unknown"), dict(last=anchor),
+                        dict(endDate="2026-12-04"), dict(endDate="2027-02-29")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ledger.change(self.data, "series-end", dict(fields, **invalid), demo.DAY)
+        self.assertNotIn("endDate", self.data["series"][anchor])
+
+    def test_ended_annual_bill_is_not_recreated_by_reserve(self):
+        anchor = self.book("2026-01-02", cents=-60000)
+        ledger.edit(self.data, anchor, dict(period="year"))
+        planning.save_goal(
+            self.data,
+            dict(name="Auto", kind="reserve", due="2027-01-02", target=60000, bill=anchor),
+            demo.DAY,
+        )
+        ledger.change(self.data, "series-end", dict(id=anchor, last=anchor, mode="now"), demo.DAY)
+        view = self.view()
+        self.assertEqual(view["forecast"]["events"], [])
+        self.assertEqual(view["goals"][0]["bill"], anchor)
+
+    def test_stopped_salary_no_longer_supplies_a_payday(self):
+        anchor = self.book("2026-12-01", 200000, "Firma", "Gehalt")
+        ledger.edit(self.data, anchor, dict(period="month"))
+        planning.set_payday(self.data, anchor, demo.DAY)
+        ledger.change(self.data, "series-end", dict(id=anchor, last=anchor, mode="now"), demo.DAY)
+        view = self.view()
+        self.assertEqual(view["income"]["sources"], [])
+        self.assertEqual(view["paydayChoice"], "missing")
+        self.assertEqual(view["forecast"]["events"], [])
+        self.book("2027-01-01", 200000, "Firma", "Gehalt")
+        rows, series = ledger.classified(self.data, date(2027, 1, 2))
+        self.assertNotIn("series", rows[0])
+        self.assertEqual(series[0]["last"], anchor)
+
     def test_virtual_reserve_released_when_due(self):
         planning.save_goal(
             self.data,

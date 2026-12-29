@@ -82,6 +82,11 @@ const inBudget = (r) => r.date >= d.budgetPeriod.start && r.date <= d.budgetPeri
 const budgetRows = () => d.entries.filter(inBudget).flatMap(partsOf)
 const singleCosts = (key) => budgetRows().filter((r) => r.costKey === key && !r.monthlyCost && !r.periodCost)
 const periodCosts = (key) => d.periodCosts.filter((item) => item.key === key)
+const instalments = (s) => s.firstBill && (s.periodCost ? periodCosts : regularCosts)(s.budgetKey)
+  .filter((item) => entry(item.entry).series === s.id)
+// Keep the saved monthly share for the calculation. Only show a past contract
+// in the breakdown when it actually contributed a payment in this period.
+const visibleCost = (s) => !s.ended || instalments(s)?.length
 const billTotal = (items) => sum(items, (item) => item.amount)
 const scheduled = (key) => billTotal(periodCosts(key))
 const allDue = (key) => scheduled(key) + billTotal(regularCosts(key))
@@ -838,7 +843,7 @@ const budgetField = (key, total) => cash(key, allDue(key) ? 'Gesamt in €' : ''
 
 function costRow(key, value, proposed) {
   const calculated = periodCost(key)
-  const groups = costSeries(key)
+  const groups = costSeries(key).filter(visibleCost)
   const singles = singleCosts(key)
   const count = groups.length === 1 ? '1 Zahlung' : groups.length + ' Zahlungen'
   const pending = groups.some((s) => s.status === 'suggested')
@@ -858,10 +863,9 @@ function costRow(key, value, proposed) {
 
 function costItem(s) {
   const row = entry(s.last)
-  const items = s.firstBill && (s.periodCost ? periodCosts : regularCosts)(s.budgetKey)
-    .filter((item) => entry(item.entry).series === s.id)
+  const items = instalments(s)
   const frequency = s.period === 'week' ? euro(-row.cents) + ' pro Woche' : periodName(s.period)
-  const status = s.status === 'confirmed' ? 'Bestätigt' : 'Vorschlag'
+  const status = s.ended ? 'Beendet' : s.status === 'confirmed' ? 'Bestätigt' : 'Vorschlag'
   return h`<section class="costItem"><div class="line">${btn(
     'costBookings',
     h`${logo(row)}<span class="grow"><b>${row.shop}</b>
@@ -1152,7 +1156,7 @@ function billDetails(items) {
 
 actions.costDetails = (key) => {
   if (!Object.hasOwn(costNames, key)) return actions.limitDetails(key)
-  const groups = costSeries(key).sort((a, b) => b.monthly - a.monthly)
+  const groups = costSeries(key).filter(visibleCost).sort((a, b) => b.monthly - a.monthly)
   const singles = singleCosts(key)
   const bills = periodCosts(key)
   const total = periodCost(key) + billTotal(bills)
@@ -1203,12 +1207,12 @@ actions.limitDetails = (key) => {
   const rows = budgetRows().filter(
     (r) => r.bucket && (r.assignedBucket || d.bucketChoices[r.category].find((k) => keys.includes(k))) === key,
   )
-  const groups = regularSeries(key)
+  const groups = regularSeries(key).filter(visibleCost)
   const regular = regularAmount(key)
   const total = regular + scheduled(key)
   const pending = monthlyTotal(groups.filter((s) => s.status === 'suggested'))
   const field = $('#budget')?.elements.namedItem(key)
-  const automatic = costSeries(key).filter((s) => s.periodCost)
+  const automatic = costSeries(key).filter((s) => s.periodCost && visibleCost(s))
   const open = periodCosts(key).filter((item) => !item.booked && !entry(item.entry).monthlyCost)
   actions.matches(
     rows,

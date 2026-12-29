@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.36
+
+- Unter **Fixkosten** kannst du nach Namen, Kategorien, Buchungstexten und Notizen suchen und nach Frequenz filtern. Die Liste zeigt gebuchte und offene Termine im laufenden Budgetzeitraum getrennt an.
+- Bestätigte Serien kannst du sofort oder zu einem Datum beenden. Am gewählten Tag fällige Zahlungen zählen noch mit. Danach verschwindet die Serie aus der Liste. Über einen früheren Umsatz kannst du das Ende ändern oder aufheben.
+- Die **Sparplanung** berücksichtigt die Fälligkeiten im Budgetzeitraum und ein mögliches Minus zu Beginn. Bei einem gespeicherten Budget mit monatlichem Gehalt wird jede virtuelle Rate einmal je Gehaltszeitraum reserviert, auch über einen Monatswechsel hinweg.
+- Unter **Berechnung für alle Sparraten** siehst du, wie sich ein Fehlbetrag aus dem geplanten Einkommen, den Ausgaben, einem möglichen Startminus und allen Sparraten ergibt.
+
 ## 0.5.35
 
 - Die **Budgetplanung** zählt bei bestätigten wöchentlichen und monatlichen Zahlungen jeden Termin im Budgetzeitraum, auch bei manueller Zuordnung. Fallen zwischen zwei Gehaltseingängen zwei Monatsraten an, sind beide eingeplant. Eine passende Buchung ersetzt den offenen Termin.

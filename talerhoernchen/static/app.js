@@ -91,6 +91,7 @@ actions.clear = () => {
   clearTimeout(polling)
   actions.resetRules?.()
   actions.resetEntries?.()
+  actions.resetFixed?.()
   actions.addPart = actions.fillPart = actions.dropPart = null
   actions.confirm = actions.topMatches = actions.addLimit = actions.delLimit = null
 }
@@ -204,6 +205,7 @@ pages.wizard = () => {
   const bills = d.series.filter(
     (g) =>
       g.status === 'confirmed' &&
+      !g.ended &&
       entry(g.last).household &&
       entry(g.last).cents < 0 &&
       !['month', 'week'].includes(g.period) &&

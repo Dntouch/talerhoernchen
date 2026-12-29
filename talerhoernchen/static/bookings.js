@@ -17,7 +17,6 @@ import {
   notePreview,
   check,
   empty,
-  current,
   monthName,
   monthRows,
   monthPicker,
@@ -468,7 +467,8 @@ export function editBooking(id, saveEdit) {
     ${btn(r.rule ? 'merchantRule' : 'merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.rule || r.shop)}
     ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...namedOptions(d.goals)], r.goal ?? '*')}
     ${!r.parts && !r.card && !r.settlement && select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
-    ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. Nächster Termin ' + long(series.due))}
+    ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. ' + seriesDates(series))}
+    ${series?.endDate && r.household && btn('seriesEnd', 'Serienende ändern', 'textbtn', series.id)}
     ${(r.oneOff || (r.cents < 0 && r.household && !recurring && !r.goal && !r.card && !r.settlement && !r.costKey && !r.monthlyCost)) && oneOffField(r)}
     ${submit('Speichern')}
     ${r.local && btn('deleteBooking', 'Buchung löschen', 'danger', id)}
@@ -551,45 +551,150 @@ actions.ignoreSeries = (id) =>
     'Vorschlag verworfen',
   )
 actions.seriesMatches = (id) => actions.matches(d.entries.filter((x) => x.series === id))
+function seriesDates(s) {
+  if (s.ended) return 'Beendet am ' + long(s.endDate)
+  const next = 'Nächster Termin ' + long(s.due)
+  if (!s.endDate) return next
+  return (s.due <= s.endDate ? next : 'Kein weiterer Termin') + ' · Endet am ' + long(s.endDate)
+}
+
+actions.seriesEnd = (id) => {
+  const s = d.series.find((item) => item.id === id)
+  const row = entry(s.last)
+  const modes = [['now', 'Sofort'], ['date', 'Zum Datum']]
+  if (s.endDate) modes.push(['resume', 'Ende aufheben'])
+  const date = s.endDate || (s.due < d.today ? d.today : s.due)
+  const linked = d.goals.find((g) => g.bill === id)
+  show(s.endDate ? 'Serienende ändern' : 'Serie beenden', h`<form id="seriesEnd" class="stack">
+    <div class="row">${logo(row)}<span class="grow"><b>${row.shop}</b>
+      <small>${periodName(s.period)} · ${seriesDates(s)}</small></span><b>${euro(s.expected ?? row.cents)}</b></div>
+    ${select('mode', 'Zeitpunkt', modes, s.ended ? 'resume' : s.endDate ? 'date' : 'now')}
+    ${field('endDate', 'Letzter Tag der Serie', date, 'date', h`min="${row.date}" max="2200-12-31" required`)}
+    <small id="endEffect" aria-live="polite"></small>
+    ${linked && note('Die Rücklage „' + linked.name + '“ läuft separat weiter. Du kannst sie unter „Sparen“ anpassen.')}
+    <small>Bisherige Buchungen bleiben erhalten. Über eine dieser Buchungen unter „Umsätze“ kannst du das Ende später ändern.</small>
+    ${submit('Serie beenden')}
+  </form>`)
+  const f = form('seriesEnd', ({ mode, endDate }) => save('series-end', { id, last: s.last, mode, endDate },
+    mode === 'resume' ? 'Serienende aufgehoben' : mode === 'now' || endDate < d.today ? 'Serie beendet' : 'Serienende gespeichert'))
+  const update = () => {
+    const { mode, endDate } = f.elements
+    endDate.disabled = endDate.closest('label').hidden = mode.value !== 'date'
+    $('#endEffect').textContent = mode.value === 'now'
+      ? 'Alle offenen und künftigen Termine entfallen sofort. Die Serie verschwindet aus den Fixkosten.'
+      : mode.value === 'date'
+        ? 'Termine bis einschließlich dieses Tages bleiben eingeplant. Danach verschwindet die Serie aus den Fixkosten.'
+        : 'Die Serie läuft wieder ohne Enddatum. Auch überfällige Termine können wieder erscheinen.'
+    f.querySelector('[type=submit]').textContent = mode.value === 'resume' ? 'Ende aufheben'
+      : mode.value === 'now' ? 'Serie sofort beenden' : 'Enddatum speichern'
+  }
+  f.elements.mode.onchange = update
+  update()
+}
+
+let fixedQuery = '', frequency = ''
+actions.resetFixed = () => { fixedQuery = frequency = '' }
+const searchText = (value) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ß', 'ss')
 pages.fixed = () => {
-  const group = d.series.filter((s) => entry(s.last).household)
-  const suggestions = group.filter((s) => s.status === 'suggested')
-  const confirmed = group.filter((s) => s.status === 'confirmed')
-  const inLimits = confirmed.filter((s) => entry(s.last).bucket)
+  const { start, through, end } = d.activePeriod
+  const rows = new Map()
+  const texts = new Map()
+  const booked = new Map()
+  const open = new Map()
+  for (const r of d.entries) {
+    if (!r.series || !r.household) continue
+    rows.set(r.id, r)
+    if (!texts.has(r.series)) texts.set(r.series, [])
+    texts.get(r.series).push(r.shop, r.name, r.category, r.bucket, r.purpose, r.note)
+    if (r.date >= start && r.date <= through) {
+      if (!booked.has(r.series)) booked.set(r.series, [])
+      booked.get(r.series).push(short(r.date))
+    }
+  }
+  for (const event of d.forecast.events) {
+    if (!event.series || event.date < start || event.date > (end || through)) continue
+    if (!open.has(event.series)) open.set(event.series, [])
+    open.get(event.series).push(event.overdueSince ? 'seit ' + short(event.overdueSince) : short(event.date))
+  }
+  const active = d.series.filter((s) => !s.ended && rows.has(s.last))
+  const index = new Map(active.map((s) => [s.id, searchText(texts.get(s.id).join(' '))]))
   function card(s) {
-    const row = entry(s.last),
+    const row = rows.get(s.last),
       suggestion = s.status === 'suggested'
-    const past = row.date.startsWith(current())
+    const paid = booked.get(s.id)
+    const pending = open.get(s.id)
     const reserve =
-      row.cents < 0 && !['month', 'week'].includes(s.period) && !d.goals.some((g) => g.bill === s.id)
+      row.cents < 0 && !['month', 'week'].includes(s.period) && (!s.endDate || s.due <= s.endDate) &&
+      !d.goals.some((g) => g.bill === s.id)
     return h`<section class="recurring">
       ${btn(
         'bookingEdit',
         h`${logo(row)}<div class="grow"><b>${row.shop}</b>
-        <small>${periodName(s.period)} · ${long(s.due)}${row.cents < 0 && row.category && ' · ' + row.category}</small>
+        <small>${periodName(s.period)} · ${seriesDates(s)}${row.cents < 0 && row.category && ' · ' + row.category}</small>
         ${row.bucket && h`<small>Monatslimit · ${row.bucket}</small>`}
         ${notePreview(row.note)}</div>
         <b class="${row.cents > 0 ? 'plus' : ''}">${euro(s.expected ?? row.cents)}</b>${icon('chevron-right', 16)}`,
         'row',
         row.id,
       )}
-      <div class="line wrap">${btn('seriesMatches', s.count + ' Buchungen', 'textbtn', s.id)}
+      <div class="line wrap">${btn('seriesMatches', s.count === 1 ? '1 Buchung' : s.count + ' Buchungen', 'textbtn', s.id)}
         ${
           suggestion
             ? h`${btn('approveSeries', 'Bestätigen', 'secondary', s.id)}${btn('ignoreSeries', 'Ablehnen', 'textbtn', s.id)}`
-            : h`<span class="pill ${past ? 'green' : 'orange'}">${past ? 'Gebucht' : 'Zuletzt ' + short(row.date)}</span>${reserve && btn('reserveFrom', 'Rücklage bilden', 'secondary', s.id)}`
+            : h`${paid && h`<span class="pill green">Gebucht am ${paid.join(', ')}</span>`}
+              ${pending && h`<span class="pill orange">Offen ${pending.join(', ')}</span>`}
+              ${!paid && !pending && h`<small>Kein Termin im Zeitraum</small>`}
+              ${reserve && btn('reserveFrom', 'Rücklage bilden', 'secondary', s.id)}
+              ${btn('seriesEnd', s.endDate ? 'Serienende ändern' : 'Serie beenden', 'textbtn', s.id)}`
         }
       </div></section>`
   }
   $('#main').innerHTML = h`${title('Fixkosten', btn('go', 'Zur Kontoprognose', 'secondary', 'forecast'))}
-    <div class="grid planGrid"><article>${header('Bestätigte Ausgaben')}
-      ${confirmed.filter((s) => isFixedExpense(entry(s.last))).map(card)}
+    <small>Aktueller Budgetzeitraum · ${end ? long(start) + ' – ' + long(end) : 'seit ' + long(start)}</small>
+    <div class="filter" id="fixedFilters">
+      <input type="search" aria-label="Fixkosten durchsuchen" placeholder="Name, Kategorie, Text, Notiz" value="${fixedQuery}">
+      ${select('frequency', 'Frequenz', [['', 'Alle Frequenzen'], ...periods], frequency)}
+      <div class="line wrap"><small id="fixedCount" role="status"></small>
+        <button type="button" class="textbtn" id="clearFixed">Filter zurücksetzen</button></div>
+    </div>
+    <div id="fixedResults"></div>`
+  const search = $('#fixedFilters input')
+  const interval = $('#fixedFilters select')
+  function list() {
+    fixedQuery = search.value
+    frequency = interval.value
+    const words = searchText(fixedQuery).split(/\s+/).filter(Boolean)
+    const group = active.filter((s) => (!frequency || s.period === frequency) &&
+      words.every((word) => index.get(s.id).includes(word)))
+    const filtered = !!(words.length || frequency)
+    $('#fixedCount').textContent = group.length + ' von ' + active.length + ' Serien'
+    $('#clearFixed').hidden = !filtered
+    if (filtered && !group.length) {
+      $('#fixedResults').innerHTML = h`<article>${empty('Keine Serien für diese Auswahl.')}</article>`
+      return
+    }
+    const suggestions = group.filter((s) => s.status === 'suggested')
+    const confirmed = group.filter((s) => s.status === 'confirmed')
+    const inLimits = confirmed.filter((s) => rows.get(s.last).bucket)
+    const expenses = confirmed.filter((s) => isFixedExpense(rows.get(s.last)))
+    const income = confirmed.filter((s) => rows.get(s.last).cents > 0)
+    $('#fixedResults').innerHTML = h`<div class="grid planGrid"><article>${header('Bestätigte Ausgaben')}
+      ${expenses.map(card)}
       ${inLimits.length > 0 && h`<h3 class="smalltitle">Im Monatslimit</h3>${inLimits.map(card)}`}
-      ${!confirmed.some((s) => entry(s.last).cents < 0) && empty('Öffne eine Buchung und lege die Wiederholung fest.')}
+      ${!expenses.length && !inLimits.length && empty(filtered ? 'Keine passenden Ausgaben.' : 'Öffne eine Buchung und lege die Wiederholung fest.')}
       ${btn('go', 'Umsätze öffnen', 'secondary full', 'entries')}</article>
     <div class="stack"><article>${header('Vorschläge', suggestions.length)}
-      ${suggestions.map(card)}${!suggestions.length && empty('Keine offenen Vorschläge.')}
+      ${suggestions.map(card)}${!suggestions.length && empty(filtered ? 'Keine passenden Vorschläge.' : 'Keine offenen Vorschläge.')}
       ${note('Ähnlicher Betrag, gleicher Zahlungspartner und mindestens drei passende Termine. Bei jährlichen Zahlungen genügen zwei. Nur bestätigte Serien fließen in die Prognose ein.')}</article>
-      <article>${header('Regelmäßige Einnahmen', btn('go', 'Details', 'textbtn', 'income'))}${confirmed.filter((s) => entry(s.last).cents > 0).map(card)}</article>
+      <article>${header('Regelmäßige Einnahmen', btn('go', 'Details', 'textbtn', 'income'))}${income.map(card)}
+        ${filtered && !income.length && empty('Keine passenden Einnahmen.')}</article>
     </div></div>`
+  }
+  search.oninput = interval.onchange = list
+  $('#clearFixed').onclick = () => {
+    search.value = interval.value = ''
+    list()
+    search.focus()
+  }
+  list()
 }

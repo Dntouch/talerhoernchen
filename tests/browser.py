@@ -307,6 +307,67 @@ def check_logo_format(page):
     )
 
 
+def test_fixed_filters(page, url):
+    page.goto(url + "fixed-filter/")
+    page.wait_for_selector(".forecast")
+    click(page, "go", "fixed")
+    search = page.get_by_role("searchbox", name="Fixkosten durchsuchen")
+    frequency = page.locator("#fixedFilters select")
+    results = page.locator("#fixedResults")
+    count = page.locator("#fixedCount")
+    original = count.inner_text()
+    frequency.select_option("quarter")
+    assert "Sportverein" in results.inner_text() and "Spotify" not in results.inner_text()
+    search.fill("PREMIUM spotify")
+    assert "Keine Serien für diese Auswahl" in results.inner_text()
+    frequency.select_option("month")
+    assert "Spotify" in results.inner_text() and count.inner_text().startswith("1 von ")
+    search.fill("Nordlicht")
+    assert "Nordlicht Studio" in results.inner_text() and "Spotify" not in results.inner_text()
+    page.click("#clearFixed")
+    assert count.inner_text() == original and not search.input_value() and not frequency.input_value()
+
+    for width in (1380, 390, 320):
+        page.set_viewport_size({"width": width, "height": 860})
+        search.fill("Leasing Nord")
+        frequency.select_option("month")
+        assert count.inner_text().startswith("1 von ") and "Autohaus Nord" in results.inner_text()
+        capture(page, f"fixed-filter-{width}")
+        click(page, "seriesEnd")
+        page.select_option("#seriesEnd [name=mode]", "date")
+        page.fill("#seriesEnd [name=endDate]", "2027-01-07")
+        capture(page, f"fixed-end-{width}")
+        if width != 320:
+            click(page, "close")
+
+    def save_end():
+        page.click("#seriesEnd [type=submit]")
+        page.wait_for_selector("#dialog", state="hidden")
+
+    save_end()
+    assert "Endet am 7.1.2027" in results.inner_text()
+    click(page, "seriesEnd")
+    page.select_option("#seriesEnd [name=mode]", "now")
+    assert not page.locator("#seriesEnd [name=endDate]").is_visible()
+    save_end()
+    assert "Autohaus Nord" not in results.inner_text() and count.inner_text().startswith("0 von ")
+    page.click("#clearFixed")
+    assert "Autohaus Nord" not in results.inner_text() and "Spotify" in results.inner_text()
+    page.reload()
+    page.wait_for_selector(".forecast")
+    click(page, "go", "fixed")
+    assert "Autohaus Nord" not in results.inner_text()
+    click(page, "go", "entries")
+    page.fill("#query", "Autohaus Nord")
+    click(page, "bookingEdit")
+    assert "Beendet am" in page.locator("#dialog").inner_text()
+    click(page, "seriesEnd")
+    assert page.locator("#seriesEnd [name=mode]").input_value() == "resume"
+    save_end()
+    click(page, "go", "fixed")
+    assert "Autohaus Nord" in results.inner_text() and original == count.inner_text()
+
+
 def test_views(page, url):
     page.goto(url + "demo/")
     page.wait_for_selector(".forecast")
@@ -1662,6 +1723,41 @@ def long_period_demo(folder):
     return app
 
 
+def savings_period_demo(folder):
+    app = long_period_demo(folder)
+    data = app.extensions["active"].vault.data
+    account = next(iter(data["accounts"]))
+    ledger.ingest(data, account, 274001, [("2026-12-03", "Leasing", "", -5000, "")])
+    ledger.edit(data, next(reversed(data["entries"])), dict(period="month", category="Versicherungen"))
+    data["budgets"]["2027-01"]["fixed"] = 5000
+    ledger.change(data, "goal", dict(kind="goal", target=120000, name="Badarmaturen", due="2027-03-31"), demo.DAY)
+    return app
+
+
+def test_savings_period(page, url):
+    page.goto(url + "savings-period/")
+    page.set_viewport_size({"width": 320, "height": 860})
+    page.wait_for_selector(".forecast")
+    click(page, "go", "fixed")
+    assert "23.12.2026 – 27.1.2027" in page.locator("#main").inner_text()
+    lease = page.locator('.recurring:has-text("Leasing")')
+    assert "Gebucht" not in lease.inner_text() and "Offen 03.01." in lease.inner_text()
+    both = page.locator('.recurring:has-text("Auto-Abo")')
+    assert "Gebucht am 26.12." in both.inner_text() and "Offen 25.01." in both.inner_text()
+    capture(page, "period-fixed")
+    click(page, "go", "saving")
+    click(page, "goSavings", "goal")
+    click(page, "goalDetail")
+    detail = page.locator("#dialog")
+    assert "23.12.2026 – 27.1.2027" in detail.inner_text()
+    detail.locator(".savingsCalculation summary").click()
+    amounts = detail.locator(".savingsCalculation").inner_text()
+    assert "Ausgleich des Startminus" in amounts and "-250 €" in amounts
+    assert "300 €" in amounts and "-400 €" in amounts and "100 €" in amounts
+    capture(page, "period-savings")
+    click(page, "close")
+
+
 def test_long_period(page, url):
     page.goto(url + "long-period/")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -2929,6 +3025,7 @@ if __name__ == "__main__":
             NotFound(),
             {
                 "/demo": create_app(folder, True, True),
+                "/fixed-filter": create_app(folder, True, True),
                 "/tools": create_app(folder, True, True),
                 "/two-accounts": household_demo(folder),
                 "/savings": savings_demo(folder),
@@ -2940,6 +3037,7 @@ if __name__ == "__main__":
                 "/rollover": annual_demo(folder, inherited=True),
                 "/regular-limit": regular_limit_demo(folder),
                 "/long-period": long_period_demo(folder),
+                "/savings-period": savings_period_demo(folder),
                 "/rates": automatic_rates_demo(folder),
                 "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
@@ -2989,10 +3087,12 @@ if __name__ == "__main__":
             test_automatic_budget(page, url)
             test_regular_limit(page, url)
             test_long_period(page, url)
+            test_savings_period(page, url)
             test_automatic_rates(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
             test_payee_export(page, url)
+            test_fixed_filters(page, url)
             test_views(page, url)
             test_forecast_model(page, url)
             test_forecast_comparison(page, url)

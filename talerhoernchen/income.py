@@ -2,6 +2,7 @@
 
 import calendar
 import re
+from bisect import bisect_left
 from collections import defaultdict
 from datetime import date, timedelta
 from statistics import median
@@ -254,12 +255,24 @@ def monthly_series(data, rows, current):
     """Match one payment per calendar month, independently of a change in salary."""
     from ledger import shift
 
+    def stream_key(row):
+        return row["account"], normalize(row["shop"]), row["incomeType"]
+
+    # A new income stream from the same payer may start after the last contract.
+    ends = defaultdict(list)
+    for row in rows:
+        if row.get("incomeGroup") == "other" and (end := data["series"].get(row["id"], {}).get("endDate")):
+            ends[stream_key(row)].append(end)
+    for dates in ends.values():
+        dates.sort()
     groups = defaultdict(list)
     for row in rows:
         if row.get("incomeGroup") == "other":
-            groups[(row["account"], normalize(row["shop"]), row["incomeType"])].append(row)
+            key = stream_key(row)
+            groups[key, bisect_left(ends.get(key, ()), row["date"])].append(row)
     result = []
-    for (_, _, kind), items in groups.items():
+    for items in groups.values():
+        kind = items[0]["incomeType"]
         anchors = [r for r in items if r["id"] in data["series"]]
         if any(data["series"][r["id"]]["period"] != "month" for r in anchors):
             continue  # Let the general scheduler handle non-monthly instructions.
@@ -403,6 +416,8 @@ def summarize(data, rows, series, current):
         kind = latest["incomeType"]
         for row in items:
             row["incomeGroup"] = "regular"
+        if group.get("ended") or (group.get("endDate") and group["due"] > group["endDate"]):
+            continue
         period = group["period"]
         amounts = [base_amount(r) for r in items[:6]]
         estimate = sorted(amounts)[(len(amounts) - 1) // 4]

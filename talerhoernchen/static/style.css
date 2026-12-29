@@ -330,6 +330,18 @@ nav .active,
   background: #ffe6e4;
   color: #a4211d;
 }
+.savingsCalculation {
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 10px;
+}
+.savingsCalculation summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.savingsCalculation .spread {
+  padding-top: 5px;
+  font-size: .9rem;
+}
 article,
 .box,
 dialog {
@@ -1251,6 +1263,19 @@ body:has(dialog[open]) {
 }
 .filter .field:has([name=range], [name=period]) {
   min-width: min(100%, 188px);
+}
+#fixedFilters {
+  align-items: flex-end;
+}
+#fixedFilters input {
+  flex-basis: min(100%, 320px);
+}
+#fixedFilters .field {
+  min-width: min(100%, 182px);
+}
+#fixedFilters .line {
+  flex: 0 1 auto;
+  min-height: 42px;
 }
 .smalltitle {
   margin-block: 15px 7px;

@@ -81,7 +81,7 @@ def candidates(view):
     rows = {r["id"]: r for r in view["entries"]}
     items = []
     for group in view["series"]:
-        if "budgetKey" not in group or group.get("periodCost"):
+        if "budgetKey" not in group or group.get("periodCost") or group.get("ended"):
             continue
         last = rows[group["last"]]
         source = default_cost(group["costCategory"])

@@ -499,7 +499,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     updated = deepcopy(active.vault.data)
                     transfer = ledger.change(updated, action, fields, current)
                     if action in (
-                        "booking", "delete-booking", "edit", "payday", "income-decision",
+                        "booking", "delete-booking", "edit", "series-end", "payday", "income-decision",
                         "bonus-decision", "account", "rule", "delete-rule", "budget",
                     ):
                         updated = active.rolled_snapshot(updated, current)

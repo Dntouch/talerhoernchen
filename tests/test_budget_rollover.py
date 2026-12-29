@@ -126,7 +126,9 @@ class BudgetRolloverTests(unittest.TestCase):
             self.assertEqual(new["plan"]["Mobilität"], 20000)
             self.assertEqual(view["allowance"]["usable"], 100000 - 80000)
             self.assertNotIn("pending", view["allowance"])
-            self.assertEqual(view["savingsBudget"]["current"], 300000 - 20000 - 7000 - 80000)
+            # The overdue January bills still reduce cash, but are not part
+            # of the February plan a second time.
+            self.assertEqual(view["savingsBudget"]["current"], 300000 - 20000 - 7000)
             forecast = view["forecast"]
             first = forecast["points"][0]
             self.assertEqual(first["balance"], 100000 - 80000 + first["variable"])

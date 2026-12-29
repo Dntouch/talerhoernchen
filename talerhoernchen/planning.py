@@ -5,6 +5,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import cache
 from statistics import median
 
 from calibration import allocate
@@ -329,29 +330,64 @@ def working_plan(data, month, fallback):
     return dict(plan, limits=limits)
 
 
-def savings_room(plan):
-    return plan["income"] - plan["housing"] - plan["fixed"] - sum(plan["limits"].values())
+@dataclass(frozen=True)
+class SavingsWindow:
+    start: date
+    end: date
+    room: int | None
+
+    def payment_day(self, goal):
+        # Even a long salary period has only one monthly savings instalment.
+        day = rate_day(goal, self.start)
+        if day < self.start:
+            day = rate_day(goal, shift(self.start, "month"))
+        return min(day, self.end)
+
+    def rate(self, goal, saved):
+        # Reserve deadlines are specific payment dates. For a savings target
+        # count the remaining monthly cycles from the start of this one.
+        day = self.payment_day(goal) if goal["kind"] == "reserve" else self.start
+        return monthly_rate(goal, saved, day)
 
 
-def virtual_payments(data, rows, moves, current, bill_totals, extras=None):
-    """Derive earmarks from calendar months, even if the vault was closed on rate day."""
+def virtual_payments(data, rows, moves, current, savings_window, extras=None):
+    """Allocate virtual rates once per budget cycle, including missed cycles."""
     goals = data["goals"]
     starts = {k: g.get("virtualFrom", g["start"]) for k, g in goals.items() if not g["account"]}
     history = data.get("virtualHistory", {})
     if not starts and not history and not extras:
         return [], {}
 
+    bonuses = [move for group in (extras or {}).values() for move in group]
+    first = min([current.isoformat(), *starts.values(), *(m["date"] for m in bonuses)])
+    windows = [savings_window(0)]
+    while windows[-1].start.isoformat() > first:
+        earlier = savings_window(-len(windows))
+        if earlier.start >= windows[-1].start:
+            break
+        windows.append(earlier)
+    windows.reverse()
+    boundaries = [window.start.isoformat() for window in windows]
+
+    def slot(day):
+        index = bisect_right(boundaries, day) - 1
+        return boundaries[index] if index >= 0 else day[:7] + "-01"
+
+    extra_by_period = defaultdict(list)
+    for move in bonuses:
+        extra_by_period[slot(move["date"])].append(move)
     activity, deposits, later = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
 
     def record(key, day, cents):
-        month = day[:7]
+        month = slot(day)
         activity[month][key] += cents
         if cents > 0:
             deposits[month][key] += cents
         elif key in starts and day >= starts[key]:
             # A withdrawal after this month's allocation only affects the next rate.
             when = date.fromisoformat(day)
-            if when >= rate_day(goals[key], when):
+            window = windows[bisect_right(boundaries, day) - 1]
+            if when >= window.payment_day(goals[key]):
                 later[month][key] += cents
 
     today = current.isoformat()
@@ -367,44 +403,38 @@ def virtual_payments(data, rows, moves, current, bill_totals, extras=None):
     for key, past in history.items():
         for day, rate in past.items():
             if day <= today:
-                amount = rate - deposits[day[:7]][key]
+                amount = rate - deposits[slot(day)][key]
                 if amount > 0:
                     result.append(dict(goal=key, date=day, cents=amount, virtual=True))
-                    activity[day[:7]][key] += amount
+                    activity[slot(day)][key] += amount
     if not starts and not extras:
         return result, {}
 
-    months = [day[:7] for day in starts.values()]
-    months.extend(extras or {})
-    first = date.fromisoformat(min(months) + "-01")
     saved = Counter({k: g["opening"] for k, g in goals.items()})
-    for month, amounts in activity.items():
-        if month < month_of(first):
+    for key, amounts in activity.items():
+        if key < boundaries[0]:
             saved.update(amounts)
-    cursor = first
-    terms = {}
-    while cursor <= current:
-        month = month_of(cursor)
+    for window in windows:
+        month = window.start.isoformat()
         saved.update(activity[month])
         paid = deposits[month]
-        plan = working_plan(data, month, None)
-        room = savings_room(plan) - bill_totals[month] if plan else None
+        room = window.room
         unpaid = {"goal": {}, "reserve": {}}
         terms = {}
         for key, g in goals.items():
-            if g["start"][:7] > month:
+            if g["start"] > window.end.isoformat():
                 continue
-            day = rate_day(g, cursor)
-            if key not in starts or starts[key][:7] > month:
+            day = window.payment_day(g)
+            if key not in starts or starts[key] > window.end.isoformat():
                 if room is not None:
-                    rate = monthly_rate(g, saved[key] - paid[key], day)
+                    rate = window.rate(g, saved[key] - paid[key])
                     room -= max(rate, paid[key])
                 continue
             if room is not None:
                 room -= paid[key]
             day = max(day, date.fromisoformat(starts[key]))
-            rate = monthly_rate(g, saved[key] - paid[key] - later[month][key], day)
-            terms[key] = dict(monthly=rate, virtualDate=day.isoformat(), virtualPending=0)
+            rate = window.rate(g, saved[key] - paid[key] - later[month][key])
+            terms[key] = dict(monthly=rate, virtualDate=day.isoformat(), virtualPending=0, rateStart=month)
             group = "reserve" if g["kind"] == "reserve" else "goal"
             unpaid[group][key] = max(0, rate - paid[key])
         # A later rate day must not give an earlier reserve priority over a goal.
@@ -417,7 +447,7 @@ def virtual_payments(data, rows, moves, current, bill_totals, extras=None):
                 saved[key] += amount
         # A surplus is in addition to the monthly payment. Keep the two
         # separate so a bonus never funds an ordinary rate a second time.
-        for move in (extras or {}).get(month, ()):
+        for move in extra_by_period[month]:
             key = move["goal"]
             goal = goals[key]
             amount = move["cents"]
@@ -427,42 +457,30 @@ def virtual_payments(data, rows, moves, current, bill_totals, extras=None):
             if amount > 0:
                 result.append(dict(move, cents=amount))
                 saved[key] += amount
-        cursor = shift(cursor, "month")
     return result, terms
 
 
 def keep_virtual(data, current):
-    """Close past months before editing the savings schedule, leaving this month live."""
-    first = current.replace(day=1)
-    older = [
-        g for g in data["goals"].values()
-        if not g["account"] and g.get("virtualFrom", g["start"]) < first.isoformat()
-    ]
-    if not older:
+    """Freeze completed instalments before editing, leaving the active cycle live."""
+    if not any(not g["account"] and g.get("virtualFrom", g["start"]) < current.isoformat()
+               for g in data["goals"].values()):
         return
-    from ledger import classified
+    from ledger import overview
 
-    through = first - timedelta(days=1)
-    rows, series = classified(data, current)
-    moves = payments(data, rows, through)
+    view = overview(data, current)
+    first = view["savingsStart"]
     paid = Counter()
-    for move in moves:
-        if move["cents"] > 0:
+    for move in view["movements"]:
+        if move["date"] < first and move["cents"] > 0 and not move.get("virtual"):
             paid[move["goal"], move["date"][:7]] += move["cents"]
-    monthly_costs(rows, series, data.get("categoryAssignments", {}))
-    _, totals = period_bills(data, rows, series, through, through)
-    if data.get("remainderRules"):
-        from ledger import overview
-        virtual = (m for m in overview(data, current)["movements"]
-                   if m.get("virtual") and not m.get("remainder") and m["date"] < first.isoformat())
-    else:
-        virtual, _ = virtual_payments(data, rows, moves, through, totals)
-    for move in virtual:
+    for move in view["movements"]:
         key, day = move["goal"], move["date"]
-        past = data.setdefault("virtualHistory", {}).setdefault(key, {})
-        past.setdefault(day, move["cents"] + paid[key, day[:7]])
-    for goal in older:
-        goal["virtualFrom"] = first.isoformat()
+        if move.get("virtual") and not move.get("remainder") and day < first:
+            past = data.setdefault("virtualHistory", {}).setdefault(key, {})
+            past.setdefault(day, move["cents"] + paid[key, day[:7]])
+    for goal in data["goals"].values():
+        if not goal["account"] and goal.get("virtualFrom", goal["start"]) < first:
+            goal["virtualFrom"] = first
 
 
 def suggest(rows, series, current, monthly_income, assignments, paydays=()):
@@ -518,7 +536,6 @@ def suggest(rows, series, current, monthly_income, assignments, paydays=()):
 
 def goals_at(data, rows, moves, asof, terms):
     goals = []
-    m = month_of(asof)
     bills = Counter()
     for key, _, cents in bill_debits(data["goals"].values(), rows, asof):
         bills[key] += cents
@@ -526,7 +543,9 @@ def goals_at(data, rows, moves, asof, terms):
         g = stored.copy()
         transactions = [x for x in moves if x["goal"] == g["id"] and x["date"] <= asof.isoformat()]
         funded = g["opening"] + bills[g["id"]] + sum(x["cents"] for x in transactions)
-        paid = sum(x["cents"] for x in transactions if x["date"][:7] == m and x["cents"] > 0)
+        first = terms.get(g["id"], {}).get("rateStart", asof.replace(day=1).isoformat())
+        rate_start = date.fromisoformat(first)
+        paid = sum(x["cents"] for x in transactions if x["date"] >= first and x["cents"] > 0)
         if g["account"]:
             rate = monthly_rate(g, funded - paid, asof)
         else:
@@ -539,9 +558,9 @@ def goals_at(data, rows, moves, asof, terms):
             # Only virtual instalments are automatic before the end of the month.
             remaining = max(0, g["target"] - funded - g.get("virtualPending", 0))
             g["nextRate"] = min(g["rate"], remaining)
-            if due and not g["rate"] and distance(due, asof, "month") > 1:
-                g["nextRate"] = automatic_rate(remaining, due, shift(asof, "month"))
-        bonus = sum(x["cents"] for x in transactions if x.get("remainder") and x["date"][:7] == m)
+            if due and not g["rate"] and distance(due, rate_start, "month") > 1:
+                g["nextRate"] = automatic_rate(remaining, due, shift(rate_start, "month"))
+        bonus = sum(x["cents"] for x in transactions if x.get("remainder") and x["date"] >= first)
         g.update(saved=funded, paid=paid, monthly=rate, open=max(0, rate - (paid - bonus)))
         goals.append(g)
     return goals
@@ -585,7 +604,7 @@ def schedule(rows, series, start, end, *, estimates=None):
     out = []
     for group in series:
         row = by_id[group["last"]]
-        if not row["household"]:
+        if not row["household"] or group.get("ended"):
             continue
         if group["status"] != "confirmed":
             if not estimates or group["status"] != "suggested":
@@ -601,6 +620,9 @@ def schedule(rows, series, start, end, *, estimates=None):
         anchor = date.fromisoformat(by_id[group["id"]]["date"])
         period = group["period"]
         due = date.fromisoformat(group["due"])
+        last_day = min(end, date.fromisoformat(group["endDate"])) if group.get("endDate") else end
+        if start > last_day or due > last_day:
+            continue
         if "payDay" in group:
             # Use a month with 31 days so February never moves all later paydays.
             anchor = date(due.year, 1, group["payDay"])
@@ -617,7 +639,7 @@ def schedule(rows, series, start, end, *, estimates=None):
             out.append((start, row, due))
             n = max(n + 1, distance(start, anchor, period))
             due = occurrence(n)
-        while due <= end:
+        while due <= last_day:
             if due >= start:
                 out.append((due, row, None))
             n += 1
@@ -657,8 +679,8 @@ def regular_rates(series, rates, end):
     return amounts
 
 
-def period_bills(data, rows, series, current, end, proposed=None):
-    """Group planned bills by due date and savings commitments by cash date."""
+def period_bills(data, rows, series, current, end):
+    """Collect actual and open instalments by their budget due date."""
     linked = {g["bill"] for g in data["goals"].values() if g["bill"]}
     for group in series:
         if group["id"] in linked:
@@ -670,9 +692,9 @@ def period_bills(data, rows, series, current, end, proposed=None):
         and (s["period"] in ("quarter", "half", "year") or "monthlyKey" in s)
         and s["id"] not in linked
     }
-    bills, totals = [], Counter()
+    bills = []
     if not groups:
-        return bills, totals
+        return bills
     anchors = {r["id"]: r for r in rows if r["id"] in groups}
     today = current.isoformat()
     for row in rows:
@@ -700,23 +722,7 @@ def period_bills(data, rows, series, current, end, proposed=None):
     for when, row, overdue_since in schedule(rows, groups.values(), current, end):
         if "billCategory" in row:
             bills.append(((overdue_since or when).isoformat(), row, False, bool(overdue_since)))
-    # Virtual savings use calendar months, including the full cost of a fifth
-    # weekly payment. A saved fixed amount already covers part of that cost.
-    months = defaultdict(list)
-    for day, row, booked, overdue in bills:
-        cash_date = row["date"] if booked else today if overdue else day
-        months[cash_date[:7]].append(row)
-    for month, charges in months.items():
-        plan = working_plan(data, month, proposed)
-        rates = automatic_rates(series, plan["limits"] if plan else DEFAULTS)
-        totals[month] = -sum(row["cents"] for row in charges)
-        if plan:
-            included = included_rates(plan, series, rates)
-            totals[month] -= sum(included.values())
-            base = fixed_base(plan, included) | plan["limits"]
-            regular = regular_rates(series, rates, month + "-31")
-            totals[month] -= sum(min(base.get(key, 0), amount) for key, amount in regular.items())
-    return bills, totals
+    return bills
 
 
 def bill_assignment(row, limits, rates):
@@ -784,7 +790,7 @@ def fixed_base(plan, included):
     return {key: plan[key] - included[key] for key in COST_KEYS}
 
 
-def virtual_reservations(data, goals, current, end, bills, events, bill_totals):
+def virtual_reservations(goals, current, end, bills, events, savings_window):
     """Track changes to spendable cash separately from actual account flows."""
     virtual = {g["id"]: g for g in goals if not g["account"]}
     held = {k: max(0, g["saved"] + g["virtualPending"]) for k, g in virtual.items()}
@@ -792,38 +798,38 @@ def virtual_reservations(data, goals, current, end, bills, events, bill_totals):
     releases = Counter()
     if not virtual:
         return opening, releases
-    committed = bill_totals.copy()
-    for event in events:
-        if event["kind"] == "saving":
-            committed[event["date"][:7]] -= event["cents"]
-
-    cursor = current.replace(day=1)
-    while cursor <= end:
-        month = month_of(cursor)
-        charges = bills[month].copy()
-        if cursor > current:
-            # The opening earmark already includes the current month's allocation.
+    scheduled = [item for items in bills.values() for item in items]
+    offset = 0
+    while True:
+        window = savings_window(offset)
+        if window.start > end:
+            break
+        charges = [item for item in scheduled if window.start <= item[0] <= window.end]
+        if offset:
+            # The opening earmark already includes this period's allocation.
             unpaid = {"goal": {}, "reserve": {}}
             for key, g in virtual.items():
-                day = rate_day(g, cursor)
+                day = window.payment_day(g)
                 before = sum(amount for when, k, amount in charges if k == key and when < day)
                 group = "reserve" if g["kind"] == "reserve" else "goal"
-                unpaid[group][key] = monthly_rate(g, max(0, held[key] - before), day)
-            plan = working_plan(data, month, None)
-            room = savings_room(plan) - committed[month] if plan else None
+                unpaid[group][key] = window.rate(g, max(0, held[key] - before))
+            room = window.room
+            if room is not None:
+                room += sum(e["cents"] for e in events if e["kind"] == "saving"
+                            and window.start.isoformat() <= e["date"] <= window.end.isoformat())
             for key, amount in cover_rates(room, unpaid).items():
-                day = rate_day(virtual[key], cursor)
+                day = window.payment_day(virtual[key])
                 if amount and day <= end:
                     charges.append((day, key, -amount))
         for day, key, amount in sorted(charges):
             release = min(held[key], amount)
             held[key] -= release
             releases[day] += release
-        cursor = shift(cursor, "month")
+        offset += 1
     return opening, releases
 
 
-def planned_payments(data, rows, series, goals, current, end, bill_totals, *, estimates=None):
+def planned_payments(data, rows, series, goals, current, end, savings_window, *, estimates=None):
     """Scheduled cash flows before any estimate of discretionary spending."""
     calendar_days = defaultdict(Counter)
     events = []
@@ -861,7 +867,8 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
         if row.get("assignedBucket") and (row.get("monthlyCost") or row.get("periodCost")):
             kind = "recurring"
             details["bucket"] = row["assignedBucket"]
-        event(when, row["cents"], kind, row["shop"], bool(overdue_since), account=row["account"], **details)
+        event(when, row["cents"], kind, row["shop"], bool(overdue_since),
+              account=row["account"], series=row["series"], **details)
         if row.get("forNextMonth"):
             salaries[when] += row["cents"]
         linked[row["series"]].append((when, -row["cents"]))
@@ -874,8 +881,9 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
                 sources.setdefault(row["goal"], row["account"])
     for goal in goals:
         if goal["kind"] == "reserve":
-            charges = linked.get(goal["bill"])
-            if not charges:
+            charges = linked.get(goal["bill"], [])
+            # A reserve must not recreate payments of a stopped contract.
+            if not charges and not data["series"].get(goal["bill"], {}).get("endDate"):
                 first = date.fromisoformat(goal["next"])
                 charges = [(shift(first, goal["period"], i), goal["target"]) for i in range(14)]
                 for when, amount in charges:
@@ -902,19 +910,19 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
                 remaining -= rate
             event(when, -rate, "saving", goal["name"], goal=goal["id"], account=sources.get(goal["id"]))
 
-    reserved, releases = virtual_reservations(data, goals, current, end, bills, events, bill_totals)
+    reserved, releases = virtual_reservations(goals, current, end, bills, events, savings_window)
     events.sort(key=lambda x: x["date"])
     return calendar_days, events, reserved, releases, salaries
 
 
-def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals, proposed,
+def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, savings_window, proposed,
              salary_sources, dates, learning):
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
     month_end = shift(end.replace(day=1), "month", 2) - timedelta(days=1)
     calendar_days, events, reserved, releases, salaries = planned_payments(
-        data, rows, series, goals, current, month_end, bill_totals
+        data, rows, series, goals, current, month_end, savings_window
     )
     scheduled = Counter()
     # The estimate starts with monthly limits. Remove their monthly share,
@@ -1024,7 +1032,7 @@ def payday_dates(current, salaries, dates, choice):
     return dict(source=source, start=start, date=due.isoformat(), days=(due - current).days)
 
 
-def until_payday(data, rows, series, goals, current, balance, result, bill_totals):
+def until_payday(data, rows, series, goals, current, balance, result, savings_window):
     """Spendable cash up to, but excluding, the next cycle's first day."""
     # Never assume a missing salary has arrived or roll straight into another cycle.
     if not result or result["days"] <= 0:
@@ -1032,7 +1040,7 @@ def until_payday(data, rows, series, goals, current, balance, result, bill_total
     days = result["days"]
     due = date.fromisoformat(result["date"])
     flows, events, reserved, releases, _ = planned_payments(
-        data, rows, series, goals, current, due - timedelta(days=1), bill_totals,
+        data, rows, series, goals, current, due - timedelta(days=1), savings_window,
         estimates="salary" if result["source"] else "month",
     )
     # An already booked salary funds this cycle even before the calendar month changes.
@@ -1436,6 +1444,8 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
     choice = payday_choice(data, rows)
     assignments = data.get("categoryAssignments", {})
     salaries, dates = salary_cycle(rows, earnings_view["sources"], choice, current)
+    if choice not in PAYDAY_MODES and not salaries:
+        choice = "missing"
     monthly = len(salaries) == 1 and salaries[0]["period"] == "month"
     proposed = suggest(
         rows, series, current, earnings_view["monthly"], assignments, dates if monthly else ()
@@ -1452,24 +1462,71 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
         active = budget_period(rows, current, current, 0, payday, salaries, dates, monthly)
         active_plan = working_plan(data, active["month"], proposed)
     horizon = max(shift(current, "month", 14), date.fromisoformat(period["end"] or period["through"]))
-    bills, bill_totals = period_bills(data, rows, series, current, horizon, proposed)
+    bills = period_bills(data, rows, series, current, horizon)
     active_budget = period_budget(data, active_plan, proposed, active, series, bills)
     assign_bills(rows, series, active_budget.limits, active_budget.rates)
     states, extras = remainder_periods(
         data, rows, series, bills, current, payday, salaries, dates, monthly, proposed, active
     )
     active_limits = remainders.adjusted(active_budget.limits, states.get(active["start"]))
+    active_opening = budget_opening(data, active["start"], current)
+    future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
+
+    @cache
+    def period_plan(offset):
+        if not offset:
+            return active, active_plan, active_budget
+        following = budget_period(rows, current, current, offset, payday, salaries, dates, monthly, future=future)
+        next_plan = working_plan(data, following["month"], proposed)
+        return following, next_plan, period_budget(data, next_plan, proposed, following, series, bills)
+
+    @cache
+    def savings_details(offset):
+        # Use the same monthly base and dated instalments as the budget summary.
+        # Only a negative opening balance consumes part of this period's income.
+        window, base, amounts = period_plan(offset)
+        opening = active_opening if not offset else budget_opening(data, window["start"], current)
+        deficit = max(0, -opening["balance"]) if opening else 0
+        expenses = base["housing"] + base["fixed"] + sum(base["limits"].values()) + amounts.bill_total
+        available = base["income"] - expenses - deficit
+        if base is proposed and not base["income"]:
+            available = None
+        return dict(start=window["start"], end=window["end"], income=base["income"],
+                    expenses=expenses, deficit=deficit, available=available)
+
+    # A saved monthly salary plan funds one instalment between paydays.
+    # Multiple paydays per month must not multiply a monthly savings rate.
+    by_salary = active["salary"] and monthly and active_plan is not proposed
+
+    @cache
+    def savings_window(offset):
+        window, base, _ = period_plan(offset)
+        room = None if base is proposed else savings_details(offset)["available"]
+        if by_salary and window["salary"]:
+            start = date.fromisoformat(window["start"])
+            end = date.fromisoformat(window["end"] or window["through"])
+        else:
+            anchor = date.fromisoformat(active["start"]) if by_salary else current
+            start = shift(anchor.replace(day=1), "month", offset)
+            end = shift(start, "month") - timedelta(days=1)
+            if by_salary and offset < 0:
+                end = savings_window(offset + 1).start - timedelta(days=1)
+            if by_salary and offset > 0:
+                start = savings_window(offset - 1).end + timedelta(days=1)
+                end = max(end, shift(start.replace(day=1), "month") - timedelta(days=1))
+        return SavingsWindow(start, end, room)
+
     moves = payments(data, rows, current)
-    virtual, terms = virtual_payments(data, rows, moves, current, bill_totals, extras)
+    virtual, terms = virtual_payments(data, rows, moves, current, savings_window, extras)
     if virtual:
         moves.extend(virtual)
         moves.sort(key=lambda x: x["date"], reverse=True)
     goals = goals_at(data, rows, moves, current, terms)
-    payday = until_payday(data, rows, series, goals, current, balance, payday, bill_totals)
+    payday = until_payday(data, rows, series, goals, current, balance, payday, savings_window)
     earnings_view["budget"] = working_plan(data, month_of(current), proposed)["income"]
     earnings_view["nextBudget"] = working_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(
-        data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals,
+        data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, savings_window,
         proposed, salaries, dates, learning if learning is not None else Learning(data),
     )
     active_spent = Counter()
@@ -1480,12 +1537,9 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
     def forecast_periods():
         yield active, active_limits, active_plan is not proposed
         # A partial period at the chart's edge still uses its full plan and debits.
-        future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
         offset = 1
         while True:
-            following = budget_period(rows, current, current, offset, payday, salaries, dates, monthly, future=future)
-            next_plan = working_plan(data, following["month"], proposed)
-            upcoming = period_budget(data, next_plan, proposed, following, series, bills)
+            following, next_plan, upcoming = period_plan(offset)
             yield following, upcoming.limits, next_plan is not proposed
             offset += 1
 
@@ -1532,12 +1586,6 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
             )
         )
 
-    def savings_budget(month):
-        budget = working_plan(data, month, proposed)
-        if budget is proposed and not budget["income"]:
-            return None
-        return savings_room(budget) - bill_totals[month]
-
     periods = []
     last = min(0, period["offset"])
     offset = last
@@ -1553,22 +1601,24 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
     for item in history:
         if item["plan"]:
             item["plan"] = remainders.adjusted(item["plan"], states.get(item["start"]))
-    opening = budget_opening(data, period["start"], current)
+    opening = budget_opening(data, period["start"], current) if period["offset"] else active_opening
+    savings_periods = dict(current=savings_details(0), next=savings_details(1))
     return dict(
         remainder=states.get(period["start"]),
         budgetOpening=opening,
-        activeOpening=budget_opening(data, active["start"], current) if period["offset"] else opening,
+        activeOpening=active_opening,
         plan=plan,
         planSaved=period["month"] in data["budgets"],
         automaticFrom=data.get("automaticBudgets", {}).get(period["month"]),
         zeroLimits=data.get("budgetZeroLimits", {}).get(period["month"], []),
         planSource=plan_source(data, period["month"]),
         budgetHistory=history,
-        savingsBudget=dict(
-            current=savings_budget(month_of(current)),
-            next=savings_budget(month_of(shift(current, "month"))),
-        ),
+        savingsBudget={key: item["available"] for key, item in savings_periods.items()},
+        savingsPeriods=savings_periods,
+        savingsStart=savings_window(0).start.isoformat(),
+        savingsBySalary=by_salary,
         activePlan=active_plan,
+        activePeriod=active,
         income=earnings_view,
         suggested=proposed,
         spending=spending,
