@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.40 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.41 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -59,6 +59,8 @@ Im Dezember steht im Verwendungszweck der Überweisung über 5.932 € nur „Ge
 Setze `demo` auf `false` und starte die App neu. Richte den Tresor ein und wähle unter **CSV importieren** die Bank deiner Umsatzliste. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
 
 Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#umsätze-per-csv)
+
+Der [automatische Kontoabgleich](talerhoernchen/DOCS.md#automatischer-kontoabgleich) prüft je Konto, ob die Buchungen zwischen zwei Stichtagen zum neuen Saldo passen. Offene Differenzen siehst du in der CSV-Vorschau und unter **Übersicht → Kontostand**.
 
 [Importvorschau auf dem Handy](docs/csv-mobil.png)
 

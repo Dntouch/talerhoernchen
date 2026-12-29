@@ -400,7 +400,7 @@ class Preview:
 
         checks = {"manual": result(self.current, None)}
         if self.existing:
-            checks["keep"] = reconciliation.assess(points, rows, account.get("asof"))
+            checks["keep"] = reconciliation.assess(points, rows, account.get("asof"), account["balance"])
         if self.file_balance_ok:
             checks["file"] = result(s.asof, s.balance)
         return checks
@@ -460,6 +460,8 @@ class Preview:
                                    self.current, updated, self.statement.pending)
         elif mode != "keep" or not self.existing:
             raise ValueError("Bitte den aktuellen Kontostand angeben.")
+        else:
+            reconciliation.remember(self.data, self.account)
         self.data["updated"] = updated
         dates = [r[0] for r in self.statement.rows]
         self.account["csv"] = dict(

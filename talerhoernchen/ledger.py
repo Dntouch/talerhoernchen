@@ -116,6 +116,7 @@ def record_balance(account, balance, source, asof, updated):
 
 
 def manual_balance(data, key, amount, current):
+    reconciliation.remember(data, data["accounts"][key])
     data["updated"] = datetime.now(BERLIN).isoformat()
     record_balance(data["accounts"][key], amount, "manual", current.isoformat(), data["updated"])
 
@@ -802,7 +803,7 @@ def change(data, action, fields, current):
         ingest(
             data,
             account,
-            acc["balance"] + amount,
+            acc["balance"],
             [
                 (
                     day,
@@ -814,7 +815,7 @@ def change(data, action, fields, current):
             ],
         )
         new_id = next(reversed(data["entries"]))
-        manual_balance(data, account, acc["balance"], current)
+        manual_balance(data, account, acc["balance"] + amount, current)
         data["entries"][new_id]["local"] = True
         if note:
             data["entries"][new_id]["note"] = note

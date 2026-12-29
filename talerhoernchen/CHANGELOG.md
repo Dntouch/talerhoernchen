@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.41
+
+- Der **Kontoabgleich** behält den letzten datierten Banksaldo aus älteren Tresoren auch bei manuellen Buchungen oder beim CSV-Import mit **Bisherigen Saldo behalten**. Hat sich der Kontostand seit dem letzten Abgleich geändert, zeigt die App an, dass ein neuer Saldo nötig ist.
+- In der **CSV-Vorschau** siehst du die jüngste offene Differenz direkt. Frühere Abweichungen kannst du aufklappen, auch wenn der letzte Zeitraum bereits stimmt. Die [Anleitung zum Kontoabgleich](DOCS.md#automatischer-kontoabgleich) erklärt die Berechnung und wie du fehlende Buchungen nachträgst.
+
 ## 0.5.40
 
 - In der **Übersicht** endet der Monatsplan direkt unter dem letzten Eintrag. Auch bei einer langen Liste geplanter Kontobewegungen behalten Monatsplan und Alltagsbudget jeweils ihre eigene Höhe.

@@ -36,10 +36,15 @@ def with_balance(points, day, balance, pending=0, *, opening=False):
     return {**points, day: item}
 
 
-def remember(data, account, day, balance, pending=0, *, opening=False):
+def remember(data, account, day="", balance=None, pending=0, *, opening=False):
+    """Keep legacy observations before overwriting account or CSV metadata."""
+    saved = data.get("balanceChecks", {})
+    points = history(data, account)
+    if not day and (account["id"] in saved or not points):
+        return
     # The CSV preview shares unchanged objects with the vault until confirmation.
-    points = with_balance(history(data, account), day, balance, pending, opening=opening)
-    data["balanceChecks"] = {**data.get("balanceChecks", {}), account["id"]: points}
+    points = with_balance(points, day, balance, pending, opening=opening)
+    data["balanceChecks"] = {**saved, account["id"]: points}
 
 
 def postings(data, key):
@@ -88,7 +93,7 @@ def clues(rows, first, end):
     return dict(similar=similar, gap=gap, manual=sum(bool(r.get("local")) for r in rows))
 
 
-def assess(points, rows, asof):
+def assess(points, rows, asof, current_balance=None):
     """Rebuild intervals so a late import can resolve an earlier discrepancy."""
     dates = sorted(points)
     result = dict(status="initial" if asof else "undated", latest=None, earlier=[])
@@ -131,11 +136,18 @@ def assess(points, rows, asof):
         else:
             result["earlier"].append(check)
     result["earlier"].reverse()
-    result["status"] = ("undated" if not asof else "outdated" if newer or asof != dates[-1] else "matched")
+    # A running balance can change even on the day of a manual confirmation.
+    changed = current_balance is not None and current_balance != points[dates[-1]]["balance"]
     if result["earlier"] or result["latest"]["difference"]:
         result["status"] = "difference"
     elif result["latest"]["difference"] is None:
         result["status"] = "pending"
+    elif not asof:
+        result["status"] = "undated"
+    elif newer or changed or asof != dates[-1]:
+        result["status"] = "outdated"
+    else:
+        result["status"] = "matched"
     return result
 
 
@@ -144,5 +156,5 @@ def summaries(data):
     for row in data["entries"].values():
         if not row.get("card"):
             grouped[row["account"]].append(row)
-    return {key: assess(history(data, account), grouped[key], account.get("asof"))
+    return {key: assess(history(data, account), grouped[key], account.get("asof"), account["balance"])
             for key, account in data["accounts"].items() if account.get("balanceSource") != "demo"}

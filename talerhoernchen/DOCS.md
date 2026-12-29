@@ -76,7 +76,8 @@ Du kannst deine Konten dauerhaft per CSV pflegen. Dafür brauchst du keine Bankz
 2. Wähle in der Einrichtung **CSV importieren** oder später **Umsätze → CSV importieren**. Wähle deine Bank und die Datei. Pro Datei sind ein Konto, bis zu 4 MiB und 10.000 Zeilen mit Umsätzen möglich. Teile größere Exporte in Zeiträume auf.
 3. Prüfe in der Vorschau die letzten vier Stellen der Konto-IBAN, die neuen Ein- und Ausgänge und den Zeitraum. **Neue Buchungen ansehen** zeigt bis zu fünf Beispiele mit der vorgeschlagenen Kategorie. Die Summen enthalten nur neue Buchungen. Vorgemerkte Umsätze werden ausgelassen.
 4. Prüfe den gebuchten Saldo vor der Bestätigung. Du kannst einen passenden Saldo aus dem Dateikopf verwenden, den bisherigen behalten oder den aktuellen Saldo eingeben. Ein gefilterter Zeitraum lässt keinen sicheren Rückschluss auf den Kontostand zu. Daher addiert die App die importierten Umsätze nicht zum Saldo. Bei einem neuen Konto ohne Saldoangabe in der Datei ist eine Eingabe nötig.
-5. Bestätige den Import. Erst jetzt landen Buchungen und Kontoinformationen im verschlüsselten Tresor. Eine ungültige Buchungszeile stoppt die gesamte Vorschau. Die App verarbeitet die Datei im Arbeitsspeicher und legt keine Kopie der CSV ab. **Deine ursprüngliche CSV im Downloadordner bleibt unverschlüsselt.** Schütze oder entferne sie nach dem Import. Sende die Datei niemals an GitHub.
+5. Zeigt der [automatische Kontoabgleich](#automatischer-kontoabgleich) eine Abweichung, öffne **Differenz prüfen**. Du kannst abbrechen und die Datei ergänzen oder **Trotzdem übernehmen** wählen.
+6. Bestätige den Import. Erst jetzt landen Buchungen und Kontoinformationen im verschlüsselten Tresor. Eine ungültige Buchungszeile stoppt die gesamte Vorschau. Die App verarbeitet die Datei im Arbeitsspeicher und legt keine Kopie der CSV ab. **Deine ursprüngliche CSV im Downloadordner bleibt unverschlüsselt.** Schütze oder entferne sie nach dem Import. Sende die Datei niemals an GitHub.
 
 ### Wenn die Übersicht nach einem Import nicht lädt
 
@@ -217,6 +218,18 @@ Im laufenden Monat steht der **Kontostand** oben in der Übersicht. Er zeigt die
 Der **Stand** stammt bei CSV aus dem Dateikopf und bei FinTS aus dem gebuchten Banksaldo, sofern die Quelle ein Datum liefert. **Aktualisiert am** nennt den Zeitpunkt der Übernahme in Berliner Zeit. Auch ein heute importierter Auszug kann einen älteren Saldo enthalten. **Bisherigen Saldo behalten** belässt dessen Zeitangaben. Fehlen sie bei älteren Tresoren, zeigt die App nur bekannte Informationen.
 
 Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen von Buchungen. Du kannst einen unveränderten Saldo im Kontodialog mit **Saldo heute geprüft** bestätigen. Eine Umbenennung allein ändert den Stand nicht.
+
+### Automatischer Kontoabgleich
+
+Sobald für dasselbe Konto zwei Salden von verschiedenen Tagen vorliegen, prüft Talerhörnchen die Rechnung. Bei 1.500 € Startsaldo, 2.500 € Eingängen und 1.300 € Ausgängen erwartet die App 2.700 €. Meldet die Bank 2.650 €, zeigt die CSV-Vorschau **50 € Differenz**. Unter **Differenz prüfen** siehst du die Rechnung und Hinweise auf mögliche Ursachen.
+
+Der Abgleich zählt alle erfassten Buchungen vom Tag nach dem ersten Stichtag bis einschließlich zum zweiten Stichtag. Auch früher importierte Buchungen im Zeitraum zählen. Ein weiterer Saldo vom selben Tag ersetzt den bisherigen Wert für diesen Tag. Bei einem manuellen Konto gilt der Startsaldo vor der ersten Buchung, daher zählt hier auch der Eröffnungstag. Erst ein eingegebener oder ausdrücklich bestätigter Saldo ermöglicht die nächste Prüfung.
+
+Eine aufgeteilte Ausgabe zählt einmal, eine Kreditrate in voller Höhe. Bei einer Kreditkarte zählt auf dem Girokonto erst die Sammelabbuchung. Vorgemerkte Umsätze und virtuelle Rücklagen verändern die Rechnung nicht. Bei einer Umbuchung prüft die App Abgang und Eingang jeweils auf dem betreffenden Konto.
+
+Nach **Trotzdem übernehmen** bleibt der Hinweis unter **Übersicht → Kontostand → Differenz prüfen** sichtbar. Über **Buchungen ansehen** kannst du den Zeitraum mit dem Kontoauszug vergleichen. Fehlen Umsätze, importiere einen vollständigen Export. Mit **Bisherigen Saldo behalten** kannst du dabei einen neueren Kontostand bewahren. Sobald die Rechnung stimmt, verschwindet die Differenz. Der Abgleich erzeugt keine Ausgleichsbuchung und verändert keine Umsätze.
+
+**Abgeglichen bis** bestätigt die Summe bis zum angegebenen Tag. Zwei fehlende Zahlungen mit entgegengesetzten Beträgen können sich aufheben. Auch buchungsfreie Tage und ähnliche Zahlungen sind nur Hinweise.
 
 ## Vermögen, Kredite und Kreditkarten
 

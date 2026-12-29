@@ -1,4 +1,4 @@
-import { actions, btn, d, euro, h, long, note, show } from './core.js'
+import { actions, btn, d, euro, h, info, long, note, show } from './core.js'
 
 const openChecks = (result) => result.latest?.difference
   ? [result.latest, ...result.earlier] : result.earlier
@@ -60,15 +60,18 @@ export function previewCheck(result, mode, amount) {
   const latest = manual && check ? { ...check, balance: amount, difference: amount - check.expected } : check
   const open = openChecks({ ...result, latest })
   let message = ''
-  if (mode === 'keep') message = 'Ohne neuen Saldo prüfen wir nur bereits erfasste Zeiträume.'
-  else if (result.status === 'undated') message = 'Ohne Stichtag ist kein neuer Abgleich möglich.'
+  if (result.status === 'undated') message = 'Ohne Stichtag ist kein neuer Abgleich möglich.'
+  else if (result.status === 'outdated') message = 'Nach dem letzten Saldo liegen weitere Buchungen vor. Für sie fehlt ein neuer Saldo.'
+  else if (mode === 'keep' && !latest) message = 'Ohne neuen Saldo ist noch kein Abgleich möglich.'
   else if (!latest) message = 'Für den ersten Abgleich brauchen wir einen zweiten Saldo von einem anderen Tag.'
-  else if (!latest.difference) message = 'Abgeglichen bis ' + long(latest.end) + ' · Keine Abweichung im letzten Zeitraum.'
+  else if (!latest.difference) message = 'Abgeglichen bis ' + long(latest.end) + (open.length ? ' · Ältere Differenzen sind noch offen.' : ' · Saldo stimmt.')
   return {
     warn: open.length > 0,
-    body: h`${message && (latest && !latest.difference && mode !== 'keep' && result.status !== 'undated'
+    body: h`${message && (latest && !open.length && ['matched', 'pending'].includes(result.status)
       ? note(message) : h`<small>${message}</small>`)}
-      ${open.map((item) => warning(item))}
+      ${open.length > 0 && warning(open[0])}
+      ${open.length > 1 && h`<details class="csvRows"><summary>Weitere offene Differenzen (${open.length - 1})</summary>
+        ${open.slice(1).map((item) => warning(item))}</details>`}
       ${open.length > 0 && h`<small>Beim Übernehmen bleibt die Differenz unter „Kontostand“ offen. Es wird keine Ausgleichsbuchung erstellt.</small>`}`,
   }
 }
@@ -78,8 +81,8 @@ actions.reviewBalance = (id) => {
   const open = openChecks(d.reconciliations[id])
   show('Kontoabgleich', h`<div class="stack"><b>${account.name}</b>
     ${open.map((check, i) => warning(check, id, !i))}
-    <small>Fehlende Buchungen kannst du mit einem vollständigen Export ergänzen. Bereits erfasste Umsätze werden beim Import erkannt.</small>
-    ${btn('csv', 'CSV importieren', 'secondary', id)}
+    ${!info.demo && h`<small>Fehlende Buchungen kannst du mit einem vollständigen Export ergänzen. Bereits erfasste Umsätze werden beim Import erkannt.</small>
+      ${btn('csv', 'CSV importieren', 'secondary', id)}`}
     ${btn('balances', 'Alle Kontostände', 'textbtn')}
   </div>`)
 }

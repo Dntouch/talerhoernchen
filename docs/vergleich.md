@@ -94,7 +94,9 @@ Bei der [Kreditkarte in Talerhörnchen](../talerhoernchen/DOCS.md#kreditkarte-ab
 
 Talerhörnchen zeigt den [Stichtag je Konto](../talerhoernchen/DOCS.md#kontostand-und-letzte-aktualisierung) und erkennt unveränderte Buchungen beim [erneuten CSV-Import](../talerhoernchen/DOCS.md#weitere-umsätze-einlesen). Ein gefilterter Export kann trotzdem Buchungen auslassen. Der übernommene Saldo kann also stimmen, während in den Kategorien Ausgaben fehlen.
 
-[YNAB](https://support.ynab.com/en_us/reconciling-accounts-a-guide-BJFE3fHys), [Zerosum](https://help.zerosumapp.com/articles/1621609-reconciling-accounts) und [Actual Budget](https://actualbudget.org/docs/accounts/reconciliation/) haben dafür einen geführten Kontoabgleich. Für Talerhörnchen wäre der wichtigste nächste Schritt, bei zwei passenden Salden die Veränderung mit den dazwischen erfassten Buchungen zu vergleichen und eine ungeklärte Differenz direkt beim Import anzuzeigen.
+[YNAB](https://support.ynab.com/en_us/reconciling-accounts-a-guide-BJFE3fHys), [Zerosum](https://help.zerosumapp.com/articles/1621609-reconciling-accounts) und [Actual Budget](https://actualbudget.org/docs/accounts/reconciliation/) haben dafür einen geführten Kontoabgleich.
+
+**Nachtrag für Talerhörnchen 0.5.40** – Der [automatische Kontoabgleich](../talerhoernchen/DOCS.md#automatischer-kontoabgleich) vergleicht die Veränderung zwischen zwei datierten Salden mit den erfassten Buchungen. Die CSV-Vorschau zeigt offene Differenzen vor der Übernahme. Unter **Kontostand** kannst du die Rechnung und die betroffenen Umsätze prüfen. Eine passende Summe allein garantiert noch keine vollständige Buchungsliste.
 
 ## Was brauchst du für einen deutschen Haushalt?
 
