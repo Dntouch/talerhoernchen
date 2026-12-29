@@ -5,11 +5,12 @@ from datetime import date, timedelta
 from math import sqrt
 from statistics import median, stdev
 
+import calibration as cal
 from merchants import normalize
 
 WINDOWS = (90, 30, 7)
 WEIGHTS = (0.50, 0.30, 0.20)
-HORIZONS = (7, 30, 90)
+HORIZONS = cal.HORIZONS
 
 
 def fuel(row):
@@ -50,110 +51,282 @@ def outlier_limit(purchases):
     return limit
 
 
-def sample(rows, current, variable):
-    """Use complete days only. Keep the original rows intact for Plan & Ist."""
-    today = current.isoformat()
-    first = min((r["date"] for r in rows if r["household"] and r["date"] < today
-                 and r["cents"] and not r.get("card")), default=today)
-    days = min(90, (current - date.fromisoformat(first)).days)
-    start = (current - timedelta(days=days)).isoformat()
+def base_rate(totals, days, origin, category, is_fuel, rare):
+    """Retain the short-history estimator, including its sparse-data safeguards."""
+    recent = [(origin - day).days for day in days[-90:] if (origin - day).days <= 90]
+    amounts = {(origin - d).days: v for d, v in totals.items() if (origin - d).days <= 90}
+    rates = [sum(v for age, v in amounts.items() if age <= window)
+             / max(7, sum(age <= window for age in recent)) for window in WINDOWS]
+    details = dict(rates=list(map(round, rates)))
+    if is_fuel and len(amounts) >= 3:
+        ages = sorted(amounts)
+        interval = max(ages[0], median(b - a for a, b in zip(ages, ages[1:])))
+        amount = median(amounts.values())
+        return amount / interval, dict(details, method="fuel", interval=interval, amount=round(amount))
+    if len(amounts) < 3 or rare or normalize(category) in ("drogerie", "kleidung", "bekleidung", "mode"):
+        return rates[0], dict(details, method="long")
+    return sum(w * v for w, v in zip(WEIGHTS, rates)), dict(details, method="weighted")
+
+
+def fit(key, purchases, origin, dates, paid, scores, timing, complete, excluded=None):
+    """Fit exclusively to the prefix. Recompute robust limits at every origin."""
+    category, assigned, is_fuel, rare = key
+    limit = outlier_limit([row for _, row in purchases])
+    regular = {d for d, row in purchases if -row["cents"] <= limit}
+    repeated = len({d.month for d in regular}) < len({(d.year, d.month) for d in regular})
+    infrequent = rare and len(regular) < 3 and not repeated
+    totals = Counter()
+    for day, row in purchases:
+        if -row["cents"] > limit or infrequent:
+            if excluded is not None:
+                excluded.append(exception(row, "outlier", int(limit)) if -row["cents"] > limit
+                                else exception(row, "rare"))
+        else:
+            totals[day] -= row["cents"]
+    if not totals:
+        return None
+
+    base, details = base_rate(totals, dates, origin, category, is_fuel, rare)
+    first = min(totals).replace(day=1)
+    # A new category in an established household still starts in short mode.
+    history = [d for d in dates if d >= first]
+    values, change = cal.rates_by_month(totals, history, origin, base)
+    annual = repeated and len({d.month for d in totals}) == 1 and "year" in values
+    by_month = Counter()
+    for d, amount in totals.items():
+        by_month[d.replace(day=1)] += amount
+    seasons = defaultdict(list)
+    for m in complete:
+        if first <= m < origin:
+            seasons[m.month].append((m.year, by_month[m] / len(cal.month_days(m))))
+    options = cal.timing_options(totals, history, paid, is_fuel, origin)
+    timing_scores = timing.summary()
+    eligible = [k for k in options if k in timing_scores and timing_scores[k]["count"] >= cal.MIN_TESTS
+                and timing_scores[k]["skill"] > .03]
+    shape = max(eligible, key=lambda k: timing_scores[k]["skill"], default="flat")
+    return dict(category=category, assignedBucket=assigned, totals=totals, **details, values=values,
+                seasons=seasons, annual=annual, scores=scores.summary(), change=change, shape=shape, options=options,
+                timingScores=timing_scores)
+
+
+def prediction(profile, month, paid):
+    seasonal = profile["seasons"].get(month.month, [])
+    methods = cal.candidates(profile["values"], [rate for _, rate in seasonal])
+    rate, weights = cal.combine(methods, profile["scores"], len(seasonal))
+    # Two isolated large purchases in the same calendar month can be the
+    # first usable signal after both were previously treated as exceptions.
+    # Keep a share spread over the year until the timing is better supported.
+    if profile["annual"] and profile["scores"].get("recent", {}).get("count", 0) < cal.MIN_TESTS:
+        weights = {"year": 50, "season": 50} if seasonal else {"year": 100}
+        rate = sum(methods[k] * w for k, w in weights.items()) / 100
+    shape = cal.pattern(month, profile["shape"], profile["options"], paid)
+    return rate, weights, methods, shape
+
+
+def exception(row, reason, limit=None):
+    return dict(id=row["id"], date=row["date"], name=row["shop"], category=row["category"],
+                amount=-row["cents"], reason=reason, limit=limit)
+
+
+def replay(groups, timeline):
+    """Advance the clock one month at a time. Score unseen data only after prediction."""
+    scores = defaultdict(cal.Scores)
+    timing = defaultdict(cal.Scores)
+    errors = defaultdict(list)
+    comparisons = []
+    actual = {}
+    for key, purchases in groups.items():
+        daily = actual[key] = Counter()
+        for d, row in purchases:
+            daily[d] -= row["cents"]
+    for origin, horizons in timeline.tests:
+        dates, paid = timeline.window(origin)
+        if len(dates) < 90:
+            continue
+        target = cal.month_days(origin)
+        length = max(len(target), *horizons)
+        forecast = [0] * length
+        observed = [0] * length
+        baseline = 0
+        trained = False
+        for key, purchases in groups.items():
+            previous = [(d, row) for d, row in purchases if d < origin]
+            outcomes = [actual[key].get(origin + i * cal.DAY, 0) for i in range(length)]
+            for i, amount in enumerate(outcomes):
+                observed[i] += amount
+            if not previous:
+                continue
+            profile = fit(key, previous, origin, dates, paid, scores[key], timing[key], timeline.complete)
+            if not profile:
+                continue
+            trained = True
+            start = 0
+            while start < length:
+                month = origin + start * cal.DAY
+                rate, _, methods, pattern = prediction(profile, month, paid)
+                path = cal.allocate(round(rate * len(pattern)), pattern)
+                for i, amount in enumerate(path[:length - start]):
+                    forecast[start + i] += amount
+                if start == 0:
+                    month_rates = methods
+                start += len(pattern)
+
+            # No estimate for this fold or its 90-day path can see these errors.
+            total = sum(outcomes[:len(target)])
+            reference = round(month_rates["recent"] * len(target))
+            baseline += reference
+            for name, value in month_rates.items():
+                scores[key].add(name, abs(round(value * len(target)) - total), abs(reference - total))
+            if total:
+                purchases_in_month = outcomes[:len(target)]
+                flat = cal.timing_error([1] * len(target), purchases_in_month)
+                for name in profile["options"]:
+                    weights = cal.pattern(origin, name, profile["options"], paid)
+                    timing[key].add(name, cal.timing_error(weights, purchases_in_month), flat)
+
+        if trained:
+            for n in horizons:
+                errors[n].append(sum(forecast[:n]) - sum(observed[:n]))
+            comparisons.append(dict(month=origin.isoformat()[:7], actual=sum(observed[:len(target)]),
+                                    predicted=sum(forecast[:len(target)]), baseline=baseline))
+    return scores, timing, comparisons, cal.band(errors)
+
+
+def sample(rows, current, variable, paydays=None):
+    timeline = cal.Calendar(rows, current, paydays)
     groups = defaultdict(list)
     excluded = []
-
-    def exclude(row, reason, limit=None):
-        excluded.append(dict(id=row["id"], date=row["date"], name=row["shop"],
-                             category=row["category"], amount=-row["cents"], reason=reason, limit=limit))
-
     for row in rows:
-        if not (start <= row["date"] < today and variable(row)) or row.get("card"):
+        if not variable(row) or row.get("card"):
+            continue
+        day = date.fromisoformat(row["date"])
+        if not timeline.start <= day < current:
             continue
         if row.get("oneOff"):
-            exclude(row, "manual")
+            excluded.append(exception(row, "manual"))
         else:
-            groups[row["category"], row.get("assignedBucket"), fuel(row), occasional(row)].append(row)
+            key = row["category"], row.get("assignedBucket"), fuel(row), occasional(row)
+            groups[key].append((day, row))
 
+    scores, timing, comparisons, bands = replay(groups, timeline)
+    dates, paid = timeline.window(current)
     profiles = []
-    weekly = [0] * (days // 7)
-    for (category, assigned, is_fuel, rare), purchases in groups.items():
-        limit = outlier_limit(purchases)
-        name = normalize(category)
-        infrequent = rare and len({r["date"] for r in purchases if -r["cents"] <= limit}) < 3
-        by_day = Counter()
-        for row in purchases:
-            if -row["cents"] > limit:
-                exclude(row, "outlier", int(limit))
-            elif infrequent:
-                exclude(row, "rare")
-            else:
-                age = (current - date.fromisoformat(row["date"])).days
-                by_day[age] -= row["cents"]
-                if age <= len(weekly) * 7:
-                    weekly[(age - 1) // 7] -= row["cents"]
-        if not by_day:
+    ages = {(current - day).days for day in dates[-90:] if (current - day).days <= 90}
+    divisors = [max(7, sum(age <= window for age in ages)) for window in WINDOWS]
+    # Keep whole calendar blocks only. A gap must not turn a missing week
+    # into seven days of unusually low spending.
+    weekly = {i: 0 for i in range(90 // 7) if all(i * 7 + j in ages for j in range(1, 8))}
+    for key, purchases in groups.items():
+        profile = fit(key, purchases, current, dates, paid, scores[key], timing[key], timeline.complete, excluded)
+        if not profile:
             continue
-        rates = [sum(v for age, v in by_day.items() if age <= window) / max(7, min(days, window))
-                 for window in WINDOWS]
-        method = "weighted"
-        details = {}
-        if is_fuel and len(by_day) >= 3:
-            ages = sorted(by_day)
-            interval = max(ages[0], median(b - a for a, b in zip(ages, ages[1:])))
-            amount = median(by_day.values())
-            rate = amount / interval
-            method = "fuel"
-            details = dict(interval=interval, amount=round(amount))
-        elif len(by_day) < 3 or rare or name in ("drogerie", "kleidung", "bekleidung", "mode"):
-            # Don't extrapolate infrequent purchases from a busy last week.
-            rate = rates[0]
-            method = "long"
-        else:
-            rate = sum(weight * value for weight, value in zip(WEIGHTS, rates))
-        profiles.append(dict(category=category, assignedBucket=assigned, method=method,
-                             rates=list(map(round, rates)), daily=round(rate), **details,
-                             ages=set(by_day), rate=rate))
+        first = min(profile["totals"])
+        profile["days"] = sum(d >= first for d in dates)
+        profiles.append(profile)
+        for day, amount in profile["totals"].items():
+            age = (current - day).days
+            if (age - 1) // 7 in weekly:
+                weekly[(age - 1) // 7] += amount
     excluded.sort(key=lambda r: r["date"], reverse=True)
-    return dict(days=days, profiles=profiles, excluded=excluded, weeks=len(weekly),
-                deviation=round(stdev(weekly)) if len(weekly) >= 2 and any(weekly) else None)
+    return dict(days=len(dates), recentDays=len(ages), divisors=divisors, complete=len(timeline.complete),
+                start=timeline.start.isoformat(), gaps=timeline.gaps, profiles=profiles, paid=paid,
+                excluded=excluded, weeks=len(weekly), comparisons=comparisons, bands=bands,
+                deviation=round(stdev(weekly.values())) if len(weekly) >= 2 and any(weekly.values()) else None)
 
 
-def estimate(history, limits, scheduled, days, bucket):
+def estimate(history, limits, scheduled, month, bucket):
     """Pool categories only after modelling, so a shared limit is counted once."""
+    days = len(cal.month_days(month))
     groups = {key: [] for key in limits}
+    rates = []
+    paths = []
+    details = []
     for i, profile in enumerate(history["profiles"]):
         key = profile["assignedBucket"] or bucket({"category": profile["category"]}, limits)
         if key not in limits and not profile["assignedBucket"]:
             key = profile["category"] or "Ohne Kategorie"
         groups.setdefault(key, []).append(i)
+        rate, weights, methods, factors = prediction(profile, month, history["paid"])
+        rates.append(rate)
+        unit = rate * days / sum(factors)
+        paths.append([unit * factor for factor in factors])
+        seasonal = profile["seasons"].get(month.month, [])
+        details.append(dict(daily=round(rate), weights=weights,
+                            methods={k: round(v * days) for k, v in methods.items()},
+                            years=[year for year, _ in seasonal]))
     result = []
+    daily = [0] * days
     for key, indices in groups.items():
         profiles = [history["profiles"][i] for i in indices]
-        observed = round(sum(p["rate"] for p in profiles) * days)
-        purchase_days = len(set().union(*(p["ages"] for p in profiles)))
+        observed = round(sum(rates[i] for i in indices) * days)
+        purchase_days = len(set().union(*(p["totals"].keys() for p in profiles)))
         planned = max(0, limits.get(key, 0) - scheduled[key])
-        if key in limits:
-            weight = round(70 * history["days"] / 90 * min(1, purchase_days / 3))
-        else:
-            weight = 100
+        covered = max((p["days"] for p in profiles), default=0)
+        weight = (round(70 * min(1, covered / 90) * min(1, purchase_days / 3))
+                  if key in limits else 100)
         expected = round((observed * weight + planned * (100 - weight)) / 100)
         if profiles or planned or scheduled[key]:
             result.append(dict(key=key, indices=indices, observed=observed, planned=planned, purchaseDays=purchase_days,
+                               days=covered,
                                scheduled=scheduled[key], weight=weight, expected=expected))
-    return dict(total=sum(r["expected"] for r in result), groups=result)
+            factors = [sum(paths[i][j] for i in indices) for j in range(days)]
+            for j, value in enumerate(cal.allocate(expected, factors if observed else [1] * days)):
+                daily[j] += value
+    return dict(total=sum(r["expected"] for r in result), groups=result, details=details, daily=daily)
 
 
 def describe(history, estimates):
-    profiles = [{k: v for k, v in p.items() if k not in ("rate", "ages", "assignedBucket")}
-                for p in history["profiles"]]
-    return dict(history, profiles=profiles, estimates=estimates, windows=WINDOWS,
+    profiles = []
+    for p in history["profiles"]:
+        visible = {k: v for k, v in p.items() if k not in (
+            "totals", "assignedBucket", "values", "seasons", "options",
+        )}
+        shape = p["shape"]
+        if shape == "weekday":
+            visible["weekday"] = p["options"][shape].index(max(p["options"][shape]))
+        elif shape == "payday":
+            visible["factor"] = round(p["options"][shape], 2)
+        elif shape == "interval":
+            visible["gap"] = p["options"][shape][1]
+        visible["daily"] = next(iter(estimates.values()))["details"][len(profiles)]["daily"]
+        visible["calibrated"] = p["scores"].get("recent", {}).get("count", 0) >= cal.MIN_TESTS
+        profiles.append(visible)
+    result = {k: v for k, v in history.items() if k != "paid"}
+    return dict(result, profiles=profiles, estimates=estimates, windows=WINDOWS,
                 weights=[round(100 * w) for w in WEIGHTS])
 
 
 def spread(history, elapsed, spent, previous, daily):
-    # Independent weekly variation grows with sqrt(time). A lower future plan
-    # must not turn a widening band into an imaginary credit on a quiet day.
-    deviation = history["deviation"]
-    width = spent * 0.20 if deviation is None else deviation * sqrt(elapsed / 7)
+    width = cal.error_width(history["bands"], elapsed)
+    if width is None:
+        deviation = history["deviation"]
+        width = spent * 0.20 if deviation is None else deviation * sqrt(elapsed / 7)
     return min(previous + daily, round(width))
+
+
+def balance_matches(history, keys, through, horizon):
+    for day in sorted(history):
+        record = history[day]
+        if record.get("accounts") != keys:
+            continue
+        target = (date.fromisoformat(day) + timedelta(days=horizon)).isoformat()
+        actual = history.get(target, {}).get("balances", {})
+        if target <= through and all(k in actual for k in keys):
+            yield dict(start=day, date=target, predicted=record["predictions"][str(horizon)],
+                       actual=sum(actual[k] for k in keys))
+
+
+def measured_bands(model, data, current):
+    """Prefer completed real balance checks. Today's open observation cannot tune today's forecast."""
+    keys = sorted(a["id"] for a in data["accounts"].values() if a["role"] == "budget")
+    through = (current - cal.DAY).isoformat()
+    oldest = (current - timedelta(days=365 + max(HORIZONS))).isoformat()
+    history = {d: v for d, v in data.get("forecastHistory", {}).items() if d >= oldest}
+    actual = cal.band({n: [r["predicted"] - r["actual"] for r in balance_matches(history, keys, through, n)]
+                       for n in HORIZONS})
+    for n, result in actual.items():
+        if result["count"] >= 4:
+            model["bands"][n] = dict(result, measured=True)
 
 
 def track(data, state, current):
@@ -181,21 +354,9 @@ def track(data, state, current):
 
     results = []
     for horizon in HORIZONS:
-        errors = []
-        last = None
-        for day in sorted(history):
-            record = history[day]
-            if record.get("accounts") != keys:
-                continue
-            target = (date.fromisoformat(day) + timedelta(days=horizon)).isoformat()
-            actual = history.get(target, {}).get("balances", {})
-            if target > today or not all(key in actual for key in keys):
-                continue
-            predicted = record["predictions"][str(horizon)]
-            balance = sum(actual[key] for key in keys)
-            errors.append(abs(balance - predicted))
-            last = dict(start=day, date=target, predicted=predicted, actual=balance)
-        results.append(dict(days=horizon, count=len(errors), last=last,
+        matches = list(balance_matches(history, keys, today, horizon))
+        errors = [abs(m["actual"] - m["predicted"]) for m in matches]
+        results.append(dict(days=horizon, count=len(errors), last=matches[-1] if matches else None,
                             error=round(sum(errors) / len(errors)) if errors else None))
     state["forecast"]["accuracy"] = dict(fresh=fresh, results=results)
     return data if history == previous else dict(data, forecastHistory=history)

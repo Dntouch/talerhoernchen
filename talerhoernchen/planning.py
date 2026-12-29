@@ -901,7 +901,8 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
     return calendar_days, events, reserved, releases, salaries
 
 
-def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals, proposed):
+def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals, proposed,
+             salary_sources, dates):
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
@@ -920,7 +921,14 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         ):
             scheduled[month_of(current)][row["assignedBucket"]] -= row["cents"]
 
-    history = forecasting.sample(rows, current, variable)
+    paydays = None
+    if dates:
+        future = future_paydays(rows, salary_sources, current, month_end)
+        paydays = ([date.fromisoformat(d) for d in dates if d < current.isoformat()],
+                   [date.fromisoformat(d) for d in dates[-1:] + future if d >= current.isoformat()])
+    history = forecasting.sample(rows, current, variable, paydays)
+    forecasting.measured_bands(history, data, current)
+    shaped = any(p["shape"] != "flat" for p in history["profiles"])
     estimates = {}
 
     def discretionary(day):
@@ -929,11 +937,14 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         # A suggestion is itself based on raw bookings. Blending it back in
         # could reintroduce a one-off expense before the first plan is saved.
         limits = {} if budget is proposed else budget["limits"]
-        days = calendar.monthrange(day.year, day.month)[1]
-        estimates[month] = forecasting.estimate(history, limits, scheduled[month], days, bucket)
-        return estimates[month]["total"]
+        estimates[month] = forecasting.estimate(history, limits, scheduled[month], day.replace(day=1), bucket)
+        daily = estimates[month].pop("daily")
+        # A learned pattern follows the calendar. For a uniform rate start
+        # rounding from today, so even a short projection gets the right cents.
+        return iter(daily[day.day - 1:] if shaped else daily)
 
-    monthly = discretionary(current)
+    daily = discretionary(current)
+    monthly = estimates[month_of(current)]["total"]
     pace = round(monthly / calendar.monthrange(current.year, current.month)[1])
     spent = width = 0
     points = []
@@ -949,16 +960,11 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         # Salary stays in the account. Only the earmark expires on the first.
         if i and day.day == 1:
             salary_held = 0
-            monthly = discretionary(day)
+            daily = discretionary(day)
         if not payday or (payday["source"] and i >= payday["days"]):
             salary_held += salaries[day]
         flow = calendar_days[day]
-        days = calendar.monthrange(day.year, day.month)[1]
-        flow["variable"] = (
-            -pace
-            if month_of(day) == month_of(current)
-            else (monthly * (day.day - 1) // days - monthly * day.day // days)
-        )
+        flow["variable"] = -next(daily)
         available += sum(flow.values())
         spent -= flow["variable"]
         width = forecasting.spread(history, i + 1, spent, width, -flow["variable"])
@@ -1317,7 +1323,7 @@ def report(data, rows, series, current, month, budget_offset):
     earnings_view["nextBudget"] = working_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(
         data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals,
-        proposed,
+        proposed, salaries, dates,
     )
     budget_left = sum(active_limits.values())
     for row in rows:

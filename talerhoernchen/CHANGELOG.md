@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.31
+
+- Die **Kontoprognose** startet mit deinem Monatsplan und wertet bis zu 36 Monate Buchungen aus. Importierte Umsätze zählen sofort. Ganze Monate ohne Haushaltsbuchungen werden als Lücken angezeigt und übersprungen.
+- Im **Rücktest der Alltagsausgaben** siehst du, wie genau die Schätzungen für vergangene Monate waren. Je Kategorie passt die App die Gewichtung von kurzen und langen Zeiträumen, Trends und Vorjahresmonaten an die bisherigen Fehler an.
+- Die Prognose berücksichtigt typische Einkaufstage, Ausgaben nach dem Gehalt und Tankabstände, wenn sie sich im Rücktest bewähren. Große Anschaffungen, die sich im selben Kalendermonat verschiedener Jahre wiederholen, können gezielt in die Schätzung einfließen.
+- Die drei Szenarien nutzen bei genügend Vergleichen die gemessenen Abweichungen für 7, 30 und 90 Tage. Vergleiche mit erfassten Kontoständen haben Vorrang. Die App verteilt Monatsbeträge centgenau auf die Tage.
+
 ## 0.5.30
 
 - Unter **Budget → Restbudget** bleibt übriges Geld standardmäßig frei auf dem Konto. Je Kategorie kannst du es auch übertragen, einer anderen Kategorie zuweisen oder virtuell sparen. Einmalige Verschiebungen gelten nur für den laufenden Zeitraum.

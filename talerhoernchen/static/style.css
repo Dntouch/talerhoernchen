@@ -3019,3 +3019,23 @@ main > .watchBanner {
   .forecastScenarios { grid-template-columns: 1fr; gap: 3px; }
   .forecastScenarios > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 8px; }
 }
+
+.learningStatus {
+  padding: 12px 14px;
+  margin: 14px 0;
+  background: #e8f7f1;
+  border-radius: 12px;
+}
+.learningStatus b, .replayGrid b { color: var(--teal); }
+#forecastModel .learningStatus p { margin: 4px 0 0; color: #304b45; }
+#forecastModel .methodScores summary { font-size: .88rem; padding: 8px 0; }
+.methodScores > small { margin-top: 6px; }
+.replayGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.replayGrid > div { background: #f0f6fa; padding: 12px; border-radius: 10px; }
+.replayGrid b { font-size: 1.24rem; }
+.replayRows { max-height: 360px; overflow-y: auto; margin: 8px 0; }

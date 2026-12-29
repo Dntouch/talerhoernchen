@@ -19,7 +19,7 @@ Am 10. liegen 1.000 € auf dem Girokonto. Am 12. gehen 900 € Miete ab, am 15.
 
 | App | Wie siehst du einen Engpass vor dem nächsten Eingang? |
 | --- | --- |
-| **Talerhörnchen** | Die Gehaltsansicht berücksichtigt auch automatisch erkannte Zahlungen. Die [Kontoprognose](../talerhoernchen/DOCS.md#budgetzeitraum-und-alltagsbudget) reicht bis zu einem Jahr und zeigt den ersten Minustag. Für drei Szenarien kombiniert sie bestätigte Termine, bis zu 90 Tage Ausgaben je Kategorie und den Monatsplan. |
+| **Talerhörnchen** | Die Gehaltsansicht berücksichtigt auch automatisch erkannte Zahlungen. Die [Kontoprognose](../talerhoernchen/DOCS.md#wie-entsteht-die-kontoprognose) reicht bis zu einem Jahr und zeigt den ersten Minustag. Für drei Szenarien kombiniert sie bestätigte Termine, bis zu 36 Monate Ausgaben je Kategorie und den Monatsplan. Frühere Prognosefehler beeinflussen die Gewichtung. |
 | **YNAB** | Der [laufende Kontostand im Web](https://support.ynab.com/en_us/how-much-to-keep-in-your-checking-account-a-guide-ryZNWymAc) zeigt den Effekt eingetragener Zahlungen. [Cost to Be Me](https://support.ynab.com/plan-and-adjust-with-edit-plan-and-cost-to-be-me-ByR7vpqPyx) vergleicht das erwartete Einkommen mit den Monatszielen. Verteilen kannst du das Geld erst nach Eingang. |
 | **Zerosum** | Im Konto kannst du [wiederkehrende Buchungen](https://help.zerosumapp.com/articles/5351284-scheduled-and-recurring-transactions) bis zu 90 Tage in den laufenden Saldo einrechnen. Die separate [Vermögensprognose](https://help.zerosumapp.com/en/help/articles/1290389-analytics-and-reports) schreibt die bisherige Entwicklung des Nettovermögens fort. |
 | **Actual Budget** | Die [experimentelle Kontoprognose](https://actualbudget.org/docs/experimental/balance-forecast-report/) zeigt geplante Buchungen tageweise für ausgewählte Konten. Mit dem Tracking Budget als Datenquelle zeigt sie Monatswerte für das gesamte Budget. Ein Engpass am 12. ist in dieser Monatsansicht nicht zu sehen. |
@@ -35,9 +35,9 @@ Im [Demohaushalt](desktop.png) sind am 27. Dezember von **525 € für Freizeit 
 | Freizeit & Alltag am 27. Dezember | 120 € | −80 € |
 | Alltagsbudget insgesamt am 27. Dezember | 370 € | 170 € |
 | Alltagsbudget pro Tag für die letzten fünf Tage | 74 € | 34 € |
-| Geschätzter Kontostand am 31. Dezember | 512,80 € | 312,80 € |
+| Geschätzter Kontostand am 31. Dezember | 479,86 € | 279,86 € |
 
-Von 910 € Kontostand gehen bis Silvester noch 40 € fürs Internet, 100 € Sparrate und geschätzt 257,20 € für den Alltag ab. Der Ausflug lässt das Konto im Plus, überschreitet aber das Freizeitlimit um **80 €**.
+Von 910 € Kontostand gehen bis Silvester noch 40 € fürs Internet, 100 € Sparrate und geschätzt 290,14 € für den Alltag ab. Der Ausflug lässt das Konto im Plus, überschreitet aber das Freizeitlimit um **80 €**.
 
 **Wie lässt sich die Lücke schließen?** In [YNAB](https://support.ynab.com/en_us/moving-money-in-your-plan-ryyCKbBJi/), [Zerosum](https://help.zerosumapp.com/articles/0870153-budgets-and-categories) und [Actual Budget mit Umschlägen](https://actualbudget.org/docs/budgeting/) kannst du die übrigen 80 € aus „Mobilität“ direkt nach „Freizeit“ verschieben. Für Fahrten bleibt dann im Dezember nichts übrig.
 
