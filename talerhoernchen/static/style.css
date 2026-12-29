@@ -833,6 +833,31 @@ img.brand {
 .meter .remaining {
   color: var(--tone);
 }
+.meter .bar,
+.meterAmounts {
+  display: flex;
+}
+.meter .bar > span {
+  border-radius: 0;
+}
+.meterAmounts {
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin-top: 4px;
+}
+.meterAmounts span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: #e1e8f0;
+}
+.meter .bar > i,
+.meterAmounts span + span::before {
+  background: #5a91c6;
+}
 .meter .bar.green {
   --fill: #00865c;
 }
@@ -843,8 +868,7 @@ img.brand {
   min-width: 3px;
 }
 .meter .bar.red {
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--fill);
+  outline: 1px solid var(--fill);
 }
 .day .callout {
   margin-top: 12px;

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.35
+
+- Die **Budgetplanung** zählt bei bestätigten wöchentlichen und monatlichen Zahlungen jeden Termin im Budgetzeitraum, auch bei manueller Zuordnung. Fallen zwischen zwei Gehaltseingängen zwei Monatsraten an, sind beide eingeplant. Eine passende Buchung ersetzt den offenen Termin.
+- Das **Alltagsbudget** zeigt pro Kategorie, wie viel bereits gebucht, für offene Zahlungen reserviert und noch frei ist. Bei genau 0 € Rest entfällt die rote Warnung. Auch beim Durchrechnen eines Kaufs und beim Verschieben von Budget zählen die Reservierungen mit.
+- Beim **unverplanten Einkommen** berücksichtigt die App zuerst ein Minus auf den Haushaltskonten zu Beginn des Zeitraums. Unter **Budget** siehst du, ob der Startsaldo am Vortag erfasst wurde, aus Buchungen zurückgerechnet werden konnte oder unbekannt ist. Die Kontoprognose rechnet weiter ab dem aktuellen Saldo.
+
 ## 0.5.34
 
 - Die **Kontoprognose** zeigt mit der durchgezogenen Linie, wie viel auf dem Konto bleibt, wenn du dein Restbudget ausschöpfst. Die blau gestrichelte Linie zeigt die Schätzung anhand deiner bisherigen Ausgaben und Monatslimits. Du siehst auch, wenn nur die Schätzung ins Minus rutscht.

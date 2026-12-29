@@ -30,11 +30,11 @@ actions.paydaySettings = () => {
           const account = d.accounts.find((a) => a.id === s.account)
           return option(s.id, s.name, account.name + ' · ' + euro(s.monthly) + ' monatlich · erwartet am ' + long(s.due))
         })}
-        ${option('next', 'Jeweils nächstes Gehalt', 'Jedes Gehalt beginnt einen neuen Zeitraum. Bei mehreren Gehältern teilen wir die Monatslimits nach Kalendertagen auf.')}
+        ${option('next', 'Jeweils nächstes Gehalt', 'Jedes Gehalt beginnt einen neuen Zeitraum. Grundbeträge zählen anteilig nach Tagen, bestätigte Raten in voller Höhe am jeweiligen Termin.')}
         ${option('month', 'Vom 1. bis zum 1.', 'Bis einschließlich Monatsende zählen alle erwarteten Eingänge, auch spätes Gehalt.')}
       </div>
       ${!sources.length && btn('go', 'Noch kein regelmäßiges Gehalt erkannt · Einnahmen prüfen', 'textbtn', 'income')}
-      <small>Der Zeitraum gilt für die Übersicht, das Budget und den Umsatzfilter „Ausgabenzeitraum“. Die Kontoprognose vergleicht den erwarteten Saldo am letzten Tag des Zeitraums mit deinem freien Puffer. Gespeicherte Planbeträge bleiben erhalten.</small>
+      <small>Der Zeitraum gilt für Übersicht, Budget und den Umsatzfilter „Ausgabenzeitraum“. Er bestimmt den Startsaldo und welche Zahlungen in den Plan gehören. Gespeicherte Monatsbeträge bleiben erhalten.</small>
       ${submit('Zeitraum speichern')}
     </form>`,
   )

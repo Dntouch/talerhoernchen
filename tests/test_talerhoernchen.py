@@ -1175,12 +1175,12 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(view["series"][0]["automaticKey"], "Mobilität")
         january = view["forecast"]["points"][5:36]
         february = view["forecast"]["points"][36:64]
-        # Five Fridays exceed the ticket limit. Only the budget line must
-        # offset the difference against the household's remaining allowance.
-        self.assertEqual(sum(p["estimateVariable"] for p in january), -3100)
-        self.assertEqual(sum(p["variable"] for p in january), -2600)
+        # The 43.33 monthly share is replaced with five or four real Fridays.
+        # Both periods keep the 1.67 top-up and the other 31.00 limit.
+        self.assertEqual(sum(p["estimateVariable"] for p in january), -3267)
+        self.assertEqual(sum(p["variable"] for p in january), -3267)
         self.assertEqual(sum(p.get("recurring", 0) for p in january), -5000)
-        self.assertEqual(sum(p["variable"] for p in february), -3600)
+        self.assertEqual(sum(p["variable"] for p in february), -3267)
         self.assertEqual(sum(p.get("recurring", 0) for p in february), -4000)
         ledger.change(self.data, "assign-cost", dict(fields, assignment="auto"), demo.DAY)
         after = self.view()

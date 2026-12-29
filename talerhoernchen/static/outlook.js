@@ -1,5 +1,5 @@
 import {
-  $, actions, btn, cash, d, euro, h, header, icon, inputAmount, long, namedOptions, note,
+  $, actions, btn, cash, categoryBalance, d, euro, h, header, icon, inputAmount, long, namedOptions, note,
   select, short, show, sum,
 } from './core.js'
 import { household } from './balances.js'
@@ -128,7 +128,7 @@ actions.whatIf = () => {
       <span>${name}</span><b class="${next < 0 ? 'negative' : ''}">${euro(value)} → ${euro(next)}</b></div>`
     output.innerHTML = h`<b>Vorher → nach dem Kauf</b>
       ${row('Kontostand heute', path.account.balance)}
-      ${key && row(key, d.budgetLimits[key] - (d.spending[key] || 0))}
+      ${key && row(key, categoryBalance(key).remain)}
       ${days ? row('Pro Tag', daily, Math.max(0, perDay)) : note('Gehalt noch offen. Das Tagesbudget ist unbekannt.')}
       ${row('Prognose ' + short(last.date), path.values.at(-1).value)}
       ${accounts.length > 1 && row('Haushalt ' + short(last.date), last.balance)}

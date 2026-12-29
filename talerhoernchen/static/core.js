@@ -91,6 +91,12 @@ const whole = new Intl.NumberFormat('de-DE', {
 })
 export const euro = (v) => (v % 100 ? fmt : whole).format(v / 100)
 export const sum = (arr, f = (x) => x) => arr.reduce((n, x) => n + f(x), 0)
+export function categoryBalance(key) {
+  const full = d.budgetLimits[key] || 0
+  const spent = d.spending[key] || 0
+  const open = -sum(d.allowance.payments || [], (payment) => payment.bucket === key ? payment.cents : 0)
+  return { full, spent, open, remain: full - spent - open }
+}
 export const short = (v) =>
   new Date(v + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
 export const long = (v) => new Date(v + 'T12:00:00').toLocaleDateString('de-DE')

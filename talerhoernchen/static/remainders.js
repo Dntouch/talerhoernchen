@@ -1,5 +1,5 @@
 import {
-  $, actions, alphabetical, btn, cash, cents, close, d, euro, field, form, glyph, h, icon,
+  $, actions, alphabetical, btn, cash, categoryBalance, cents, close, d, euro, field, form, glyph, h, icon,
   inputAmount, long, namedOptions, note, select, show, submit, toast, ui,
 } from './core.js'
 import { changeBudgetItem } from './overview.js'
@@ -113,14 +113,14 @@ actions.shiftBudget = () => {
   const update = () => {
     const { source, target, amount } = f.elements
     const n = inputAmount(amount) || 0
-    const left = (k) => d.budgetLimits[k] - (d.spending[k] || 0)
+    const left = (k) => categoryBalance(k).remain
     $('#shiftPreview').innerHTML = h`<small>Verschiebbar · ${euro(free[source.value])}</small>
       ${[source.value, target.value].map((k, i) => h`<div class="spread wrap"><span>${k}</span><b>${euro(left(k))} → ${euro(left(k) + (i ? n : -n))}</b></div>`)}`
     amount.setCustomValidity(n > free[source.value] ? 'Dafür ist zu wenig Budget frei.' : n <= 0 ? 'Bitte einen positiven Betrag angeben.' : '')
   }
   f.elements.source.onchange = () => {
     const choices = keys.filter((k) => k !== f.elements.source.value)
-    $('#shiftTarget').innerHTML = select('target', 'Nach', choices, choices.find((k) => d.spending[k] > d.budgetLimits[k]))
+    $('#shiftTarget').innerHTML = select('target', 'Nach', choices, choices.find((k) => categoryBalance(k).remain < 0))
     update()
   }
   f.elements.source.onchange()

@@ -36,6 +36,97 @@ class BudgetHistoryTests(unittest.TestCase):
     def view(self, offset=0, when=TODAY):
         return ledger.overview(self.data, when, budget_offset=offset)
 
+    def test_opening_balance_before_payday_uses_all_household_accounts_only(self):
+        joint = ledger.add_account(self.data, "Gemeinsam", "budget", 5000)
+        for month, day in ((9, 28), (10, 28), (11, 27), (12, 22)):
+            ledger.ingest(self.data, self.main, 300000, [(f"2026-{month:02}-{day}", "Studio", "Gehalt", 300000, "")])
+        self.book("2026-12-22", -12000, "Tagesgeld", "Umbuchung")
+        self.book("2026-12-23", -7000, "Einkauf", "Alltag")
+        ledger.change(self.data, "debt", dict(kind="card", name="Karte", opening=0, start="2026-12-01",
+                                              day=30, account=self.main), TODAY)
+        ledger.change(self.data, "card-purchase", dict(id=next(iter(self.data["debts"])), date="2026-12-24",
+                                                       name="Bus", category="Mobilität", amount=2000), TODAY)
+        self.book("2026-12-28", -1400, "Zukunft", "Freizeit")
+        self.book("2026-12-25", -1000, "Rücklage", "Freizeit", account=self.other)
+        self.data["accounts"][self.main]["balanceChanges"] = {"2026-12-20": 500, "2026-12-26": 800}
+        ledger.manual_balance(self.data, self.main, 251800, TODAY)
+        # An undated balance on the second account cannot establish a household total.
+        self.assertIsNone(self.view()["budgetOpening"])
+        ledger.manual_balance(self.data, joint, 5000, TODAY)
+        self.assertEqual(self.view()["budgetOpening"], dict(start="2026-12-22", balance=-25000, estimated=True))
+        future = self.view(1)
+        self.assertIsNone(future["budgetOpening"])
+        self.assertEqual(future["activeOpening"]["balance"], -25000)
+        self.data["forecastHistory"] = {"2026-12-21": {"balances": {self.main: -20000, joint: 6000}}}
+        measured = self.view()
+        self.assertEqual(measured["budgetOpening"], dict(start="2026-12-22", balance=-14000, estimated=False))
+        self.assertEqual(measured["balance"], 256800)
+        self.assertEqual(measured["forecast"]["points"][0]["balance"], future["forecast"]["points"][0]["balance"])
+
+    def test_assigned_monthly_rates_across_an_early_payday(self):
+        for month, day in ((8, 28), (9, 28), (10, 28), (11, 27), (12, 23)):
+            ledger.ingest(self.data, self.main, 300000, [(f"2026-{month:02}-{day}", "Studio", "Gehalt", 300000, "")])
+        self.data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+        self.book("2026-11-25", -999, "Auto-Abo", "Mobilität", "month")
+        self.book("2026-12-28", -999, "Auto-Abo", "Mobilität")
+        self.book("2026-12-03", -36291, "Leasing", "Mobilität", "month")
+        self.book("2026-12-14", -8200, "Ladestrom", "Mobilität", "month")
+        self.book("2026-10-01", -33671, "Versicherung", "Mobilität", "quarter")
+        self.book("2026-01-02", -46942, "Versicherung", "Mobilität", "year")
+        for month in ("2026-12", "2027-01"):
+            self.plan(month, {"Mobilität": 45490})
+        before = deepcopy(self.data)
+        day = date(2026, 12, 29)
+        view = self.view(when=day)
+        period = view["budgetPeriod"]
+        self.assertEqual((period["start"], period["end"]), ("2026-12-23", "2027-01-27"))
+        self.assertEqual(view["budgetLimits"], {"Mobilität": 127102})
+        self.assertEqual(view["spending"], {"Mobilität": 999})
+        self.assertEqual(view["allowance"]["pending"], 126103)
+        self.assertEqual(view["allowance"]["usable"], 0)
+        self.assertEqual(view["remainder"]["available"], {"Mobilität": 0})
+        self.assertEqual(view["forecast"]["budgetPlans"][0]["amount"], 0)
+        self.assertEqual(view["activeBillTotal"], 80613 + 999)
+        previous, current = view["budgetHistory"][-2:]
+        self.assertEqual(previous["plan"]["Mobilität"], 45490 - 999)
+        self.assertEqual(current["plan"]["Mobilität"], 127102)
+        self.assertEqual([(i["date"], i["booked"]) for i in current["costs"] if i["amount"] == 999],
+                         [("2026-12-28", True), ("2027-01-25", False)])
+        self.assertEqual(self.view(-1, day)["budgetLimits"]["Mobilität"], 45490 - 999)
+        self.assertEqual(self.view(1, day)["budgetLimits"]["Mobilität"], 45490)
+        self.assertEqual(self.data, before)
+
+        # A late posting replaces the scheduled debit. An extra amount for
+        # purchases survives the replacement and remains available just once.
+        self.plan("2027-01", {"Mobilität": 50490})
+        self.book("2027-01-26", -999, "Auto-Abo", "Mobilität")
+        paid = self.view(when=date(2027, 1, 26))
+        self.assertEqual(paid["budgetLimits"]["Mobilität"], 132102)
+        self.assertEqual(paid["spending"]["Mobilität"], 1998)
+        self.assertEqual(paid["allowance"]["pending"], 125104)
+        self.assertEqual(paid["allowance"]["usable"], 5000)
+        self.assertEqual(paid["forecast"]["budgetPlans"][0]["amount"], 5000)
+        self.assertEqual(paid["remainder"]["available"], {"Mobilität": 5000})
+
+    def test_short_pay_periods_prorate_only_the_discretionary_part(self):
+        for month in (10, 11, 12):
+            for day, employer in ((10, "Werkstatt"), (27, "Studio")):
+                ledger.ingest(self.data, self.main, 300000, [(f"2026-{month}-{day}", employer, "Gehalt", 100000, "")])
+        self.data["paydayChoice"] = "next"
+        self.data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+        self.book("2026-12-10", -999, "Ticket", "Mobilität", "month")
+        self.book("2026-12-09", -8000, "Verein", "Sport", "month")
+        for month in ("2026-12", "2027-01"):
+            self.plan(month, {"Mobilität": 31999}, fixed=8000)
+        current, following = self.view(), self.view(1)
+        self.assertEqual(current["budgetPeriod"]["end"], "2027-01-09")
+        self.assertEqual(current["budgetLimits"]["Mobilität"], 14000)
+        self.assertEqual(current["budgetFixed"]["fixed"], 8000)
+        self.assertEqual(following["budgetLimits"]["Mobilität"], 17000 + 999)
+        self.assertEqual(following["budgetFixed"]["fixed"], 0)
+        self.assertEqual(current["budgetHistory"][-1]["plan"], current["budgetLimits"] | current["budgetFixed"])
+        self.assertEqual(current["forecast"]["budgetPlans"][1]["amount"], 17000)
+
     def test_two_car_insurances_are_only_in_the_due_period(self):
         self.plan("2026-11", {"Mobilität": 20000})
         self.book("2025-12-29", -45000, "Kfz A", "Mobilität", "year")

@@ -1097,7 +1097,9 @@ def test_payday(page, url):
     page.wait_for_selector(".payday:has-text('10.1.2027')")
     assert card.locator("strong").inner_text() == "680 €"
     assert "10.12.2026 – 9.1.2027" in page.locator(".day").inner_text()
-    assert "09.01." in forecast.inner_text() and "1.930 € über dem Puffer" in forecast.inner_text()
+    assert "09.01." in forecast.inner_text() and "über dem Puffer" not in forecast.inner_text()
+    assert "Fehlbetrag im Plan" in page.locator(".allocation").inner_text()
+    assert "-388 €" in page.locator(".allocation").inner_text()
     assert "14,28 € pro Tag" in page.locator(".day").inner_text()
     click(page, "go", "settings")
     click(page, "paydaySettings")
@@ -1286,7 +1288,7 @@ def test_budget_colors(page, url):
         for part in ("dot", "remaining", "bar"):
             assert row.locator(f".{part}.{tone}").count() == 1, (category, part, tone)
         width = row.locator(".bar > span").evaluate("el => el.getBoundingClientRect().width")
-        assert (width == 0) == (tone == "red")
+        assert (width == 0) == (tone in ("muted", "red"))
 
     check("Lebensmittel & Drogerie", "orange")  # Exactly 20% left.
     check("Mobilität", "orange")
@@ -1298,7 +1300,7 @@ def test_budget_colors(page, url):
     page.click("#budget button[type=submit]")
     page.wait_for_selector(".day .meter")
     check("Lebensmittel & Drogerie", "orange")  # One cent left.
-    check("Mobilität", "red")  # Exactly at the limit.
+    check("Mobilität", "muted")  # Exactly at the limit.
     check("Freizeit & Alltag", "red")  # One cent over.
 
 
@@ -1554,7 +1556,7 @@ def test_regular_limit(page, url):
     field = page.locator('#budget [name="Mobilität"]')
     base = page.locator('#budget [data-key="Mobilität"] .periodBase')
     assert "650 €" in mobility.inner_text()
-    assert "650 € offene Zahlungen" in page.locator('.day .meter[data-key="Mobilität"]').inner_text()
+    assert "650 € reserviert" in page.locator('.day .meter[data-key="Mobilität"]').inner_text()
     click(page, "allowanceDetails")
     page.locator("#dialog .pendingPayments summary").click()
     assert "Fahrzeug A" in page.locator("#dialog .pendingPayments").inner_text()
@@ -1563,11 +1565,11 @@ def test_regular_limit(page, url):
     click(page, "go", "budget")
     assert field.input_value() == "1028,50"
     assert "bisher 0 €" in page.locator('#limitRows [data-act="limitDetails"][data-key="Mobilität"]').inner_text()
-    assert base.inner_text() == "Grundbetrag 378,50 €"
+    assert base.inner_text() == "Grundbetrag 0 €"
     assert "1.098,50 €" in page.locator("#budgetSummary").inner_text()
     # No amount can be moved in the saved plan. The open draft must still
     # count both monthly payments exactly once on either assignment.
-    for assignment, expected in (("", "0 €"), ("Mobilität", "378,50 €")):
+    for assignment in ("", "Mobilität"):
         click(page, "categoryBudget")
         page.select_option("#categoryBudget [name=category]", "Mobilität")
         page.select_option("#categoryBudget [name=recurring]", assignment)
@@ -1575,10 +1577,10 @@ def test_regular_limit(page, url):
         page.wait_for_selector("#dialog", state="hidden")
         assert field.input_value() == "1028,50"
         assert page.locator("#budget [name=fixed]").input_value() == "0,00"
-        assert base.inner_text() == "Grundbetrag " + expected
+        assert base.inner_text() == "Grundbetrag 0 €"
         assert "1.098,50 €" in page.locator("#budgetSummary").inner_text()
     field.fill("1070")
-    assert base.inner_text() == "Grundbetrag 420 €"
+    assert base.inner_text() == "Grundbetrag 41,50 €"
     assert "1.140 €" in page.locator("#budgetSummary").inner_text()
     click(page, "limitDetails", "Mobilität")
     assert "378,50 €" in page.locator("#dialog .smalltitle").first.inner_text()
@@ -1592,7 +1594,7 @@ def test_regular_limit(page, url):
     assert "1.028,50 € einsetzen" in page.locator('#dialog [data-act="useCost"]').inner_text()
     click(page, "useCost", "Mobilität")
     assert field.input_value() == "1028,50"
-    assert base.inner_text() == "Grundbetrag 378,50 €"
+    assert base.inner_text() == "Grundbetrag 0 €"
     click(page, "go", "home")
     assert "650 €" in mobility.inner_text()
     click(page, "go", "budget")
@@ -1613,7 +1615,7 @@ def test_regular_limit(page, url):
     click(page, "go", "budget")
     assert field.input_value() == "378,50"
     assert page.locator('#budget [name="Sport"]').input_value() == "70,00"
-    assert not base.count()
+    assert base.inner_text() == "Grundbetrag 0 €"
     field.fill("0")
     click(page, "delLimit", "Sport")
     assert field.input_value() == "0,00"
@@ -1622,10 +1624,10 @@ def test_regular_limit(page, url):
     click(page, "go", "budget")
     assert field.input_value() == "0,00"
     click(page, "budgetStep", "-1")
-    page.wait_for_selector("#limitRows .periodBase")
+    page.wait_for_selector("#limitRows .periodBase:has-text('41,50')")
     assert field.input_value() == "1070,00"
     field.fill("600")
-    assert base.inner_text() == "50 € unter den fälligen Zahlungen"
+    assert base.inner_text() == "428,50 € unter den fälligen Zahlungen"
     page.click("#budget button[type=submit]")
     page.wait_for_selector(".plan")
     assert "600 €" in mobility.inner_text()
@@ -1635,6 +1637,63 @@ def test_regular_limit(page, url):
     click(page, "budgetStep", "-1")
     page.wait_for_selector("#limitRows .periodBase", state="detached")
     assert field.input_value() == "0,00"
+
+
+def long_period_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 274001)
+    ledger.ingest(data, account, 274001, [
+        (f"2026-{m:02}-{day}", "Studio", "Gehalt", 300000, "")
+        for m, day in ((8, 28), (9, 28), (10, 28), (11, 27), (12, 23))
+    ])
+    for day in ("2026-11-25", "2026-12-26"):
+        ledger.ingest(data, account, 274001, [(day, "Auto-Abo", "", -999, "")])
+        fields = dict(category="Mobilität")
+        if day == "2026-11-25":
+            fields["period"] = "month"
+        ledger.edit(data, next(reversed(data["entries"])), fields)
+    ledger.record_balance(data["accounts"][account], 274001, "demo", NOW.isoformat(), "")
+    data["categoryAssignments"] = {"Mobilität": {"recurring": "Mobilität"}}
+    data["budgetUpdate"] = {}
+    ledger.change(data, "budget", dict(month="2027-01", income=300000, housing=238002, fixed=0,
+                                       limits={"Mobilität": 999}, regularLimits={"Mobilität": 999}), NOW)
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_long_period(page, url):
+    page.goto(url + "long-period/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    meter = page.locator('.day .meter[data-key="Mobilität"]')
+    field = page.locator('#budget [name="Mobilität"]')
+    assert meter.locator(".remaining.muted").inner_text() == "0 € frei"
+    assert "9,99 € gebucht" in meter.inner_text() and "9,99 € reserviert" in meter.inner_text()
+    assert meter.locator(".bar > i").evaluate("el => el.style.width") == "50%"
+    meter.click()
+    item = page.locator("#dialog .costItem")
+    assert "26.12. gebucht" in item.inner_text() and "25.01. offen" in item.inner_text()
+    assert "19,98 €" in item.inner_text()
+    click(page, "close")
+    for amount in ("19,98", "29,98", "12,00", "0,00"):
+        click(page, "go", "budget")
+        if amount == "19,98":
+            assert field.input_value() == amount
+            summary = page.locator("#budgetSummary")
+            assert "Ausgleich des Startminus" in summary.inner_text()
+            assert "-250 €" in summary.inner_text() and "zurückgerechnet" in summary.inner_text()
+            assert summary.locator("strong").inner_text() == "350 €"
+            field.fill("620")
+            assert "Fehlbetrag im Plan" in summary.inner_text()
+        field.fill(amount)
+        page.click("#budget button[type=submit]")
+        page.wait_for_selector(".day .meter")
+        click(page, "go", "budget")
+        assert field.input_value() == amount
+        click(page, "go", "home")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".draftHint")
+    assert "9,99 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
 
 
 def automatic_rates_demo(folder):
@@ -1699,7 +1758,9 @@ def test_recurring_mobility(page, url):
     assert page.locator("#budget [name=fixed]").input_value() == "275,00"
     assert page.locator("#budget [name=Mobilität]").input_value() == "800,00"
     assert "450 €" in page.locator('#budget [data-key="Mobilität"] .periodBase').inner_text()
-    assert "400 €" in page.locator("#budgetSummary .big").inner_text()
+    # The demo starts 1,240 euros in the red. Moving the car payment must
+    # leave the original plan difference of 400 less that opening deficit.
+    assert "-840 €" in page.locator("#budgetSummary .big").inner_text()
     click(page, "limitDetails", "Mobilität")
     assert "Automatisch im Zeitraum" in page.locator("#dialog").inner_text()
     assert "350 €" in page.locator("#dialog .costItem").inner_text()
@@ -2878,6 +2939,7 @@ if __name__ == "__main__":
                 "/annual": annual_demo(folder),
                 "/rollover": annual_demo(folder, inherited=True),
                 "/regular-limit": regular_limit_demo(folder),
+                "/long-period": long_period_demo(folder),
                 "/rates": automatic_rates_demo(folder),
                 "/old-budget": old_budget_app(folder),
                 "/colors": create_app(folder, True, True),
@@ -2926,6 +2988,7 @@ if __name__ == "__main__":
             test_annual_bills(page, url)
             test_automatic_budget(page, url)
             test_regular_limit(page, url)
+            test_long_period(page, url)
             test_automatic_rates(page, url)
             test_budget_colors(page, url)
             test_missing_logos(page, url)
