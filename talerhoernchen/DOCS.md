@@ -186,10 +186,27 @@ Unter **Umsätze → Eigene Auswertungen** kannst du Kategorien oder Monate verg
 - Auch frühere Buchungen erhalten die neuen Logos ohne erneuten Import. Bei direkten Buchungen bleiben Name und Kategorie erhalten. Die App erkennt zum Beispiel Nabu Casa, Wüstenrot, Westnetz und die beiden Stepper-Märkte 1039 und 1083 (EDEKA).
 - „Aldi“, „ALDI SE U. CO. KG“ und die Filialen am Kurierweg und an der Bahnhofstraße 145a in Voerde zeigen ALDI Süd. Bei „ALDI Nord“ erscheint weiterhin das Logo von ALDI Nord.
 - „Getraenkesupermarkt/Voerde“ und „Getr.nkesupermarkt/Voerde“ zeigen trinkgut. Ohne Orts- oder Händlerzusatz bleibt das allgemeine Getränkemarkt-Symbol. Die Kurzform „Landeshauptkasse des Landes“ zeigt das NRW-Logo. Nennt die Buchung ein anderes Bundesland, greift diese Zuordnung nicht.
+- Einige gekürzte Buchungstexte sind lokalen Anbietern zugeordnet. „Hirsch Apotheke“ steht für die Hirsch-Apotheke Voerde, „Erich Kästner Schule“ für die Schule in Voerde und „Campingplatz/Soltau“ für Auf dem Simpel. Bei abweichenden Ortsangaben greifen diese Kurzformen nicht. Falls du einen anderen Anbieter meinst, kannst du unter **Logo ändern** ein anderes Motiv auswählen.
 - Bei allgemeinen Bezeichnungen wie „Baeckerei“, „Imbiss“ oder „Parkhaus“ zeigt die App ein passendes Symbol. Fehlt ein Händlerlogo, erkennt die App auch Buchungstexte wie „Taschengeld“, „Teilzahlung Darlehen“ oder „Girokartenumsatz“. Unter **Logo ändern** kannst du ein Logo, ein Symbol, die Initialen oder ein eigenes Bild wählen.
 - Alle Logos, Symbole und Schriften liegen in der App. Die Händlerlogos verwenden ein einheitliches PNG-Format mit 128 × 128 Pixeln. Neue eigene Bilder passt der Browser proportional auf eine weiße Fläche mit 8 Pixeln Rand ein. Im persönlichen Modus speichert die App sie zusammen mit der Regel verschlüsselt. Bereits gespeicherte Bilder bleiben unverändert.
 - Unter **Fixkosten** erscheinen Vorschläge für regelmäßige Ausgaben und Einnahmen. Bei jährlichen Zahlungen genügen zwei ähnliche Termine, sonst werden mindestens drei gesucht. Du kannst schon für eine einzelne Buchung eine Wiederholung festlegen. Prüfe vor allem Gehalt, Miete und größere Rechnungen. Nur bestätigte Serien fließen als wiederkehrende Zahlungen in die Prognose ein.
 - Unter **Top-Zahlungsempfänger** siehst du Ausgänge eines, dreier oder zwölf Monate mit Vergleich zum vorherigen Zeitraum. Eigene Umbuchungen und zugeordnete Sparraten fallen heraus. Erstattungen werden nicht mit den Ausgängen verrechnet.
+
+### Preisänderungen erkennen
+
+Fällt eine regelmäßige Abbuchung höher oder niedriger aus, erscheint in der aktuellen **Übersicht** und unter **Fixkosten** ein Hinweis. Tippe auf **Kostensteigerung prüfen** oder **Preissenkung prüfen**. Du siehst beide Beträge, die Buchungstage, den Verwendungszweck und den Unterschied in Euro und Prozent.
+
+Sinkt dein monatlicher Stromabschlag von 85 € auf 70 €, zahlst du 15 € weniger je Abbuchung. Bleibt es ein Jahr dabei, sind das 180 € weniger. Steigt gleichzeitig ein Abo um 3 € im Monat, zeigt die Übersicht die 36 € Mehrkosten pro Jahr getrennt von der möglichen Ersparnis. In der Liste steht die Änderung mit der größten Auswirkung aufs Jahr oben.
+
+Mit **Buchungen vergleichen** öffnest du die zugehörigen Umsätze. Prüfe, ob die neue Rate dauerhaft gilt. Auch ein einmaliger Rabatt oder eine Nachzahlung kann den Betrag verändern.
+
+- **Neue Rate bestätigen** ordnet die Abbuchung der bisherigen Serie zu. So verschwindet ein bereits bezahlter Termin aus den offenen Zahlungen, falls die App den neuen Betrag noch nicht zugeordnet hat. Bei kleinen Änderungen kann die Prognose den neuen Betrag bereits verwenden. Der Dialog weist dann darauf hin.
+- **Wiederholung bestätigen** legt eine feste Serie an, falls die App den Rhythmus bisher nur vermutet. Die Prognose verwendet den neuen Betrag. Gespeicherte Kategorienlimits und Buchungsbeträge bleiben bei beiden Bestätigungen erhalten.
+- **Nur den Hinweis ausblenden** blendet diese Änderung aus und lässt die Prognose unverändert. Spätere Erhöhungen oder Senkungen können erneut erscheinen. Schließe den Dialog mit **×**, um später zu entscheiden.
+
+Die App vergleicht aufeinanderfolgende Abbuchungen je Haushaltskonto und Händler. Für mehrere Verträge beim selben Anbieter kannst du sie mit **Verwendungszweck enthält** trennen. Bei bestätigten Serien genügt ein bisheriger Betrag. Sonst sucht die App zwei gleich hohe vorherige Abbuchungen, bei wöchentlichen Zahlungen drei. Bei jährlichen Versicherungen genügt ein Vorjahresbeitrag, wenn Gegenkonto oder Verwendungszweck übereinstimmen.
+
+Die Erkennung beginnt bei 0,50 € Unterschied je Abbuchung. Die erste Abbuchung zum neuen Betrag darf höchstens 90 Tage zurückliegen, die letzte bei monatlichen Zahlungen höchstens 45 Tage und bei wöchentlichen höchstens 14 Tage. Gutschriften, Umbuchungen, Sparraten, aufgeteilte Buchungen, zugeordnete Kredite, Kartenkäufe und markierte Sonderausgaben fallen heraus. Eine höhere Kategoriesumme im Monatsrückblick kann auch durch eine zusätzliche Zahlung entstehen.
 
 ### Fehlende Händlerlogos vorschlagen
 
@@ -201,6 +218,41 @@ Unter **Umsätze → Eigene Auswertungen** kannst du Kategorien oder Monate verg
 **Prüfe die Textdatei vor dem Teilen.** Die App filtert typische Zahlungsreferenzen, kann aber Privatnamen und persönliche Angaben im Händlernamen nicht zuverlässig erkennen. Auch Filialangaben können Rückschlüsse auf deinen Wohnort zulassen.
 
 Wenn du uns die Datei schicken möchtest, wähle unter dem Downloadknopf [**neues GitHub-Issue**](https://github.com/Dntouch/talerhoernchen/issues/new). GitHub öffnet sich in einem neuen Tab. Gib einen Titel wie „Fehlende Händlerlogos“ ein und hänge die geprüfte TXT-Datei selbst an. **Issue und Anhang sind öffentlich.**
+
+## Monatsrückblick und Sicherheitspuffer
+
+Sobald du ein Haushaltskonto hast, findest du beides direkt in der aktuellen **Übersicht**. Tippe auf die jeweilige Zeile, um die Details aufzuklappen.
+
+### Monatsrückblick
+
+Der Rückblick öffnet den letzten abgeschlossenen [Budgetzeitraum](#budgetzeitraum-und-alltagsbudget) mit Buchungen. Unter **Zeitraum** kannst du auch den laufenden Zwischenstand und frühere Zeiträume wählen. Bei einem Gehaltswechsel zeigen die Datumsangaben, welche Tage zählen.
+
+| Beispiel | Betrag |
+| --- | ---: |
+| Einnahmen | 5.500 € |
+| Fixkosten | −2.850 € |
+| Alltagsausgaben | −1.750 € |
+| Auf Sparkonten überwiesen | −400 € |
+| **Auf Haushaltskonten verblieben** | **500 €** |
+| **Insgesamt zurückgelegt** | **900 €** |
+
+Die 500 € zeigen, um wie viel das Guthaben auf deinen Haushaltskonten durch die erfassten Buchungen gestiegen ist. Mit den 400 € auf dem Sparkonto ergibt das 900 € Überschuss. Unter **Buchungen ansehen** kannst du die Beträge nachvollziehen.
+
+- Die App erkennt Sparüberweisungen über zugeordnete Sparziele oder die Gegen-IBAN eines Rücklagen- oder Kinderkontos. Rücküberweisungen mindern die Sparsumme. Bei Überweisungen zwischen Haushaltskonten heben sich beide Seiten auf. Übrige Umbuchungen siehst du separat, wenn ihr Saldo von null abweicht.
+- Virtuell zurückgelegtes Geld ist im Kontostand enthalten. Bei einer Kreditkarte zählt für die Kontoveränderung die Sammelabbuchung. Für den Vergleich mit dem Kategorienbudget zählen die einzelnen Käufe.
+- Bei ausreichenden Daten siehst du die Veränderung zum vorherigen Zeitraum, eine Kategorie unter ihrem geplanten Limit und einen Anstieg der gebuchten Fixkosten. Höhere Ausgaben in einer Kategorie können auch durch eine zusätzliche Zahlung entstehen.
+
+Fehlende Buchungen können das Ergebnis verzerren. Bei einer offenen Differenz im [Kontoabgleich](#automatischer-kontoabgleich) kannst du die betroffenen Konten direkt prüfen.
+
+### Sicherheitspuffer
+
+Trage den Betrag ein, der auf deinen Haushaltskonten zusammen nach offenen Zahlungen und virtuellen Rücklagen übrig bleiben soll. Die Vorschau zeigt sofort, wie viel für Einkäufe und pro Tag verfügbar bleibt. Wähle **Puffer speichern**. Mit **0 €** schaltest du den Puffer wieder aus.
+
+Im Beispielhaushalt sind noch 910 € auf dem Girokonto. 40 € Fixkosten und 100 € Sparrate stehen aus. Mit einem Sicherheitspuffer von 500 € bleiben **270 € für Einkäufe**. Bei fünf Tagen sind das **54 € pro Tag**. Liegt dein restliches Alltagsbudget darunter, gilt der niedrigere Betrag. Ein späterer Geldeingang kann den Tagesbetrag vor seinem Eingang zusätzlich begrenzen.
+
+Die Kontoprognose zeigt weiterhin, was bei Ausschöpfung des Plans passieren würde. Würden die vollen 370 € Restbudget ausgegeben, blieben im Beispiel nur 400 €. Die Übersicht warnt vor den fehlenden 100 €. Auch **Kauf durchrechnen** zeigt den Abstand zum Puffer. Prüfe bei mehreren Konten zusätzlich die [Einzelkonten](#kauf-durchrechnen-und-einzelkonten-prüfen).
+
+Der Puffer erzeugt keine Buchung und verändert keine Kategorienlimits. Bei bekanntem Startsaldo berücksichtigt der laufende Monatsplan nur den Betrag, der zum Auffüllen fehlt. War der Kontostand zu Beginn negativ, kommt der Ausgleich des Startminus hinzu.
 
 ## Kontostand und letzte Aktualisierung
 
@@ -373,6 +425,40 @@ Die App vergleicht die betroffenen Posten mit dem Budgetvorschlag und, falls vor
 
 Die Vorschau zeigt die neuen Planbeträge. **Prüfung abschließen** speichert nur die Änderungen an der Auswahl und schließt den Abgleich ab. Der Hinweis ist nur verfügbar, solange der Budgetmonat, die betroffenen Beträge und die zugehörigen Serien noch zur Vorschau passen.
 
+### Kündigungserinnerungen
+
+1. Öffne unter **Fixkosten** eine bestätigte Ausgabe und tippe auf **Kündigungserinnerung**.
+2. Übernimm unter **Kündigen bis** den letzten Kündigungstag aus dem Vertrag. Er kann deutlich vor dem Ende der Zahlungen liegen. Die App leitet die Frist nicht aus dem Abbuchungstag ab.
+3. Wähle den Vorlauf von 0 bis 365 Tagen. Voreingestellt sind 14 Tage. Die Vorschau zeigt, wann die Erinnerung erstmals erscheint.
+4. Tippe auf **Erinnerung speichern**. Ab dem gewählten Tag siehst du beim Öffnen der App einen Hinweis in der aktuellen **Übersicht**, unter **Fixkosten** und an der Glocke. Verstrichene Fristen bleiben sichtbar, bis du sie änderst oder als erledigt markierst.
+
+Du kündigst beim Anbieter selbst. Eine Erinnerung verändert weder deine Zahlungen noch die Prognose. Sobald du den letzten Zahlungstag kennst, kannst du **Serienende eintragen**. Das entfernt auch die Erinnerung. Wenn du den Vertrag behältst, kannst du den nächsten Kündigungstag eintragen oder die Erinnerung entfernen.
+
+#### In den Home-Assistant-Kalender eintragen
+
+Talerhörnchen braucht dafür keine Administratorrechte. Eine Automation in Home Assistant übernimmt die Termine in den Kalender, den du einmal in der Vorlage auswählst. Wenn auch die Termine lokal bleiben sollen, verwende den **Lokalen Kalender** von Home Assistant. Andere Kalender können ihre Einträge mit externen Diensten synchronisieren.
+
+**Einmal einrichten**
+
+1. Öffne im entsperrten persönlichen Modus **Einstellungen → Home-Assistant-Kalender**. Lade den [Blueprint](static/blueprints/kuendigung.yaml) herunter. Lege die Datei im Home-Assistant-Konfigurationsordner unter `blueprints/automation/talerhoernchen/kuendigung.yaml` ab und lade die Automationen neu. Alternativ kannst du den [Importlink](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/static/blueprints/kuendigung.yaml) unter **Einstellungen → Automationen & Szenen → Blaupausen → Blaupause importieren** in Home Assistant einfügen.
+2. Erstelle unter **Blaupausen** aus **Talerhörnchen · Kündigungsfristen** eine Automation. Wähle einen Kalender, in dem du Termine anlegen kannst.
+3. Tippe in Talerhörnchen auf **Geheime Webhook-ID erstellen** und dann auf **ID kopieren**. Füge die ID in die Automation ein und speichere sie. Verwende diese ID ausschließlich für diese eine Automation.
+4. Tippe auf **Weiter zum Verbindungstest → Test senden**. Öffne die Benachrichtigungen in Home Assistant und achte auf **Talerhörnchen · Verbindung bestätigt** mit der aktuellen Uhrzeit. Der Test sendet keine Vertragsdaten und legt keinen Termin an.
+
+**Eine Frist übertragen**
+
+Öffne die gespeicherte **Kündigungserinnerung** und tippe auf **In Kalender eintragen**. Der letzte Kündigungstag wird als ganztägiger Termin angelegt. Liegt der Erinnerungstag heute oder in der Zukunft, kannst du ihn als zweiten Termin auswählen. Ob dein Handy dich benachrichtigt, hängt von deinen Kalendereinstellungen und Automationen ab.
+
+**Anfrage gesendet** bestätigt nur den Versand. Prüfe die Benachrichtigungen in Home Assistant. Die Automation prüft anhand einer Kennung, welche Termine bereits vorhanden sind, ergänzt fehlende Einträge und kontrolliert das Ergebnis. Wenn eine Rückmeldung ausbleibt, prüfe die Automation und die Webhook-ID. Nachträgliche Änderungen und Löschungen nimmst du direkt im Kalender vor.
+
+**Was bleibt lokal?**
+
+Talerhörnchen sendet ausschließlich an den [internen Host](https://contributors.home-assistant.io/apps/guides/communication/) `http://homeassistant:8123`. Der [Webhook](https://www.home-assistant.io/triggers/webhook/) akzeptiert mit `local_only: true` ausschließlich lokale POST-Anfragen. Auch über den Fernzugriff von Nabu Casa lässt er sich nicht auslösen. Talerhörnchen erhält keine Kalenderinhalte. Übertragen werden Anbieter, Frist, optionaler Erinnerungstag und eine Kennung zur Duplikatprüfung. Personen mit Kalenderzugriff können diese Angaben sehen.
+
+Halte die Webhook-ID wie ein Passwort geheim. Wer sie kennt, kann aus dem lokalen Netz die Automation auslösen. Talerhörnchen speichert die ID im verschlüsselten Tresor und zeigt sie nur bei der Einrichtung an. Sie steht auch in der Home-Assistant-Automation. Um die Verbindung vollständig zu beenden, wähle **Verbindung trennen** und deaktiviere oder lösche die Automation in Home Assistant. Vorhandene Termine bleiben erhalten.
+
+Wenn Home Assistant intern einen anderen Port oder ausschließlich HTTPS nutzt, kannst du **Kalenderdatei (.ics) speichern** verwenden. Das geht auch in der Demo und im eigenständigen Betrieb. Beim Import hängt es vom Kalender ab, ob er den Erinnerungsvorlauf übernimmt.
+
 ### Fixkosten und Monatslimits
 
 Unter **Fixkosten** kannst du nach Namen, Kategorien, Buchungstexten und Notizen suchen. Die Suche berücksichtigt auch frühere Buchungen einer Serie. Mit **Frequenz** kannst du die Treffer zusätzlich auf ein Intervall eingrenzen. **Filter zurücksetzen** zeigt wieder alle laufenden Serien und Vorschläge.
@@ -445,7 +531,7 @@ Beispiel für den 27. Dezember mit Gehalt am 22. Dezember und dem nächsten erwa
 
 Der Startsaldo gilt vor der ersten Buchung des Zeitraums, also auch vor einem Gehaltseingang am ersten Tag. Die App verwendet je Haushaltskonto den am Vortag erfassten Saldo. Fehlt er, rechnet sie den letzten datierten Kontostand anhand von Buchungen und Saldoänderungen zurück. Bei fehlenden Umsätzen kann dieser Wert abweichen. Fehlt für ein Haushaltskonto auch dafür ein passender Stichtag, zeigt die App die Differenz **ohne Startsaldo**.
 
-Die Kontoprognose beginnt beim aktuellen Kontostand. Ein Startminus ist darin bereits enthalten. Die Übersicht vergleicht den erwarteten Saldo mit dem unverplanten Einkommen als Puffer, sofern der Startsaldo bekannt ist und der Plan keinen Fehlbetrag aufweist. Wird das nächste Gehalt am 27. Januar erwartet, siehst du die **Prognose zum 26.01.** Das nächste Gehalt gehört bereits zum neuen Zeitraum.
+Die Kontoprognose beginnt beim aktuellen Kontostand. Ein Startminus ist darin bereits enthalten. Bei aktivem [Sicherheitspuffer](#sicherheitspuffer) vergleicht die Übersicht den erwarteten Saldo nach Reservierungen mit deinem Mindestbetrag. Ohne Mindestbetrag dient das unverplante Einkommen als Vergleich, sofern der Startsaldo bekannt ist und der Plan keinen Fehlbetrag aufweist. Wird das nächste Gehalt am 27. Januar erwartet, siehst du die **Prognose zum 26.01.** Das nächste Gehalt gehört bereits zum neuen Zeitraum.
 
 Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **Monatsende**, **30 Tage**, **90 Tage** und **1 Jahr** zu wechseln. Bei **Vom 1. bis zum 1.** oder ohne bekannten Gehaltstermin öffnet sich die Prognose zum Monatsende.
 
@@ -541,6 +627,16 @@ Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt brau
 Tippe in der Übersicht oder der **Kontoprognose** auf **Kauf durchrechnen**. Gib den Preis ein, wähle eine Kategorie und bei mehreren Konten das Zahlkonto. Die Vorschau zeigt den Kauf für heute, das neue Tagesbudget und den erwarteten Kontostand zum Zeitraumende. Alle übrigen Ausgaben bleiben gleich. Die Vorschau speichert keine Buchung.
 
 Bei mehreren Haushaltskonten zeigt **Kontoprognose → Einzelkonten** den Tiefstand je Konto. Regelmäßige Buchungen laufen über ihr bekanntes Konto. Unter **Alltagsausgaben über** wählst du, auf welchem Konto du variable Ausgaben und Zahlungen ohne bekannte Kontozuordnung ausprobieren möchtest. Tippe auf ein Konto für die geplanten Bewegungen.
+
+### Sparvorschläge
+
+In der aktuellen **Übersicht** siehst du **Sparvorschläge**, sobald mindestens eine Idee zu deinen Daten passt. Du kannst sie für den laufenden Budgetzeitraum ausblenden. Unter **Sparen → Sparvorschläge** erreichst du sie weiterhin. Die Auswertung läuft lokal und ändert weder Limits noch Sparraten.
+
+- **Alltagsausgaben vergleichen** wertet einzelne Ausgaben für Freizeit, Digitales, Gastronomie und Einkäufe aus. Wenn du in beiden letzten abgeschlossenen Monaten jeweils mindestens 5 € und 10 % über dem Schnitt der beiden vorherigen Monate lagst, siehst du die Kategorie mit der größten Differenz. Bei einem Anstieg von durchschnittlich 70 € auf 100 € könntest du beim früheren Schnitt 30 € im Monat einsparen. Tippe zum Prüfen auf **Buchungen ansehen**. Markierte Sonderausgaben und regelmäßige Zahlungen bleiben außen vor.
+- **Regelmäßige Kosten prüfen** zeigt bis zu drei bestätigte Serien aus Freizeit und Digitales mit mindestens zwei Buchungen. Die Jahreskosten beruhen auf der letzten Rate. Ob du ein Abo noch nutzt, entscheidest du selbst. Tippe auf den Anbieter, um eine Kündigungserinnerung anzulegen. Verträge mit einer offenen Preisänderung, einer Erinnerung oder einem geplanten Ende werden übersprungen.
+- **Restbudget nutzen** zeigt eine Kategorie, in der du drei abgeschlossene Monate in Folge mit erfassten Ausgaben mindestens 5 € unter dem Limit geblieben bist. Der Betrag ist ein Rückblick. Prüfe unter **Restbudget einstellen**, ob der Rest weiter frei auf dem Konto bleiben oder einem Ziel zugutekommen soll. Bei einer bestehenden Verteilregel oder einem gefährdeten Sicherheitspuffer entfällt dieser Vorschlag.
+
+Die Monatsvergleiche brauchen aufeinanderfolgende vollständige Budgetzeiträume mit Buchungen. Bei offenen Differenzen im Kontoabgleich, einer Lücke oder anteiligen Zeiträumen endet der Vergleich.
 
 ### Restbudget je Kategorie
 

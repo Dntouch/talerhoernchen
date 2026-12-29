@@ -9,7 +9,7 @@ function heading() {
   if (d.paydayChoice !== 'next' && salaries().length > 1) return 'Bis zum nächsten Hauptgehalt'
   return 'Bis zum nächsten Gehalt'
 }
-const gap = (p) => 'Am ' + long(p.lowDate) + ' fehlen ' + euro(p.shortfall)
+const gap = (p) => 'Am ' + long(p.lowDate) + ' fehlen ' + euro(p.shortfall) + (d.safetyBuffer ? ' für Zahlungen und Puffer' : '')
 const stale = () => household().some((a) => a.asof !== d.today)
 const duration = (p) => p.days === 1 ? 'heute' : p.days + ' Tage'
 export const paymentDate = (event) =>
@@ -90,6 +90,7 @@ export function paydayCard() {
         ${fixed ? item(euro(fixed) + ' Fixkosten abgezogen') : h`<small>Keine offenen Fixkosten erkannt</small>`}
         ${recurring > 0 && item(euro(recurring) + ' aus Monatslimits abgezogen')}
         ${savings > 0 && item(euro(savings) + ' fürs Sparen abgezogen')}
+        ${d.safetyBuffer > 0 && item(euro(d.safetyBuffer) + ' Sicherheitspuffer abgezogen')}
         ${included.length > 0 && item(included.join(' und ') + ' eingerechnet')}
       </span>
     </span>${icon('chevron-right', 20)}`,
@@ -126,6 +127,7 @@ actions.paydayDetails = () => {
           return row(label || e.name, e.cents, detail.join(' · '))
         })}
         ${p.reserved > 0 && row('Weiterhin virtuell reserviert', -p.reserved)}
+        ${d.safetyBuffer > 0 && row('Sicherheitspuffer', -d.safetyBuffer)}
       </div>
       <div class="costSummary">
         <div class="spread wrap"><b>${p.shortfall ? 'Nach allen Zahlungen' : 'Frei verfügbar für ' + duration(p)}</b><strong>${euro(p.total)}</strong></div>
@@ -134,7 +136,7 @@ actions.paydayDetails = () => {
       ${p.shortfall
         ? note(gap(p) + ' schon ohne weitere Alltagsausgaben.', 'amber')
         : p.available < p.total && note('Von den ' + euro(p.total) + ' sind ' + euro(p.available) + ' schon heute verfügbar. Der Rest kommt mit den erwarteten Eingängen. Der Tagesbetrag berücksichtigt das.')}
-      <small>Die Schätzung berücksichtigt die bekannten Zahlungen der Haushaltskonten. Sie kann auch den Puffer aus dem Monatsplan enthalten. Die Zahlungstage können sich verschieben.</small>
+      <small>Die Schätzung berücksichtigt die bekannten Zahlungen der Haushaltskonten. Die Zahlungstage können sich verschieben.</small>
       ${p.start && btn('showEntries', 'Umsätze im Ausgabenzeitraum', 'primary full', 'payday')}
       ${btn('go', 'Regelmäßige Zahlungen prüfen', 'secondary full', 'fixed')}
     </div>`,

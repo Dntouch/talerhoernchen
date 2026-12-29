@@ -146,6 +146,9 @@ pages.settings = () => {
     ${btn('categoryBudget', h`${dot('tags', 'blue')}<b class="grow">Kategorien zuordnen</b>${icon('chevron-right')}`, 'row')}
     ${btn('go', h`${dot('store')}<b class="grow">Händler & Zuordnungsregeln</b>${icon('chevron-right')}`, 'row', 'rules')}
     ${btn('watches', h`${dot('bell', 'orange')}<span class="grow"><b>Umsatzwarnungen</b><small>Beobachtungsliste verwalten</small></span>${icon('chevron-right')}`, 'row')}
+    ${info.haCalendar && btn('calendarSettings', h`${dot('calendar-clock', 'blue')}
+      <span class="grow"><b>Home-Assistant-Kalender</b><small>${d.calendarLinked ? 'Webhook testen oder trennen' : 'Kündigungsfristen lokal übertragen'}</small></span>
+      ${icon('chevron-right')}`, 'row')}
     ${btn('walk', h`${dot('list-checks', 'blue')}<b class="grow">Einrichtung ansehen</b>${icon('chevron-right')}`, 'row')}
     ${
       info.demo

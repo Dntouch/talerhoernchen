@@ -469,6 +469,72 @@ class MerchantIconTests(unittest.TestCase):
                 self.assertEqual(merchants.automatic(name, "", cents), (name, icon, category))
                 self.assertIn("file", merchants.LOGOS[icon])
 
+    def test_branch_names_and_short_statements_resolve_missing_logos(self):
+        examples = {
+            "ZAHNMEDIZINISCHE PRAXIS AM": "praxisterai",
+            "Shafiq Terai": "praxisterai",
+            "SCHREIBWAREN GROOS VOERDE": "groos",
+            "Christoph Schulte-Ortbeck": "schulteortbeck",
+            "Der Pflanzgarten": "pflanzgarten",
+            "Deutsche Pfadfinder": "dpsg",
+            "Erich Kästner Schule": "eksvoerde",
+            "Hirsch Apotheke": "hirschvoerde",
+            "Hirsch Apotheke Voerde": "hirschvoerde",
+            "liveself.co/123456": "liveself",
+            "PLUS Hollum": "plushollum",
+            "CAMPINGPLATZ/SOLTAU": "simpel",
+            "Hifima GmbH/Weierstrae 96": "tobebox",
+            "HIFIMA GmbH/Weierstraße 96": "tobebox",
+            "UZR.PREMIUM.Entertainme/Hamburg": "premiumkino",
+            "CHINA.RESTAURANT.MING/DINSLAKEN": "ming",
+            "Egbers.Food.Service/WINTERSWIJK": "restaurantobelink",
+            "EISSPORTHALLE DINSLAKEN": "dinarena",
+            "Enovos": "enovos",
+            "FAIR PARKEN GMBH": "fairparken",
+            "GAR MBH": "gar",
+            "Genusswelten/Bocholt": "bahia",
+            "Glueckauf-Apotheke Innenst": "glueckauf",
+            "Haarwerkstatt Tanja Ar/Hunxe": "haarwerkstatt",
+            "Helios Klinikum St. Johannes/Nordliche Munch": "helios",
+            "Hollmann Presse": "hollmann",
+            "Hubertus Apotheke Voerde": "hubertusvoerde",
+            "HUELSERMANN VOERDE": "huelsermann",
+            "MVZ EVKLN Duisburg": "evkln",
+            "MVZ.EVKLN.DUISBURG/DUISBURG": "evkln",
+            "NADEL-SPIEL, INH. GERD FEY": "nadelspiel",
+            "Norma/Echternacherb": "norma",
+            "RESTAURANT TAVERNA MYKONOS,": "mykonos",
+            "Rheinische Elektrizitats- und Gasversorgungsgesellschaft mbH": "immergruen",
+            "STEWES DINSLAKEN": "stewes",
+            "STIFTUNG.ZOLLVEREIN/ESSEN": "zollverein",
+            "STRAUSS.DEUTSCHLAND/OBERHAUSEN": "strauss",
+            "Süddeutsche Versicherungen a. G.": "diesued",
+            "SUZIES.FARM.B.V./AALTEN": "suziesfarm",
+            "TIERAeRZTL.KLINIK, DUISBURG": "kaiserberg",
+            "Zettle-.Haus des Kindes B/Dinslaken": "bartz",
+        }
+        for name, icon in examples.items():
+            with self.subTest(name=name):
+                row = dict(name=name, purpose="Girokartenumsatz", cents=-100)
+                item = merchants.decorate(row, [], set())
+                self.assertEqual((item["shop"], item["logo"]), (name, icon))
+                self.assertNotIn("missingLogo", item)
+
+    def test_new_paypal_sellers_replace_the_processor_logo(self):
+        for seller, icon in (
+            ("E Scooter Center Kassel e.K", "escooterkassel"),
+            ("Fit For Me B.V", "fitforme"),
+            ("Gelato ASA", "gelato"),
+            ("My Mini Factory Ltd", "myminifactory"),
+            ("Ruhls Bestes GmbH", "ruehlsbestes"),
+            ("PLUS Hollum", "plushollum"),
+        ):
+            with self.subTest(seller=seller):
+                row = dict(name="PayPal", purpose="Ihr Einkauf bei " + seller, cents=-100)
+                item = merchants.decorate(row, [], set())
+                self.assertEqual((item["shop"], item["logo"]), (merchants.LOGOS[icon]["name"], icon))
+                self.assertNotIn("missingLogo", item)
+
     def test_generic_payees_do_not_get_local_company_logos(self):
         examples = {
             "Bäckerei Kruse": "bakery",
@@ -487,7 +553,11 @@ class MerchantIconTests(unittest.TestCase):
             "Markt-Apotheke": "pharmacy",
             "Center Apotheke": "pharmacy",
             "B.RGERB.RO": "cityhall",
-            "TIERAeRZTL.KLINIK, DUISBURG": "vet",
+            "Hirsch Apotheke Hamburg": "pharmacy",
+            "Hubertus Apotheke": "pharmacy",
+            "Glückauf-Apotheke Essen": "pharmacy",
+            "TIERAeRZTL.KLINIK, ESSEN": "vet",
+            "Tierärztl. Klinik Duisburg Nord": "vet",
             "PARKEN FRANKFURT HBF": "parking",
             "WINKELMANN TABAK LOTT WESEL": "tobacconist",
             "Wasserversorgung Neustadt GmbH": "water",
@@ -541,6 +611,19 @@ class MerchantIconTests(unittest.TestCase):
             "Ein Spar Konto",
             "MODO KG/Anderstadt",
             "GAR MBH/Andere Straße 1",
+            "Deutsche Pfadfinder Berlin",
+            "Zahnmedizinische Praxis am Markt",
+            "Campingplatz/Soltau Nord",
+            "Restaurant Taverna Mykonos Berlin",
+            "Maxisanistop - NYX",
+            "Erich Kästner Schule Hamburg",
+            "China Restaurant Ming Essen",
+            "Klinikum St. Johannes",
+            "Strauss Max",
+            "Gelato Venezia",
+            "Haarwerkstatt",
+            "Voerde Friedrichsfeld//Voerde/DE",
+            "Voerde Bahnhofstr.//Voerde/DE",
             "Lichtburg Essen",
             "Prüfstelle Wesel",
             "Spellen//Voerde/DE",

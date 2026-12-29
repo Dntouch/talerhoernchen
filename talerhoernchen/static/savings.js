@@ -115,6 +115,7 @@ function savingsCalculation(period) {
     ${line('Geplantes Einkommen', period.income)}
     ${line('Wohnen, Fixkosten und Limits', -period.expenses)}
     ${period.deficit > 0 && line('Ausgleich des Startminus', -period.deficit)}
+    ${period.topUp > 0 && line('Sicherheitspuffer auffüllen', -period.topUp)}
     ${line('Vor den Sparraten übrig', period.available)}
     ${line('Alle geplanten Sparraten', -period.total)}
     ${line('Fehlbetrag im Plan', period.gap)}
@@ -250,6 +251,7 @@ pages.saving = () => {
   if (!ui.sub) ui.sub = 'reserve'
   $('#main').innerHTML =
     h`${title('Sparen', h`${monthPicker()}${btn('goalAdd', h`${icon('plus', 17)} Neu`, 'primary', ui.sub === 'stats' ? 'goal' : ui.sub)}`)}
+    ${btn('savingTips', h`${icon('sparkles', 17)} Sparvorschläge`, 'textbtn savingsLink')}
     <div class="tabs mobile">${tabs.map(([k, t]) => btn('goSavings', t, ui.sub === k ? 'active' : '', k))}</div>
     ${d.month !== current() && note('Die Statistik zeigt den gewählten Monat. Die Sparziele, Raten und Kontostände zeigen den aktuellen Stand.')}
     <div class="savinggrid">${stats()}${savingsGroup('plan', 'Sparpläne')}${savingsGroup('reserve', 'Rücklagen')}${savingsGroup('goal', 'Sparziele')}</div>`

@@ -39,6 +39,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `baederservice.jpg` | [Bäder Service Niederrhein](https://www.baederservice-niederrhein.de/wp-content/uploads/go-x/u/0dcbecf6-918d-47e8-aab7-967b0100d549/l0,t0,w584,h147/image.jpg) |
 | `bahia.png` | [Bocholter Bäder – Bahia](https://www.bahia.de/_assets/73db9bc2205f778cf24201b397cdd6ad/Icons/apple-icon-180x180.png) |
 | `barmer.png` | [BARMER](https://www.barmer.de/resource/blob/1003276/e56142c85150590839d731e2f2fdf710/se-barmer-de-favicon.ico) |
+| `bartz.png` | [Haus des Kindes Bartz, Spielzeug-Ring](https://www.bartz-toys.de/haus-des-kindes-bartz-gmbh-ratingen-ratingen/h/unsere-filialen) |
 | `bauhaus.svg` | [BAUHAUS, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bauhaus_logo.svg), SVG von Marsupilami |
 | `bbbank.svg` | [BBBank](https://atruvia.scene7.com/is/content/atruvia/BBBank_Logo_Claim_Webseite) |
 | `berensen.png` | [Berensen Dinslaken](https://berensen.de/media/ef/94/f7/1730879041/Logo.webp) |
@@ -85,6 +86,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `deutschegiganetz.png` | [Deutsche GigaNetz, Verhaltenskodex im Lobbyregister](https://www.lobbyregister.bundestag.de/media/f9/30/619817/DGN_Code-of-Conduct_Verhaltenskodex_20230216.pdf), Bild aus dem Seitenkopf |
 | `devk.png` | [DEVK](https://medien.devk.de/assets/system/img/apple-touch-icon.png?versionId=ARyv.i0IN58S2Be4FH0a9_bRTIEoOzGu) |
 | `dfv.svg` | [Deutsche Familienversicherung](https://www.deutsche-familienversicherung.de/), kompaktes Logo im Seitenkopf |
+| `diesued.png` | [DIE SÜD Versicherungen, SDK](https://www.sdk.de/media/_processed_/0/d/csm_DIE-SUED-Logo-Hintergrund-negativ_487d94c304.png) |
 | `dinamare.png` | [DINamare](https://dinamare-dinslaken.de/wp-content/uploads/2025/05/favicon-150x150.png) |
 | `dinarena.png` | [DINarena Dinslaken](https://dinarena.de/wp-content/uploads/sites/2/2025/09/dinarena-logo-oval.png) |
 | `dinos.png` | [Dino’s Diner – Dinosaurierpark Teufelsschlucht](https://www.dinopark-teufelsschlucht.de/kiosk/dinopark/img/logo.png) |
@@ -101,7 +103,9 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `easypark.png` | [EasyPark](https://www.easypark.com/static/easypark/apple-touch-icon.png) |
 | `eduki.png` | [eduki](https://eduki.com/assets/eduki_logo_180x180px.png) |
 | `eisprinzessin.png` | [eisprinzessin.at](https://eisprinzessin.at/bilder/intern/shoplogo/eisp_logo_2024_pos.png) |
+| `eksvoerde.png` | [Erich Kästner-Schule Voerde](https://www.eks-voerde.de/wp-content/uploads/2019/03/cropped-Favicon-3-192x192.png) |
 | `enbw.svg` | [EnBW, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:EnBW_Logo_2022.svg) |
+| `enovos.png` | [Enovos](https://www.enovos.de/wp-content/uploads/2024/10/cropped-Enovos-Favicon-ohne-Verlauf-192x192.webp) |
 | `eon.svg` | [E.ON, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Logo_E.ON.svg) |
 | `eplus.svg` | [E-Plus, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:E-Plus+Logo.svg) |
 | `erenja.png` | [Erenja](https://erenja.de/assets/favicon/erenja/apple-touch-icon.png) |
@@ -109,12 +113,16 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `ernsting.png` | [Bäckerei und Konditorei Ernsting beim Brüner Gewerbeverein](https://bruener-gewerbeverein.de/blog/mitglieder/baeckerei-und-konditorei-ernsting-2/) |
 | `ernstingsfamily.png` | [Ernsting’s family](https://www.ernstings-family.de/), [Website-Icon](https://static.ernstings-family.com/webshop/frontend/20261221T0728260000/_next/static/media/favicon-192x192.0tz0fc0yne8vt.png) |
 | `ersatzteilshop.svg` | [K11 Ersatzteilshop](https://static.ersatzteilshop.de/public/media/03/b7/f3/1681910212/Favicon_Ersatzteilshop.svg?ts=1681910212) |
+| `escooterkassel.png` | [E-Scooter Center Kassel](https://www.e-scooter-center-kassel.de/wp-content/uploads/favicon.png) |
 | `esso.svg` | [Esso, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Esso_textlogo.svg) |
 | `europcar.svg` | [Europcar](https://static.europcar.com/_nuxt/img/small-logo.0e819a5.svg) |
 | `eurowings.svg` | [Eurowings, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Eurowings_Logo.svg) |
+| `evkln.svg` | [MVZ EVKLN Duisburg](https://www.evkln.de/assets/images/4/evkln_logo-kreuz-9520a66f.svg) |
 | `ewe.png` | [EWE](https://www.ewe.de/favicon.ico) |
+| `fairparken.png` | [fair parken](https://www.fairparken.com/files/fairparken/bilder/coprorate/fp1.png) |
 | `fettekuh.png` | [Die Fette Kuh Köln](https://www.diefettekuh.de/cdn/shop/files/Logo_s_db40d758-6391-48e3-b8bb-19cd49d4c9d0_480x.png?v=1631350112) |
 | `fielmann.png` | [Fielmann](https://www.fielmann.de/icons/favicon.png) |
+| `fitforme.png` | [FitForMe](https://fitforme.com/favicon/favicon-196x196.png) |
 | `flaschenpost.png` | [flaschenpost](https://www.flaschenpost.de/images/favicon/apple-touch-icon.png) |
 | `flink.svg` | [Flink, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Flink_Logo_2020.svg) |
 | `flixbus.png` | [FlixBus](https://cdn-cf.cms.flixbus.com/drupal-assets/favicon/flixbus/apple-icon-180x180.png) |
@@ -124,21 +132,30 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `fressnapf.png` | [Fressnapf](https://www.fressnapf.de/img/apple-touch-icon-fressnapf-petmoji.png) |
 | `galeria.svg` | [GALERIA, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Galeria_Logo_2021.svg) |
 | `gar.png` | [GAR Hünxe](https://www.gar-universal.de/images/logo_gar_grey_red.png) |
+| `gelato.png` | [Gelato ASA, Shopify App Store](https://apps.shopify.com/gelato-print-on-demand) |
 | `getraenkehoffmann.png` | [Getränke Hoffmann](https://www.getraenke-hoffmann.de/sites/default/files/favicons/apple-touch-icon.png) |
 | `globalvillage.png` | [Global Village](https://www.global-village.de/typo3conf/ext/gv_template/Resources/Public/img/favicon.ico) |
 | `gls.svg` | [GLS, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:GLS_Logo_2021.svg) |
+| `glueckauf.png` | [Glückauf-Apotheke Dinslaken](https://www.glueckauf-apotheke-dinslaken.de/wp-content/uploads/2025/02/cropped-glueckauf-g-192x192.png) |
 | `gothaer.svg` | [BarmeniaGothaer](https://cdn.barmeniagothaer.de/barmeniagothaer/media/startseite_allgemein/logo-darkblue-original.svg) |
+| `groos.png` | [Schreibwaren Groos Voerde, historischer Schriftzug aus der Anzeige in der DRK-Festschrift 2000, S. 22](https://www.drk-voerde.de/fileadmin/Archiv/Festschrift_Tage_der_offenen_T%C3%BCr_2000.pdf#page=22) |
+| `haarwerkstatt.png` | [Haarwerkstatt Tanja Arendt](https://www.haarwerkstatt.nrw/wp-content/uploads/go-x/u/e530646f-7edb-4cc1-ab14-af9c64db22d9/w180,h180,rtfit,bgdde1e5,el1,ex1,fpng/image.png?v=1769517984034) |
 | `haftpflichtkasse.png` | [Die Haftpflichtkasse](https://www.haftpflichtkasse.de/export/system/modules/de.mtg.project.hkd/resources/css/assets/logo-hk.svg) |
 | `hagebau.png` | [hagebau](https://www.hagebau.de/assets/e8bdb3bd0868755854b731403530c6efe390b07d/hagebau/staticImages/apple-touch-icon.png) |
 | `hallesche.svg` | [Hallesche, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Logo_Hallesche.svg) |
 | `hansemerkur.png` | [HanseMerkur](https://www.hansemerkur.de/resource/crblob/91402/1ce34fea8dc8f20de96d4e3edf6c2d2e/apple-touch-icon-png-data.png) |
 | `heidepark.png` | [Heide Park Resort](https://www.heide-park.de/apple-touch-icon.png) |
+| `helios.svg` | [Helios Kliniken, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Helios_Kliniken_logo.svg) |
 | `helvetia.svg` | [Helvetia](https://www.helvetia-baloise.com/content/dam/os/corporate/hb/media/system/logo/helvetia-logo-rgb.svg) |
+| `hirschvoerde.png` | [Hirsch-Apotheke Voerde, Anzeige in Voerde Info, Juli 2021](https://wg-spellen.de/images/VoerdeInfo/NZJuli21.pdf#page=52) |
 | `hit.png` | [HIT](https://www.hit.de/build/assets/hit-logo-0LKuCcF0.png) |
+| `hollmann.png` | [Hollmann Presse](https://www.hollmann-duesseldorf.de/wp-content/uploads/2017/06/cropped-Hollman-Logo-192x192.png) |
 | `hornbach.png` | [HORNBACH](https://www.hornbach.de/theme/static/650/logos/logo-192x192.png) |
 | `hosteurope.svg` | [Host Europe, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Host_Europe_2009_logo.svg), SVG von Marsupilami |
 | `hotwash.png` | [HotWash](https://www.hotwash.de/wp-content/uploads/2022/05/hotwash_logo_180.png) |
 | `houseofu.png` | [House of U](https://www.houseofu.com/templates/houseofu/images/favicon/apple-touch-icon.png) |
+| `hubertusvoerde.png` | [Hubertus-Apotheke Voerde, Werbegemeinschaft Spellen](https://www.wg-spellen.de/images/Mitglieder/Hubertus/Logo_Hubertus_Apotheke.png) |
+| `huelsermann.png` | [Hülsermann Voerde, Werbegemeinschaft Spellen](https://www.wg-spellen.de/images/Mitglieder/Huelsermann/Huelsermann_Logo.png) |
 | `huk24.svg` | [HUK24](https://static.c.huk24.de/content/dam/huk24/images/technisch/logos/huk24-logo_oClaim_dark.svg), auf türkisfarbenem Hintergrund |
 | `hukcoburg.png` | [HUK-COBURG](https://static.c.huk.de/content/dam/hukde/images/technisch/logos/HUK_Logo_gelb_nachtblau_RGB_128x128.png) |
 | `hvb.png` | [HypoVereinsbank](https://www.hypovereinsbank.de/etc/designs/hypovereinsbank/img/favicon/apple-touch-icon.png) |
@@ -153,6 +170,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `jeansfritz.png` | [Jeans Fritz](https://www.jeans-fritz.de/media/logo/default/JF_LOGO-bunt.png) |
 | `jumbo.svg` | [Jumbo Supermarkten, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Logo_of_Jumbo_Supermarkten_(2010).svg) |
 | `jysk.png` | [JYSK](https://jysk.de/themes/custom/jysk_bootstrap/favicon/apple-touch-icon_167x167.png) |
+| `kaiserberg.svg` | [Tierklinik Kaiserberg](https://tierklinik-kaiserberg.de/wp-content/themes/kaiserberg/assets/img/logo-tk.svg) |
 | `kamps.png` | [Bäckerei Kamps](https://kamps.de/apple-touch-icon.png) |
 | `kartarena.png` | [Kartarena Dinslaken](https://www.kartarena-dinslaken.de/assets/android-chrome-192x192.png) |
 | `kids.png` | [Anja’s Kids on Ice, EisTheaterSchule](https://www.eistheater.de/) |
@@ -176,6 +194,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `lichtblick.png` | [LichtBlick](https://www.lichtblick.de/apple-icon.png?apple-icon.3zd1p3ri1ohnk.png) |
 | `lichtburg.png` | [Lichtburg Dinslaken](https://www.kino-dinslaken.de/de) |
 | `lidlconnect.png` | [Lidl Connect, App Store](https://apps.apple.com/de/app/lidl-connect/id1048941506) |
+| `liveself.png` | [Live Self](https://liveself.co/wp-content/uploads/2025/01/6348e4ef20e95da347e86d6ca472d827.png) |
 | `losteria.png` | [L’Osteria](https://losteria.net/_assets/ddbb53fc6fe32c34dae6c9159067e190/img/2x/losteria_logo_2x.png?1797519278) |
 | `lvm.png` | [LVM](https://static.lvm.de/lids/16.0.0/assets/public/favicons/apple-touch-icon.png) |
 | `maingau.svg` | [MAINGAU Energie, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Maingau_Energie_logo.svg) |
@@ -192,11 +211,15 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `michelbrink.jpg` | [Michelbrink](https://michelbrink24.de/wp-content/uploads/2023/12/Favicon_Michelbrink-150x150.jpg) |
 | `microsoft.svg` | [Microsoft, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Microsoft_icon.svg) |
 | `miles.png` | [MILES](https://www.miles-mobility.com/apple-touch-icon.png) |
+| `ming.png` | [China Restaurant Ming Dinslaken](https://www.ming-dinslaken.de/images/Grafiken/Ming_Favicon.png) |
 | `misterspex.png` | [Mister Spex](https://www.misterspex.de/favicon.ico) |
 | `momox.svg` | [momox, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Momox_logo_black.svg) |
 | `moviepark.png` | [Movie Park Germany](https://www.movieparkgermany.de/content/dam/mpg/logos/30_Logo_MPG.png) |
 | `muelheim.svg` | [Stadt Mülheim an der Ruhr](https://cms.muelheim-ruhr.de/themes/custom/theme_muelheim_ruhr/logo_with_title.svg) |
+| `mykonos.png` | [Taverna Mykonos Voerde](https://taverna-mykonos.de/wp-content/uploads/2022/06/cropped-Logo-PNG-_100-192x192.png) |
+| `myminifactory.svg` | [MyMiniFactory](https://www.myminifactory.com/favicon.svg?v191) |
 | `nabucasa.svg` | [Nabu Casa](https://www.nabucasa.com/favicon.svg) |
+| `nadelspiel.png` | [Nadel-Spiel Voerde](https://www.nadel-spiel.de/uploads/h9JAQyRW/170x0_170x0/logo-nadel-spiel.png) |
 | `nanunana.svg` | [Nanu-Nana](https://www.nanu-nana.de/), Logo im Seitenkopf |
 | `netto.svg` | [Netto Marken-Discount, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Netto_Marken-Discount_2018_logo.svg), SVG von Marsupilami |
 | `nettohund.png` | [Netto mit Hund, Salling Group](https://netto.de/favicon.ico) |
@@ -211,6 +234,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `otelo.png` | [otelo](https://www.otelo.de/apple-touch-icon.png) |
 | `perfunctio.png` | [PPS Perfunctio Payment Services](https://cdn.prod.website-files.com/69ca2534d624ff132ecd51d8/69ef1ee3e92e899ceb817b3e_PPS-Favicon_02.webp) |
 | `pferdefreunde.jpg` | [Pferdefreunde Emmelsum](https://www.pferdefreunde-emmelsum.de/), Vereinslogo aus der [Einladung zum Familientag](https://storage.e.jimdo.com/file/edf343b5-5a22-4e6a-8067-f1383839e074/Kibaz%20Einladung%20kurz.pdf) |
+| `pflanzgarten.svg` | [Der Pflanzgarten](https://www.derpflanzgarten.de/wp-content/uploads/baum.svg) |
 | `phantasialand.png` | [Phantasialand](https://www.phantasialand.de/apple-touch-icon.png) |
 | `picnic.png` | [Picnic](https://picnic.app/de/), eingebettete PNG-Datei aus dem [Mini-Logo](https://d2jxuf8ovdiw8x.cloudfront.net/uploads/sites/24/2021/01/minilogo.svg) |
 | `pizzahut.png` | [Pizza Hut](https://cdn.tictuk.com/managed-assets/4b3b194b-e135-a529-bd39-4d7b192b79e2/managed-assets/03ef27f4-465d-4d6d-acc6-ee60a6a3c59c.ico) |
@@ -219,12 +243,14 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `postbank.png` | [Postbank](https://www.postbank.de/etc/designs/pb-eccs-pb/icons/pb-favicon-180x180.png) |
 | `powerprint.png` | [PowerPrint Wesel](https://powerprint-wesel.de/typo3conf/ext/mw_starterkit/Resources/Public/Images/Frontend/logo.png) |
 | `praxisterai.png` | [Zahnmedizinische Praxis am Rathaus S. Terai](https://www.zahnarzt-terai.de/s/cc_images/cache_2499695004.png?t=1766403913) |
+| `premiumkino.png` | [PREMIUM Entertainment, PREMIUM Filmtheater](https://cdn.premiumkino.de/static/cinema/splash/logo-mobile.png) |
 | `primark.svg` | [Primark, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Primark_Logo_2024.svg) |
 | `princenkeet.png` | [De Princen Keet](https://www.deprincenkeet.nl/runtime/images/98/192x192/logo_6__1.png) |
 | `puzzles.png` | [Gaststätte Puzzles](https://krinn-edv.de/puzzles-online/wp-content/uploads/2026/01/cropped-Header-aktuell.png) |
 | `pvsbayern.svg` | [PVS Bayern](https://www.pvsbayern.de/fileadmin/Redesign/Logos/pvs_bayern_cropped.svg) |
 | `rcibanque.svg` | [RCI Banque – Mobilize Financial Services](https://www.mobilize-fs.de/favicon-black.svg) |
 | `residenz.png` | [Residenz Köln – ASTOR Film Lounge](https://cdn.premiumkino.de/static/cinema/koeln/logo-mobile.png) |
+| `restaurantobelink.png` | [Restaurant Obelink, Egbers Food Service](https://restaurant-obelink.nl/wp-content/uploads/2024/09/Restaurant-Obelink-300x300.png) |
 | `rheinbahn.png` | [Rheinbahn](https://www.rheinbahn.de/favicon/apple-touch-icon.png) |
 | `rheinboellen.png` | [Autohof Rheinböllen](https://www.autohof-rheinboellen.de/wp-content/uploads/2022/01/Touch-Icon-trans.png) |
 | `rituals.svg` | [Rituals](https://rituals.scene7.com/is/content/rituals/rituals-logo-vector-square-01?fmt=png-alpha&wid=192) |
@@ -235,6 +261,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `roompot.png` | [Roompot, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Roompot_Logo.png) |
 | `rtlplus.png` | [RTL+](https://plus.rtl.de/assets/images/icons/touch/apple-touch-icon-ipad-retina.png) |
 | `ruehl.png` | [Fleischerei Rühl](https://ruehl-fleisch.de/wp-content/uploads/2026/03/cropped-Ruehl-Fleisch_Logo-scaled-1-180x180.png) |
+| `ruehlsbestes.png` | [Rühls Bestes](https://www.ruehl24.de/images/upload_manuell/Ruehls-Bestes-Logo-200.png) |
 | `rundfunk.svg` | [Rundfunkbeitrag](https://www.rundfunkbeitrag.de/_astro/logo.DgD24Dlc.svg) |
 | `rv.svg` | [R+V](https://www.ruv.de/.resources/ruv-magnolia-ruvde-rl20/webresources/images/icons/favicon.svg) |
 | `rwe.png` | [RWE](https://www.rwe.com/Favicons/apple-touch-icon.png) |
@@ -244,6 +271,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `schuelerhilfe.png` | [Schülerhilfe](https://www.schuelerhilfe.de/favicons/apple-touch-icon-180x180.png) |
 | `schueren.png` | [Ihr Bäcker Schüren](https://www.xn--ihr-bcker-schren-znb45b.de/uploads/USER/177/frames/original/Baecker-Schueren-Logo-gruen.png) |
 | `schufa.svg` | [SCHUFA, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Schufa_logo.svg) |
+| `schulteortbeck.png` | [Gartenbau Schulte-Ortbeck, Anzeige in Voerde Info, Juli 2021](https://wg-spellen.de/images/VoerdeInfo/NZJuli21.pdf#page=51) |
 | `sdk.svg` | [Süddeutsche Krankenversicherung](https://www.sdk.de/resources/_build/images/logos/SDK/sdk-logo-pure.svg) |
 | `selgros.svg` | [Selgros](https://www.selgros.de/themes/contrib/garnet/dist/assets/branding/logo-selgros3d.svg) |
 | `senec.png` | [SENEC](https://senec.com/themes/custom/granite/src/favicon/apple-touch-icon.png) |
@@ -274,8 +302,10 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `stevenshuelsdonk.png` | [autoZentrum Stevens & Hülsdonk](https://www.autozentrum-voerde.de/images/grafik/azlogo-mobil.png) |
 | `stewes.png` | [STEWES](https://www.stewes.de/) |
 | `strato.svg` | [STRATO](https://www.strato.de/_assets/img/svg/logo_strato_white_mobile.svg) |
+| `strauss.png` | [Strauss Workwear](https://cdn.strauss.com/de/bundles/metainfoservice/1.38.0/assets/favicons/ES/apple-touch-icon-180x180.png) |
 | `subway.svg` | [Subway, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Subway.logo.8.5.svg) |
 | `sumup.png` | [SumUp](https://static.sumup.com/favicons/apple-touch-icon.png) |
+| `suziesfarm.jpg` | [Suzie’s Farm](https://www.suziesfarm.nl/wp-content/uploads/2024/07/cropped-Suzies-Farm-logo-2023-1-192x192.jpg) |
 | `takko.svg` | [Takko](https://www.takko.com/on/demandware.static/Sites-DE-Site/-/default/dw33db8bff/images/logo.svg) |
 | `targobank.png` | [TARGOBANK](https://www.targobank.de/apple-touch-icon.png) |
 | `tchibo.png` | [Tchibo](https://www.tchibo.de/static/apple-touch-icon.png) |
@@ -290,6 +320,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `ticketpay.png` | [TicketPAY](https://www.ticketpay.de/wp-content/uploads/2024/07/ticketpaylogotrans.png) |
 | `tigerjump.png` | [Tiger Jump](https://tigerjump.de/wp-content/uploads/2025/01/tiger_jump_logo.png) |
 | `tk.png` | [TK – Techniker Krankenkasse](https://www.tk.de/blueprint/static/assets/base/images/favicons/tk-android-icon.png?cb=29f16bb77e65fbc435eded31c4bc01bd) |
+| `tobebox.png` | [TobeBox Oberhausen](https://tobebox.de/src/images/logo.png) |
 | `toom.png` | [toom Baumarkt](https://karriere.toom.de/apple-touch-icon.png) |
 | `toros.jpg` | [Toros Döner Voerde](https://www.facebook.com/TorosDoener/), Schriftzug aus dem öffentlichen Profilbild |
 | `totalenergies.svg` | [TotalEnergies](https://totalenergies.de/themes/custom/butterfly_theme/logo.svg) |
@@ -327,6 +358,7 @@ Die folgenden Vorlagen in `tools/logos/sources` stammen von den Anbietern oder a
 | `yello.png` | [Yello](https://www.yello.de/apple-touch-icon-precomposed.png) |
 | `zara.svg` | [Zara, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Zara_Logo.svg) |
 | `zoll.svg` | [Zoll](https://www.zoll.de/SiteGlobals/Frontend/Images/logo.svg?__blob=normal&v=3) |
+| `zollverein.png` | [Stiftung Zollverein](https://static.zollverein.de/assets/fav/apple-touch-icon.png) |
 | `zooduisburg.svg` | [Zoo Duisburg](https://zoo-duisburg.de/fileadmin/tmpl/img/Logo_Zoo_Duisburg.svg) |
 | `zurfaehre.png` | [Zur Fähre Köln](https://zurfaehre.com/wp-content/uploads/2019/01/zur_faehre_logo-1.png) |
 | `zurich.svg` | [Zurich, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Zurich_Insurance_Group_logo.svg) |
@@ -340,11 +372,13 @@ Für die Rheinische Elektrizitäts- und Gasversorgungsgesellschaft verwendet die
 
 Der [Getränkemarkt Arici in Voerde](https://www.trinkgut.nl/markt/arici) verwendet das trinkgut-Logo. Die [Stadtwerke Voerde](https://stadtwerke-voerde.de/unternehmen/ueber-uns/) beschreiben die Eingliederung der Wasserversorgung Voerde. Beide Einträge verwenden dasselbe Logo. Die Niederrheinische Sparkasse RheinLippe und die [Volksbank Rhein-Lippe](https://www.volksbank-rhein-lippe.de/impressum.html) nutzen die vorhandenen Zeichen der Sparkassen und Volksbanken.
 
+[PLUS Hollum](https://www.vvvameland.nl/bedrijven/winkels/supermarkten/plus-hollum) und PLUS Phicoop teilen sich das PLUS-Logo. Die [Genusswelt in Bocholt](https://www.bahia.de/news-specials/genusswelt) verwendet das Bahia-Logo. Egbers Food Service erscheint mit dem Zeichen des [Restaurants Obelink](https://restaurant-obelink.nl/) und HIFIMA an der Weierstraße 96 mit dem der [TobeBox Oberhausen](https://tobebox.de/impressum). Die [Werbegemeinschaft Spellen](https://www.wg-spellen.de/) nennt den Inhaber von Schulte-Ortbeck. Die [Zahnarztpraxis am Rathaus](https://www.zahnarzt-terai.de/impressum/) führt ihren Inhaber im Impressum auf.
+
 Für Imbiss Minter, die Tabakstube in der Altstadt, SalzVital Voerde, das Hallenbad Voerde und das Finanzamt verwendet die App selbst gestaltete Symbole. Die Vorlagen `minter.svg`, `tabakstube.svg`, `salzvital.svg`, `hallenbad.svg` und `finanzamt.svg` sind keine offiziellen Logos.
 
 ## Händlerlogos erstellen
 
-Die App verwendet 400 individuelle Motive und 20 allgemeine Symbole von Lucide aus `static/logos`. Jede PNG-Datei ist 128 × 128 Pixel groß. Innerhalb des 8 Pixel breiten weißen Randes bleibt das Seitenverhältnis der Vorlage erhalten. Bei breiten Vorlagen wie denen von Schollin und Decathlon zeigt die App den kompakten Schriftzug oder die Bildmarke. Die Ausschnitte sind in `tools/logos/build.cjs` festgelegt.
+Die App verwendet 432 individuelle Motive und 20 allgemeine Symbole von Lucide aus `static/logos`. Jede PNG-Datei ist 128 × 128 Pixel groß. Innerhalb des 8 Pixel breiten weißen Randes bleibt das Seitenverhältnis der Vorlage erhalten. Bei breiten Vorlagen wie denen von Schollin und Decathlon zeigt die App den kompakten Schriftzug oder die Bildmarke. Die Ausschnitte sind in `tools/logos/build.cjs` festgelegt.
 
 Die fertigen PNGs liegen im Repository. Für eine Neuerstellung aus den lokalen Vorlagen nutze im Projektverzeichnis Node.js mit Playwright und Chromium. Die Farbauswahl und die Zuordnung der Lucide-Symbole stehen in `tools/logos/palette.cjs`. Mit der Umgebungsvariable `CHROMIUM` kannst du eine vorhandene Browserdatei angeben.
 

@@ -1,4 +1,6 @@
 import './reports.js'
+import { costChangeBanner } from './cost-changes.js'
+import { reminderBanner, reminderButton } from './cancellations.js'
 import { partsOf } from './splits.js'
 import {
   h,
@@ -571,6 +573,7 @@ actions.seriesEnd = (id) => {
     ${select('mode', 'Zeitpunkt', modes, s.ended ? 'resume' : s.endDate ? 'date' : 'now')}
     ${field('endDate', 'Letzter Tag der Serie', date, 'date', h`min="${row.date}" max="2200-12-31" required`)}
     <small id="endEffect" aria-live="polite"></small>
+    ${s.cancellation && h`<small id="endReminder">Mit dem Serienende wird auch die Kündigungserinnerung entfernt.</small>`}
     ${linked && note('Die Rücklage „' + linked.name + '“ läuft separat weiter. Du kannst sie unter „Sparen“ anpassen.')}
     <small>Bisherige Buchungen bleiben erhalten. Über eine dieser Buchungen unter „Umsätze“ kannst du das Ende später ändern.</small>
     ${submit('Serie beenden')}
@@ -580,6 +583,7 @@ actions.seriesEnd = (id) => {
   const update = () => {
     const { mode, endDate } = f.elements
     endDate.disabled = endDate.closest('label').hidden = mode.value !== 'date'
+    if (s.cancellation) $('#endReminder').hidden = mode.value === 'resume'
     $('#endEffect').textContent = mode.value === 'now'
       ? 'Alle offenen und künftigen Termine entfallen sofort. Die Serie verschwindet aus den Fixkosten.'
       : mode.value === 'date'
@@ -645,11 +649,14 @@ pages.fixed = () => {
               ${pending && h`<span class="pill orange">Offen ${pending.join(', ')}</span>`}
               ${!paid && !pending && h`<small>Kein Termin im Zeitraum</small>`}
               ${reserve && btn('reserveFrom', 'Rücklage bilden', 'secondary', s.id)}
+              ${reminderButton(s)}
               ${btn('seriesEnd', s.endDate ? 'Serienende ändern' : 'Serie beenden', 'textbtn', s.id)}`
         }
       </div></section>`
   }
   $('#main').innerHTML = h`${title('Fixkosten', btn('go', 'Zur Kontoprognose', 'secondary', 'forecast'))}
+    ${reminderBanner()}
+    ${costChangeBanner()}
     <small>Aktueller Budgetzeitraum · ${end ? long(start) + ' – ' + long(end) : 'seit ' + long(start)}</small>
     <div class="filter" id="fixedFilters">
       <input type="search" aria-label="Fixkosten durchsuchen" placeholder="Name, Kategorie, Text, Notiz" value="${fixedQuery}">

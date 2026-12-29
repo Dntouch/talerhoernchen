@@ -1,5 +1,5 @@
 name: Talerhörnchen
-version: "0.5.41"
+version: "0.5.42"
 slug: talerhoernchen
 image: ghcr.io/dntouch/talerhoernchen
 url: https://github.com/Dntouch/talerhoernchen

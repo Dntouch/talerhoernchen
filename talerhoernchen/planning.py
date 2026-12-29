@@ -1048,7 +1048,10 @@ def until_payday(data, rows, series, goals, current, balance, result, savings_wi
         estimates="salary" if result["source"] else "month",
     )
     # An already booked salary funds this cycle even before the calendar month changes.
-    cash = balance - reserved
+    # Protect the same minimum at every point, including before later credits.
+    # It is neither a bank debit nor a saving instalment.
+    opening_cash = balance - reserved - data.get("safetyBuffer", 0)
+    cash = opening_cash
     lowest = daily = cash
     low_day = current
     cash_days = []
@@ -1066,7 +1069,7 @@ def until_payday(data, rows, series, goals, current, balance, result, savings_wi
         reserved=reserved - sum(v for day, v in releases.items() if day < due),
         total=cash,
         cashDays=cash_days,
-        openingCash=balance - reserved,
+        openingCash=opening_cash,
         available=max(0, lowest),
         daily=max(0, daily),
         shortfall=max(0, -lowest),
@@ -1426,7 +1429,7 @@ def budget_projection(projection, periods, spent):
     projection["events"] = [e for e in events if e["date"] <= points[-1]["date"]]
 
 
-def allowance(limits, spending, projection, balance, current, period, payday):
+def allowance(limits, spending, projection, balance, current, period, payday, safety_buffer=0):
     left = sum(limits.values()) - sum(spending.values())
     if period["offset"] < 0:
         return dict(left=left)
@@ -1455,7 +1458,7 @@ def allowance(limits, spending, projection, balance, current, period, payday):
         days = calendar.monthrange(current.year, current.month)[1] - current.day + 1
         # Future credits cannot fund an earlier shortfall. Ignore estimated everyday
         # spending here, since this is the amount we are calculating.
-        cash = balance
+        cash = balance - safety_buffer
         ceiling = cash - projection["openingReserved"]
         for point in projection["points"][:days]:
             cash += sum(point.get(key, 0) for key in ("income", "fixed", "recurring", "saving"))
@@ -1504,6 +1507,10 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
     )
     active_limits = remainders.adjusted(active_budget.limits, states.get(active["start"]))
     active_opening = budget_opening(data, active["start"], current)
+    safety_buffer = data.get("safetyBuffer", 0)
+    # A positive opening balance can already cover the minimum. A negative
+    # opening balance is accounted for separately in the plan's deficit.
+    top_up = max(0, safety_buffer - max(0, active_opening["balance"])) if active_opening else 0
     future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
 
     @cache
@@ -1643,7 +1650,14 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
             item["plan"] = remainders.adjusted(item["plan"], states.get(item["start"]))
     opening = budget_opening(data, period["start"], current) if period["offset"] else active_opening
     savings_periods = dict(current=savings_details(0), next=savings_details(1))
+    # Report competing commitments without changing existing virtual payments
+    # or funding the same minimum again in future budget periods.
+    if top_up and savings_periods["current"]["available"] is not None:
+        savings_periods["current"] = dict(savings_periods["current"], topUp=top_up,
+                                         available=savings_periods["current"]["available"] - top_up)
     return dict(
+        safetyBuffer=safety_buffer,
+        bufferTopUp=top_up,
         remainder=states.get(period["start"]),
         budgetOpening=opening,
         activeOpening=active_opening,
@@ -1675,7 +1689,7 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
         suggestedRates=included_rates(proposed, series, budget.rates),
         billTotal=budget.bill_total,
         activeBillTotal=active_budget.bill_total,
-        allowance=allowance(limits, spending, projection, balance, current, period, payday),
+        allowance=allowance(limits, spending, projection, balance, current, period, payday, safety_buffer),
         categoryAssignments=assignments,
         categoryDefaults={
             name: dict(single=bucket_choices(name), recurring=default_bill(name, limits), source=default_cost(name))

@@ -9,8 +9,11 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import cost_changes
 import income
+import monthly_review
 import reconciliation
+import saving_tips
 import watches
 import wealth
 from merchants import (
@@ -210,15 +213,18 @@ def distance(day, anchor, period):
     return round(months / {"month": 1, "quarter": 3, "half": 6, "year": 12}[period])
 
 
-def matches(row, anchor, period):
-    if abs(row["cents"] - anchor["cents"]) > max(50, abs(anchor["cents"]) // 20):
-        return False
+def matches(row, anchor, period, rate=None):
+    amount = anchor["cents"] if rate is None else rate
+    return abs(row["cents"] - amount) <= max(50, abs(amount) // 20) and on_schedule(row, anchor, period)
+
+
+def on_schedule(row, anchor, period):
     day, base = date.fromisoformat(row["date"]), date.fromisoformat(anchor["date"])
     expected = shift(base, period, distance(day, base, period))
     return abs((day - expected).days) <= (1 if period == "week" else 4)
 
 
-def series_for(data, rows, current):
+def series_for(data, rows, current, *, price_changes=None):
     groups = defaultdict(list)
     result = income.monthly_series(data, rows, current)
     # A specific category rule can distinguish contracts even at the same
@@ -249,11 +255,15 @@ def series_for(data, rows, current):
 
     def mark(anchor, period, state, candidates):
         base = date.fromisoformat(anchor["date"])
-        end = data["series"].get(anchor["id"], {}).get("endDate")
+        settings = data["series"].get(anchor["id"], {})
+        end = settings.get("endDate")
+        rates = cost_changes.rate_schedule(settings, candidates, anchor)
         hits = {}
         # One payment per period, prefer the actual anchor and the closest date.
         for item in candidates:
-            if "series" in item or (end and item["date"] > end) or not matches(item, anchor, period):
+            if "series" in item or (end and item["date"] > end):
+                continue
+            if not matches(item, anchor, period, rates(item["date"]) if rates else None):
                 continue
             day = date.fromisoformat(item["date"])
             index = distance(day, base, period)
@@ -332,6 +342,8 @@ def series_for(data, rows, current):
                     continue
                 if mark(anchor, period, "suggested", candidates[i:]):
                     break
+        if price_changes is not None and (change := cost_changes.detect(data, candidates, current)):
+            price_changes.append(change)
     for group in result:
         settings = data["series"].get(group["id"], {})
         if end := settings.get("endDate"):
@@ -364,6 +376,42 @@ def set_series_end(data, fields, current):
     if end < last["date"]:
         raise ValueError("Das Ende darf nicht vor der letzten Buchung liegen.")
     settings.update(endDate=end, stopNow=mode == "now")
+    settings.pop("cancellation", None)
+    settings.pop("calendarCopy", None)
+
+
+def can_remind(group, row):
+    return (group["status"] == "confirmed" and not group.get("ended")
+            and not row.get("settlement") and cost_changes.eligible(row))
+
+
+def reminder_target(data, fields, current):
+    key = fields["id"]
+    rows, series = classified(data, current)
+    group = next((s for s in series if s["id"] == key), None)
+    if not group or group["last"] != fields.get("last"):
+        raise ValueError("Die Serie hat sich geändert. Bitte öffne sie erneut.")
+    row = next(r for r in rows if r["id"] == group["last"])
+    if not can_remind(group, row):
+        raise ValueError("Bitte eine bestätigte, laufende Ausgabe wählen.")
+    settings = data["series"][key]
+    if fields.get("previous") != settings.get("cancellation"):
+        raise ValueError("Die Erinnerung hat sich geändert. Bitte öffne sie erneut.")
+    return settings, row
+
+
+def set_cancellation(data, fields, current):
+    """Keep the user's actual notice deadline independent of the payment schedule."""
+    settings, _ = reminder_target(data, fields, current)
+    if fields.get("remove") is True:
+        settings.pop("cancellation", None)
+        settings.pop("calendarCopy", None)
+        return
+    deadline = checked_date(fields.get("deadline"))
+    if deadline < current.isoformat() or deadline > settings.get("endDate", "9999"):
+        raise ValueError("Bitte wähle eine Kündigungsfrist ab heute bis spätestens zum Serienende.")
+    lead = number(fields["leadDays"], 0, 365)
+    settings["cancellation"] = dict(deadline=deadline, leadDays=lead)
 
 
 def merchant_lookup(data, own=None):
@@ -381,7 +429,7 @@ def merchant_lookup(data, own=None):
     return describe
 
 
-def classified(data, current):
+def classified(data, current, *, price_changes=None):
     own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
     describe = merchant_lookup(data, own)
     rows = []
@@ -407,7 +455,7 @@ def classified(data, current):
         rows.append(row)
     rows.sort(key=lambda t: (t["date"], t["seq"]), reverse=True)
     income.split_combined(rows)
-    return rows, series_for(data, rows, current)
+    return rows, series_for(data, rows, current, price_changes=price_changes)
 
 
 def overview(data, current=None, month=None, budget_offset=None, *, learning=None):
@@ -417,7 +465,8 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
     month = date.fromisoformat(checked_date(month + "-01")) if month else current.replace(day=1)
     if budget_offset is not None:
         budget_offset = number(budget_offset, -3600, 3600)
-    rows, series = classified(data, current)
+    price_changes = []
+    rows, series = classified(data, current, price_changes=price_changes)
     watchlist = watches.Watchlist(data)
     if watchlist.items:
         for row in rows:
@@ -438,6 +487,21 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
                 "seq", "cents", "category", "bucket", "assignedBucket", "costKey",
             )} for part in row["parts"]]
     debts = wealth.summary(data, rows, current)
+    checks = reconciliation.summaries(data)
+    by_id = {row["id"]: row for row in rows}
+    for group in series:
+        if can_remind(group, by_id[group["last"]]):
+            reminder = data["series"][group["id"]].get("cancellation")
+            group["cancellation"] = None
+            if reminder:
+                if saved := data["series"][group["id"]].get("calendarCopy"):
+                    group["calendarCopy"] = saved
+                deadline = date.fromisoformat(reminder["deadline"])
+                group["cancellation"] = dict(
+                    **reminder, daysLeft=(deadline - current).days,
+                    remindOn=(deadline - timedelta(days=reminder["leadDays"])).isoformat(),
+                )
+    reviews = monthly_review.summaries(data, rows, result["budgetHistory"], checks)
     return dict(
         wealth=wealth.timeline(data, current, debts),
         debts=debts,
@@ -451,7 +515,11 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
         art=ART,
         updated=data["updated"],
         accounts=list(data["accounts"].values()),
-        reconciliations=reconciliation.summaries(data),
+        reconciliations=checks,
+        monthlyReviews=reviews,
+        savingTips=saving_tips.suggest(result, reviews, expenses, series, by_id, price_changes, current.isoformat()),
+        tipsHidden=data.get("hiddenTipsPeriod") == result["activePeriod"]["start"],
+        costChanges=sorted(price_changes, key=lambda a: abs(a["annual"]), reverse=True),
         rules=list(data["rules"].values()),
         setup=data["setup"],
         logins=bank_logins(data),
@@ -551,8 +619,14 @@ def edit(data, key, change):
                     anchor = key
         settings = dict(period=period, status=status)
         previous = data["series"].get(anchor, {})
+        if previous.get("period") == period and "priceChanges" in previous:
+            settings["priceChanges"] = previous["priceChanges"]
         if status == "confirmed" and "endDate" in previous:
             settings.update(endDate=previous["endDate"], stopNow=previous.get("stopNow", False))
+        if status == "confirmed" and "cancellation" in previous:
+            settings["cancellation"] = previous["cancellation"]
+            if "calendarCopy" in previous:
+                settings["calendarCopy"] = previous["calendarCopy"]
         if "expected" in change and change["expected"] is not None:
             if row["cents"] <= 0 or status != "confirmed":
                 raise ValueError("Nur bestätigte Einnahmen haben einen Planwert.")
@@ -732,6 +806,17 @@ def change(data, action, fields, current):
         split_expense(data, key, fields["parts"], current)
     elif action == "series-end":
         set_series_end(data, fields, current)
+    elif action == "cancellation":
+        set_cancellation(data, fields, current)
+    elif action == "saving-tips":
+        if fields["hide"] is True:
+            data["hiddenTipsPeriod"] = checked_date(fields["start"])
+        elif fields["hide"] is False:
+            data.pop("hiddenTipsPeriod", None)
+        else:
+            raise ValueError("Bitte wähle, ob die Sparvorschläge angezeigt werden sollen.")
+    elif action == "cost-change":
+        cost_changes.decide(data, fields, current)
     elif action == "edit":
         edit(data, key, fields)
         if "watch" in fields:
@@ -753,6 +838,8 @@ def change(data, action, fields, current):
         return assign_category(data, fields, current)
     elif action == "payday":
         set_payday(data, fields["choice"], current)
+    elif action == "safety-buffer":
+        data["safetyBuffer"] = number(fields["amount"])
     elif action == "income-decision":
         income.decide(data, fields, current)
     elif action == "bonus-decision":

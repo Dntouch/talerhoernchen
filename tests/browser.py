@@ -21,6 +21,8 @@ import ledger
 import reconciliation
 from merchants import CATEGORIES, LOGOS
 from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
+from test_saving_tips import household as tip_household
+import test_ha_calendar as ha_fixture
 from test_vault import legacy, OLD, NEW
 from vault import Vault
 
@@ -3094,6 +3096,285 @@ def household_demo(folder):
     return app
 
 
+def tips_demo(folder):
+    app = create_app(folder, True, True)
+    app.extensions["active"].vault.data = tip_household()
+    return app
+
+
+def calendar_app(folder):
+    root = Path(folder) / "calendar"
+    root.mkdir()
+    app = ha_fixture.installed(root)
+    def ingress(environ, start_response):
+        with patch("ha_calendar.http.client.HTTPConnection") as connection, patch("ledger.today", return_value=NOW):
+            connection.return_value.getresponse.return_value.__enter__.return_value.status = 200
+            return app(dict(environ, REMOTE_ADDR="172.30.32.2"), start_response)
+    return ingress
+
+
+def test_calendar_export(page, url):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(url + "calendar/")
+    page.fill("#unlock [name=password]", ha_fixture.PASSWORD)
+    page.click("#unlock button[type=submit]")
+    page.wait_for_selector(".deadlineBanner:has-text('2 Kündigungsfristen')")
+    assert page.locator(".watchBell span").inner_text() == "2"
+    click(page, "dueReminders")
+    contracts = page.locator("#dialog [data-act=cancellation]")
+    assert "heute" in contracts.first.inner_text() and "Spotify" in contracts.first.inner_text()
+    contracts.last.click()
+    click(page, "editCancellation")
+    page.fill("#cancellation [name=deadline]", "2027-01-31")
+    page.click("#cancellation [type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "fixed")
+    netflix = page.locator(".recurring:has-text('Netflix') [data-act=cancellation]")
+    netflix.click()
+    click(page, "calendarSettings")
+    capture(page, "webhook-setup")
+    page.click("#dialog .calendarHelp summary")
+    assert page.locator("#dialog .calendarHelp input").input_value().endswith("/static/blueprints/kuendigung.yaml")
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.click("#dialog .calendarHelp summary")
+    with page.expect_download() as downloaded:
+        page.locator("#dialog .calendarFile").click()
+    blueprint = downloaded.value.path().read_text()
+    assert "local_only: true" in blueprint and "webhook_id: !input webhook_id" in blueprint
+    click(page, "createWebhook")
+    key = page.input_value("#webhookId")
+    assert key.startswith("talerhoernchen_") and len(key) == 63 and key not in blueprint
+    assert page.locator("#webhookId").get_attribute("type") == "password"
+    click(page, "calendarSettings")
+    click(page, "testWebhook")
+    page.wait_for_selector("#dialog:has-text('Test gesendet')")
+    page.locator("#dialog [data-act=cancellation]").click()
+    page.check("#calendarEarly")
+    for width in (320, 390, 1360):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"ha-calendar-{width}")
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "haCalendar")
+    page.wait_for_selector("#dialog:has-text('Anfrage gesendet')")
+    assert "Benachrichtigungen" in page.locator("#dialog").inner_text()
+    assert page.locator("#dialog b").inner_text() == "31.1.2027 und 1.1.2027"
+    click(page, "close")
+    netflix.click()
+    assert "Zuletzt an Home Assistant gesendet" in page.locator("#dialog").inner_text()
+    click(page, "haCalendar")
+    page.wait_for_selector("#dialog:has-text('Anfrage gesendet')")
+    assert page.locator("#dialog b").inner_text() == "31.1.2027"
+    click(page, "close")
+    click(page, "go", "settings")
+    click(page, "calendarSettings")
+    assert key not in page.content()
+    click(page, "removeWebhook")
+    click(page, "confirm")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "calendarSettings")
+    assert page.locator("#dialog [data-act=createWebhook]").count() == 1
+    click(page, "close")
+
+
+def test_saving_tips(page, url):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(url + "tips/")
+    page.wait_for_selector(".tipButton:has-text('3 Ideen')")
+    capture(page, "tip-start")
+    click(page, "savingTips")
+    tips = page.locator("#savingTips")
+    assert tips.locator(".savingTip").count() == 3
+    assert "30 € pro Monat" in tips.inner_text() and "299,76 € im Jahr" in tips.inner_text()
+    for width in (320, 390, 1360):
+        page.set_viewport_size({"width": width, "height": 850})
+        capture(page, f"saving-tips-{width}")
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "tipBookings")
+    assert page.locator("#dialog .booking").count() == 4
+    page.locator("#dialog [data-act=savingTips]").click()
+    click(page, "restRule", "Lebensmittel")
+    assert page.input_value("#restRule [name=mode]") == "free"
+    click(page, "close")
+    click(page, "savingTips")
+    click(page, "toggleTips")
+    page.wait_for_selector(".tipButton", state="detached")
+    page.reload()
+    page.wait_for_selector(".forecast")
+    assert not page.locator(".tipButton").count()
+    click(page, "go", "saving")
+    click(page, "savingTips")
+    click(page, "toggleTips")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "home")
+    page.wait_for_selector(".tipButton")
+    click(page, "savingTips")
+    tips.locator("[data-act=cancellation]").first.click()
+    assert page.input_value("#cancellation [name=leadDays]") == "14"
+    page.fill("#cancellation [name=deadline]", "2027-01-11")
+    assert "28.12.2026" in page.locator("#reminderPreview").inner_text()
+    page.set_viewport_size({"width": 320, "height": 850})
+    capture(page, "set-deadline")
+    page.click("#cancellation [type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert not page.locator(".deadlineBanner,.watchBell span").count()
+    click(page, "go", "fixed")
+    contract = page.locator(".recurring:has-text('Netflix')")
+    contract.locator("[data-act=cancellation]").click()
+    click(page, "editCancellation")
+    page.fill("#cancellation [name=leadDays]", "30")
+    assert "Ab heute" in page.locator("#reminderPreview").inner_text()
+    page.click("#cancellation [type=submit]")
+    page.wait_for_selector(".deadlineBanner:has-text('Netflix')")
+    page.reload()
+    page.wait_for_selector(".deadlineBanner:has-text('Noch 15 Tage')")
+    assert page.locator(".watchBell span").inner_text() == "1"
+    capture(page, "deadline-home")
+    click(page, "watches")
+    page.locator("#dialog .deadlineBanner").click()
+    capture(page, "deadline-detail")
+    assert not page.locator("[data-act=haCalendar]").count()
+    with page.expect_download() as downloaded:
+        click(page, "deadlineCalendar")
+    calendar = downloaded.value.path().read_bytes().decode()
+    assert "DTSTART;VALUE=DATE:20270111" in calendar and "TRIGGER:-P30D" in calendar
+    assert "Netflix" in calendar and "Girokonto" not in calendar
+    assert all(len(line.encode()) <= 75 for line in calendar.splitlines())
+    click(page, "removeCancellation")
+    click(page, "confirm")
+    page.wait_for_selector(".deadlineBanner", state="detached")
+    assert not page.locator(".watchBell span").count()
+    click(page, "go", "fixed")
+    assert "Netflix" in contract.inner_text()
+    assert not page.locator(".recurring:has-text('Netflix') .pill:has-text('Kündigungsfrist')").count()
+
+
+def cost_demo(folder, *, cheaper=False):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    data["setup"] = True
+    app.extensions["active"].vault.data = data
+    key = ledger.add_account(data, "Girokonto", "budget", 220000)
+    old, new = (-8500, -7000) if cheaper else (-7000, -8500)
+    rows = [(f"2026-{m}-07", "Stadtwerke", "Stromabschlag", new if m == 12 else old, "")
+            for m in (10, 11, 12)]
+    rows.extend((f"2026-{m}-10", "Netflix", "Abonnement", -1599 if m == 12 else -1299, "")
+                for m in (10, 11, 12))
+    ledger.ingest(data, key, 220000, rows)
+    ledger.edit(data, next(iter(data["entries"])), dict(period="month"))
+    return app
+
+
+def test_cost_changes(page, url):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(url + "costs/")
+    page.wait_for_selector(".costChangeBanner:has-text('216 € im Jahr')")
+    click(page, "costChanges")
+    assert page.locator(".costChangeItem").count() == 2
+    assert "Stadtwerke" in page.locator(".costChangeItem").first.inner_text()
+    capture(page, "cost-list")
+    page.locator(".costChangeItem").first.click()
+    review = page.locator("#costChangeReview")
+    assert "+15 €" in review.inner_text() and "+180 €" in review.inner_text()
+    for width in (320, 390, 1360):
+        page.set_viewport_size({"width": width, "height": 850})
+        capture(page, f"cost-change-{width}")
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "costChangeBookings")
+    assert page.locator("#dialog .booking").count() == 2
+    click(page, "reviewCostChange")
+    click(page, "acceptCostChange")
+    page.wait_for_selector(".costChangeBanner:has-text('Netflix')")
+    click(page, "go", "fixed")
+    page.wait_for_selector(".recurring:has-text('Stadtwerke'):has-text('85 €')")
+    click(page, "costChanges")
+    assert "Wiederholung bestätigen" in review.inner_text()
+    click(page, "dismissCostChange")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.reload()
+    page.wait_for_selector(".forecast")
+    assert not page.locator(".costChangeBanner").count()
+
+    page.set_viewport_size({"width": 320, "height": 850})
+    page.goto(url + "prices/")
+    page.wait_for_selector(".costChangeBanner:has-text('36 € mehr'):has-text('180 € weniger')")
+    page.locator(".costChangeBanner").scroll_into_view_if_needed()
+    capture(page, "mixed-prices")
+    click(page, "costChanges")
+    assert "−180 €" in page.locator(".costChangeItem").first.inner_text()
+    assert "+36 €" in page.locator(".costChangeItem").last.inner_text()
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    capture(page, "mixed-prices-list")
+    page.locator(".costChangeItem").last.click()
+    click(page, "dismissCostChange")
+    page.wait_for_selector(".costChangeBanner.callout:has-text('Preissenkung prüfen'):has-text('−180 € im Jahr')")
+    page.locator(".costChangeBanner").scroll_into_view_if_needed()
+    capture(page, "lower-price")
+    click(page, "costChanges")
+    impact = review.locator(".costChangeImpact.callout").inner_text()
+    assert "−15 €" in impact and "−17,6" in impact and "180 €" in impact and "Ersparnis" in impact
+    for width in (320, 390, 1360):
+        page.set_viewport_size({"width": width, "height": 850})
+        capture(page, f"price-drop-{width}")
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "costChangeBookings")
+    assert page.locator("#dialog .booking").count() == 2
+    click(page, "reviewCostChange")
+    click(page, "acceptCostChange")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.reload()
+    click(page, "go", "fixed")
+    page.wait_for_selector(".recurring:has-text('Stadtwerke'):has-text('70 €')")
+    assert not page.locator(".costChangeBanner").count()
+
+
+def test_household_summary(page, url):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(url + "household/")
+    page.wait_for_selector(".householdSummary")
+    click(page, "monthlyReview")
+    summary = page.locator("#reviewDetails")
+    assert "November 2026" in page.locator("[name=reviewDate] option:checked").inner_text()
+    assert "1.663 €" in summary.inner_text() and "903 €" in summary.inner_text()
+    assert "76 € mehr zurückgelegt" in summary.inner_text()
+    for width in (320, 390, 750, 1360):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator(".householdSummary").scroll_into_view_if_needed()
+        capture(page, f"review-{width}")
+    page.select_option("[name=reviewDate]", value="2026-12-01")
+    assert "Zwischenstand" in summary.inner_text() and "2.810 €" in summary.inner_text()
+    click(page, "reviewBookings")
+    assert page.locator("#dialog .booking").count() == 30
+    click(page, "close")
+    click(page, "safetyBuffer")
+    assert not summary.is_visible()
+    click(page, "monthlyReview")
+    assert page.input_value("[name=reviewDate]") == "2026-12-01"
+    click(page, "safetyBuffer")
+    page.fill("#safetyForm input", "500")
+    preview = page.locator("#safetyPreview").inner_text()
+    assert "270 €" in preview and "54 €" in preview and "100 €" in preview
+    for width in (320, 390, 750, 1360):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator(".householdSummary").scroll_into_view_if_needed()
+        capture(page, f"safety-{width}")
+    page.click("#safetyForm [type=submit]")
+    page.wait_for_selector(".payday:has-text('500 € Sicherheitspuffer')")
+    assert page.locator(".metric strong").all_inner_texts() == ["910 €", "5.500 €", "270 €", "400 €"]
+    assert "100 € fehlen" in page.locator(".summaryButton[data-act=safetyBuffer]").inner_text()
+    click(page, "whatIf")
+    page.fill("#whatIf [name=amount]", "50")
+    assert "150 € unter dem Sicherheitspuffer" in page.locator("#comparison").inner_text()
+    click(page, "close")
+    page.reload()
+    click(page, "safetyBuffer")
+    assert page.input_value("#safetyForm input") == "500,00"
+    click(page, "clearBuffer")
+    assert "370 €" in page.locator("#safetyPreview").inner_text()
+    page.click("#safetyForm [type=submit]")
+    page.wait_for_selector(".metric:has-text('370 €')")
+    assert "770 €" in page.locator(".payday").inner_text()
+
+
 def test_planning_tools(page, url):
     def submit(form):
         page.locator(f"#{form} [type=submit]").click()
@@ -3225,6 +3506,11 @@ if __name__ == "__main__":
                 "/demo": create_app(folder, True, True),
                 "/fixed-filter": create_app(folder, True, True),
                 "/tools": create_app(folder, True, True),
+                "/household": create_app(folder, True, True),
+                "/costs": cost_demo(folder),
+                "/prices": cost_demo(folder, cheaper=True),
+                "/tips": tips_demo(folder),
+                "/calendar": calendar_app(folder),
                 "/two-accounts": household_demo(folder),
                 "/savings": savings_demo(folder),
                 "/saving-plan": savings_demo(folder),
@@ -3273,6 +3559,10 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_calendar_export(page, url)
+            test_saving_tips(page, url)
+            test_cost_changes(page, url)
+            test_household_summary(page, url)
             test_planning_tools(page, url)
             test_budget_history(page, url)
             test_savings(page, url)

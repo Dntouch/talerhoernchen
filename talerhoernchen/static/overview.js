@@ -54,6 +54,10 @@ import {
   render,
 } from './core.js'
 import { balanceTile, household } from './balances.js'
+import { costChangeBanner } from './cost-changes.js'
+import { reminderBanner } from './cancellations.js'
+import { householdSummary } from './household-summary.js'
+import { reviewBody } from './monthly-review.js'
 import { budgetName, costNames, historyButton, savingNames } from './budget-history.js'
 import { paydayCard, paymentDate } from './payday.js'
 import { goalWarning } from './savings.js'
@@ -121,9 +125,10 @@ const total = (p, bills = d.billTotal) =>
   p.fixed + p.housing + sum(Object.values(p.limits)) + extra() + bills
 // An opening deficit uses income, but is already reflected in today's bank balance.
 const deficit = (opening) => Math.max(0, -(opening?.balance ?? 0))
-const activeBuffer = () => d.activePlan.income - total(d.activePlan, d.activeBillTotal) - deficit(d.activeOpening)
-const bufferGap = (point) => d.activeOpening && activeBuffer() >= 0
-  ? point.balance - point.salaryHeld - activeBuffer() : null
+const topUp = () => d.budgetPeriod.offset ? 0 : d.bufferTopUp
+const activeBuffer = () => d.activePlan.income - total(d.activePlan, d.activeBillTotal) - deficit(d.activeOpening) - d.bufferTopUp
+const bufferGap = (point) => d.safetyBuffer ? point.balance - point.reserved - d.safetyBuffer
+  : d.activeOpening && activeBuffer() >= 0 ? point.balance - point.salaryHeld - activeBuffer() : null
 const gapLabel = (gap) => gap == null ? 'Prognostizierter Kontostand'
   : gap === 0 ? 'Puffer genau erreicht' : euro(Math.abs(gap)) + (gap > 0 ? ' über' : ' unter') + ' dem Puffer'
 function planLabel(left) {
@@ -139,14 +144,15 @@ function openingNote(opening) {
 function planSummary(past) {
   const amount = total(d.plan)
   const needed = deficit(d.budgetOpening)
-  const left = d.plan.income - amount - needed
+  const left = d.plan.income - amount - needed - topUp()
   return h`<div class="${past ? 'pair' : 'spread wrap'}">
     <span>Verplant<b>${euro(amount)}</b></span>
     <span>${planLabel(left)}<b class="${left < 0 ? 'negative' : ''}">${euro(left)}</b></span>
   </div>
   ${needed > 0 && h`<small>Für das Minus zu Beginn sind zusätzlich ${euro(needed)} abgezogen${d.budgetOpening.estimated && ' (zurückgerechnet)'}.</small>`}
+  ${topUp() > 0 && h`<small>${euro(topUp())} zum Auffüllen des Sicherheitspuffers berücksichtigt.</small>`}
   ${!d.budgetOpening && h`<small>${openingNote(null)}</small>`}
-  ${!past && bar(amount + needed, d.plan.income, 'green')}`
+  ${!past && bar(amount + needed + topUp(), d.plan.income, 'green')}`
 }
 const salaryLabel = (date) => 'Gehalt für ' + monthName(monthMove(date.slice(0, 7), 1))
 const stamp = () =>
@@ -206,10 +212,7 @@ function planRows(preview) {
 function ledgerTotals() {
   const rows = budgetRows()
   const fixed = rows.filter((x) => x.costKey)
-  const income = sum(rows.filter((x) => x.incomeType && x.incomeGroup !== 'excluded'), (x) => x.cents)
-  const saving = new Set(d.goals.filter((g) => g.kind !== 'reserve').map((g) => g.id))
-  const saved = sum(d.movements.filter((m) => inBudget(m) && saving.has(m.goal)), (m) => m.cents)
-  return { fixed, paid: sum(fixed, (x) => -x.cents), income, saved }
+  return { fixed, paid: sum(fixed, (x) => -x.cents) }
 }
 const statusIcon = (done) =>
   done ? h`<span class="tick">${icon('check', 16)}</span>` : h`<span class="pill orange">offen</span>`
@@ -511,7 +514,7 @@ function forecastCard(chart) {
       <p>Das erwartete Gehalt steht noch aus. Nach dem Eingang berechnen wir das neue Zeitraumende.</p>
       ${btn('go', 'Prognose bis Monatsende', 'secondary', 'forecast')}
     </article>`
-  const gap = opening ? null : bufferGap(last)
+  const gap = opening && !d.safetyBuffer ? null : bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const accounts = household()
   const stale = accounts.filter((a) => a.asof !== d.today)
@@ -519,7 +522,7 @@ function forecastCard(chart) {
   const warning = firstMinus >= 0
   const status = opening && firstMinus === 0 ? 'Startsaldo im Minus' : warning
     ? subject + (firstMinus ? ' am ' + short(balances[firstMinus].date) + ' erstmals im Minus' : ' bereits im Minus')
-    : opening ? 'Vorschau bis ' + short(last.date) : gapLabel(gap)
+    : opening && !d.safetyBuffer ? 'Vorschau bis ' + short(last.date) : gapLabel(gap)
   const missingSalary = opening && d.income.sources.some((s) => s.kind === 'salary' && s.status === 'suggested' &&
     s.due <= last.date && (!s.endDate || s.endDate >= points[0].date))
   const caution = missingSalary || gap < 0
@@ -542,7 +545,8 @@ function forecastCard(chart) {
             'Variable Ausgaben ' + euro(v) + ' · Berechnung anzeigen')
         : h`<div class="line">${label}</div>`
     })}</div>
-    ${last.salaryHeld > 0 && gap != null && h`<small>Nach Abzug von ${euro(last.salaryHeld)} ${salaryLabel(last.date)} bleiben ${euro(last.balance - last.salaryHeld)} für den Vergleich mit dem Puffer.</small>`}
+    ${d.safetyBuffer > 0 ? h`<small>Nach Reservierungen bleiben ${euro(afterReservations(last))} am ${long(last.date)}. Dein Sicherheitspuffer beträgt ${euro(d.safetyBuffer)}.</small>`
+      : last.salaryHeld > 0 && gap != null && h`<small>Nach Abzug von ${euro(last.salaryHeld)} ${salaryLabel(last.date)} bleiben ${euro(last.balance - last.salaryHeld)} für den Vergleich mit dem Puffer.</small>`}
     ${stale.length > 0 && btn('balances', h`${icon('calendar-clock', 17)}${stale.length === 1 ? (stale[0].asof ? 'Saldo vom ' + long(stale[0].asof) : 'Saldo ohne Stichtag') : stale.length + ' Kontostände prüfen'} · Details`, 'textbtn')}
   </article>`
 }
@@ -564,8 +568,8 @@ function allowanceSteps({ left, pending = 0, days, usable, ceiling }) {
     ${pending > 0 && field('Für offene Zahlungen reserviert', -pending)}
     ${field(pending ? 'Für Einkäufe im Plan übrig' : 'Im Budget übrig', remaining)}
     ${days > 0 && usable < remaining && h`<div class="coverageGap">
-      ${field('Davon nicht durch das Konto gedeckt', usable - remaining)}
-      <small>${ceiling < 0 ? 'Es fehlen ' + euro(-ceiling) + ' für die geplanten Zahlungen.' :
+      ${field(d.safetyBuffer ? 'Nach Abzügen nicht verfügbar' : 'Davon nicht durch das Konto gedeckt', usable - remaining)}
+      <small>${ceiling < 0 ? 'Es fehlen ' + euro(-ceiling) + ' für die geplanten Zahlungen' + (d.safetyBuffer ? ' und den Puffer.' : '.') :
         'Nach allen geplanten Kontobewegungen bleiben für Einkäufe nur ' + euro(usable) + '.'}</small>
     </div>`}
     ${remaining < 0 && h`<small class="negative">${euro(-remaining)} über Plan</small>`}
@@ -584,11 +588,12 @@ actions.allowanceDetails = () => {
     </div>`
     const salary = d.income.salaryHeld
     const virtual = d.forecast.openingReserved - salary
-    const payments = d.balance - d.forecast.openingReserved - ceiling
+    const payments = d.balance - d.forecast.openingReserved - d.safetyBuffer - ceiling
     return h`<div>
       ${row('Kontostand Haushalt', d.balance)}
       ${salary > 0 && row(salaryLabel(d.today), -salary)}
       ${virtual > 0 && row('Virtuell reserviert', -virtual)}
+      ${d.safetyBuffer > 0 && row('Sicherheitspuffer', -d.safetyBuffer)}
       ${payments > 0 && row('Für offene Zahlungen', -payments)}
       ${row('Nach Abzügen', ceiling)}
       <small>Ohne Gehaltstermin rechnen wir bis Monatsende mit bestätigten Zahlungen.</small>
@@ -832,9 +837,12 @@ pages.home = () => {
     ${title('Übersicht', h`${info.demo && h`<small class="stamp">${stamp()}</small>`}${budgetPicker()}`)}
     ${budgetUpdateBanner()}
     ${watchBanner()}
+    ${!past && reminderBanner()}
     ${!d.accounts.length && h`<article class="emptyIntro"><h2>Dein erstes Konto</h2><p>Importiere deine Umsätze per CSV oder erfasse Buchungen von Hand.</p><div class="line wrap">${btn('csv', 'CSV importieren', 'primary')}${btn('account', 'Konto anlegen', 'secondary')}</div></article>`}
     ${past ? h`<div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}${btn('balances', h`${icon('landmark', 16)} Letzte Kontostände`, 'textbtn')}</div>` : metrics(available, chart.points.at(-1))}
     ${!past && paydayCard()}
+    ${!past && household().length > 0 && householdSummary()}
+    ${!past && costChangeBanner()}
     <div class="homegrid">
       ${
         past
@@ -845,13 +853,8 @@ pages.home = () => {
       }
       ${
         past
-          ? h`<article class="forecast">${header('Monatsvergleich', btn('showEntries', 'Umsätze', 'secondary', 'budget'))}${periodLabel()}
-          ${[
-            ['Einnahmen', totals.income],
-            ['Fixkosten', totals.paid],
-            ['Alltagsausgaben', sum(Object.values(d.spending))],
-            ['Gespart', totals.saved],
-          ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
+          ? h`<article class="forecast">${header('Monatsvergleich', btn('showEntries', 'Umsätze', 'secondary', 'budget'))}
+          ${d.monthlyReviews.at(-1).count ? reviewBody(d.monthlyReviews.at(-1)) : empty('Keine Buchungen in diesem Zeitraum.')}</article>`
           : forecastCard(chart)
       }
       ${planCard()}
@@ -905,7 +908,9 @@ function forecastSummary(chart) {
       <div class="row spread">Virtuelle Reservierungen <b>${euro(virtual)}</b></div>
       ${last.salaryHeld > 0 && h`<div class="row spread">${salaryLabel(last.date)} <b>${euro(last.salaryHeld)}</b></div>`}
       <div class="row spread">Nach Reservierungen <b class="${after < 0 ? 'negative' : ''}">${euro(after)}</b></div>
-      ${!opening && d.activeOpening && h`<div class="row spread">${buffer < 0 ? 'Fehlbetrag im Monatsplan' : 'Puffer aus unverplantem Einkommen'} <b class="${buffer < 0 ? 'negative' : ''}">${euro(buffer)}</b></div>
+      ${d.safetyBuffer > 0 && h`<div class="row spread">Sicherheitspuffer <b>${euro(d.safetyBuffer)}</b></div>
+        <div class="row spread">Abstand zum Mindestbetrag <b class="${after < d.safetyBuffer ? 'negative' : ''}">${euro(after - d.safetyBuffer)}</b></div>`}
+      ${!opening && d.activeOpening && h`<div class="row spread">${buffer < 0 ? 'Fehlbetrag im Monatsplan' : d.safetyBuffer ? 'Unverplantes Einkommen' : 'Puffer aus unverplantem Einkommen'} <b class="${buffer < 0 ? 'negative' : ''}">${euro(buffer)}</b></div>
         <small>${deficit(d.activeOpening) > 0 && 'Das Minus zu Beginn von ' + euro(deficit(d.activeOpening)) + ' ist im Plan berücksichtigt. '}Die Prognose rechnet ab dem aktuellen Kontostand.</small>`}
       ${forecastBudget(chart)}
       ${opening ? h`<small>Der Startsaldo gilt vor den ersten Buchungen. Die Prognose berücksichtigt bestätigte Zahlungstermine und Sparraten.</small>` : scenarioButton()}
@@ -1431,11 +1436,12 @@ pages.budget = (limitKeys) => {
           : 'Grundbetrag ' + euro(base)
       }
       const needed = deficit(d.budgetOpening)
-      const left = income - amount - needed
+      const left = income - amount - needed - topUp()
       $('#budgetSummary').innerHTML =
         h`<h2>Dein Budget im Überblick</h2><div class="row spread">Einnahmen<b>${euro(income)}</b></div><div class="row spread">Verplant<b>${euro(amount)}</b></div>
           ${bills > 0 && h`<small>Fällige Zahlungen im Zeitraum · ${euro(bills)}</small>`}
           ${needed > 0 && h`<div class="row spread">Ausgleich des Startminus<b>${euro(-needed)}</b></div>`}
+          ${topUp() > 0 && h`<div class="row spread">Sicherheitspuffer auffüllen<b>${euro(-topUp())}</b></div>`}
           <div class="spread wrap"><b>${planLabel(left)}</b><strong class="big">${euro(left)}</strong></div>
           <small>${openingNote(d.budgetOpening)}</small>`
     } catch {

@@ -1,0 +1,159 @@
+blueprint:
+  name: Talerhörnchen · Kündigungsfristen
+  description: >-
+    Empfängt Kündigungsfristen nur aus dem lokalen Netz und trägt sie ganztägig
+    in den hier festgelegten Kalender ein. Prüft vorhandene Termine und meldet das
+    Ergebnis in Home Assistant. Verwende eine eigene, geheime ID pro Automation.
+  domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    calendar:
+      name: Zielkalender
+      description: Wähle einen beschreibbaren Kalender, z. B. einen lokalen Kalender.
+      selector:
+        entity:
+          filter:
+            - domain: calendar
+    webhook_id:
+      name: Geheime Webhook-ID
+      description: >-
+        Kopiere die ID aus Talerhörnchen unter Einstellungen → Home-Assistant-Kalender.
+        Halte die ID geheim. Sie steht auch in der Konfiguration dieser Automation.
+      selector:
+        text:
+          type: password
+
+# Serialize the lookup and creation even if the same request is sent twice.
+mode: queued
+max: 10
+trace:
+  stored_traces: 0
+
+triggers:
+  - trigger: webhook
+    webhook_id: !input webhook_id
+    local_only: true
+    allowed_methods:
+      - POST
+
+variables:
+  target_calendar: !input calendar
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.platform == 'webhook' and trigger.json is defined
+         and trigger.json is mapping and trigger.json.get('version') == 1
+         and trigger.json.get('kind') in ['test', 'deadline'] }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: >-
+          {{ not has_value(target_calendar) or
+             not (state_attr(target_calendar, 'supported_features') | int(0) | bitwise_and(1)) }}
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: talerhoernchen_kalender
+          title: Talerhörnchen · Kalender prüfen
+          message: Der gewählte Kalender ist nicht verfügbar oder erlaubt keine neuen Termine.
+      - stop: Kein beschreibbarer Kalender
+
+  - if: "{{ trigger.json.kind == 'test' }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: talerhoernchen_kalender
+          title: Talerhörnchen · Verbindung bestätigt
+          message: >-
+            Test um {{ now().strftime('%H:%M:%S') }} empfangen.
+            Der ausgewählte Kalender unterstützt neue Termine. Es wurde kein Termin angelegt.
+      - stop: Verbindung geprüft
+
+  # No target, service name or template comes from the request.
+  - condition: template
+    value_template: >-
+      {% set p = trigger.json %}
+      {{ p.provider is string and 0 < (p.provider | trim | length) <= 100
+         and p.reference is string and p.reference | regex_match('^[a-f0-9]{12}$')
+         and p.deadline is string and p.deadline | regex_match('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+         and strptime(p.deadline, '%Y-%m-%d', none) is not none
+         and now().date().isoformat() <= p.deadline <= '2200-12-31'
+         and p.reminder is string and (p.reminder == '' or (
+              p.reminder | regex_match('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              and strptime(p.reminder, '%Y-%m-%d', none) is not none
+              and now().date().isoformat() <= p.reminder < p.deadline)) }}
+  - variables:
+      dates: "{{ [trigger.json.deadline] + ([trigger.json.reminder] if trigger.json.reminder else []) }}"
+  - repeat:
+      for_each: "{{ dates }}"
+      sequence:
+        - variables:
+            title: "{{ 'Kündigungsfrist' if repeat.first else 'Kündigung prüfen' }}"
+            marker: "Talerhörnchen · {{ trigger.json.reference }} · {{ title }} {{ trigger.json.deadline }}"
+            tomorrow: "{{ (strptime(repeat.item, '%Y-%m-%d') + timedelta(days=1)).date().isoformat() }}"
+            agenda: {}
+        - action: calendar.get_events
+          continue_on_error: true
+          target:
+            entity_id: !input calendar
+          data:
+            start_date_time: "{{ repeat.item }} 00:00:00"
+            end_date_time: "{{ tomorrow }} 00:00:00"
+          response_variable: agenda
+        - if: "{{ agenda is not mapping or target_calendar not in agenda or agenda[target_calendar].events is not defined }}"
+          then:
+            - action: persistent_notification.create
+              data:
+                notification_id: talerhoernchen_kalender
+                title: Talerhörnchen · Kalender prüfen
+                message: Termine konnten nicht gelesen werden. Bitte prüfe den Kalender und sende die Frist erneut.
+            - stop: Duplikatprüfung nicht möglich
+        - if: >-
+            {{ not (agenda[target_calendar].events
+                    | selectattr('description', 'defined') | selectattr('description', 'search', marker) | list) }}
+          then:
+            - action: calendar.create_event
+              continue_on_error: true
+              target:
+                entity_id: !input calendar
+              data:
+                summary: "{{ title }} · {{ trigger.json.provider | trim }}"
+                description: |-
+                  Kündigen bis {{ strptime(trigger.json.deadline, '%Y-%m-%d').strftime('%d.%m.%Y') }}
+                  {{ marker }}
+                start_date: "{{ repeat.item }}"
+                end_date: "{{ tomorrow }}"
+            - variables:
+                check_events: {}
+            - action: calendar.get_events
+              continue_on_error: true
+              target:
+                entity_id: !input calendar
+              data:
+                start_date_time: "{{ repeat.item }} 00:00:00"
+                end_date_time: "{{ tomorrow }} 00:00:00"
+              response_variable: check_events
+            - if: >-
+                {{ check_events is not mapping or target_calendar not in check_events
+                   or not (check_events[target_calendar].events | default([])
+                           | selectattr('description', 'defined') | selectattr('description', 'search', marker) | list) }}
+              then:
+                - action: persistent_notification.create
+                  data:
+                    notification_id: talerhoernchen_kalender
+                    title: Talerhörnchen · Eintrag prüfen
+                    message: >-
+                      Der Eintrag für den {{ strptime(repeat.item, '%Y-%m-%d').strftime('%d.%m.%Y') }}
+                      konnte nicht bestätigt werden. Bitte kontrolliere die Termine im Kalender.
+                - stop: Eintrag nicht bestätigt
+
+  - action: persistent_notification.create
+    data:
+      notification_id: talerhoernchen_kalender
+      title: Talerhörnchen · Kalender bestätigt
+      message: >-
+        {{ 'Beide Termine sind' if dates | length == 2 else 'Der Fristtermin ist' }}
+        im ausgewählten Kalender vorhanden. Geprüft um {{ now().strftime('%H:%M:%S') }}.

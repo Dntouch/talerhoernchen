@@ -2,13 +2,21 @@
 
 Haushaltsbudget, Fixkosten, Sparziele und Kontoprognose in Home Assistant. Die deutschsprachige Oberfläche ist für Handy und Rechner ausgelegt. Händler und Kategorien werden lokal zugeordnet.
 
-**Experimentelle Version 0.5.41** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
+**Experimentelle Version 0.5.42** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
 
 Home Assistant lädt das passende Image für `amd64` oder `aarch64`.
 
 Beim Öffnen des Tresors kannst du das Passwort auf dem Handy automatisch ausfüllen lassen. In kompatiblen Browsern über HTTPS kannst du zusätzlich unter **Einstellungen → Tresorsicherheit** einen [Passkey einrichten](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/DOCS.md#mit-passkey-entsperren). Die eingebettete Ansicht der Home-Assistant-Apps unterstützt das derzeit nur eingeschränkt.
 
 In der **Übersicht** siehst du, wie viel du bis zum nächsten Hauptgehalt noch ausgeben kannst. Talerhörnchen wählt automatisch das höchste regelmäßige Gehalt und berücksichtigt weitere Gehälter und Kindergeld. Unter **Einstellungen → Zeitraum für Ausgaben** kannst du auch ein bestimmtes Gehalt, den jeweils nächsten Gehaltseingang oder den Kalendermonat wählen.
+
+Klappe direkt in der Übersicht den **Monatsrückblick** auf. Er zeigt, wie viel auf den Haushaltskonten geblieben ist und wie viel du auf Sparkonten überwiesen hast. Unter **Sicherheitspuffer** kannst du einen Mindestbetrag für alle Haushaltskonten zusammen festlegen. Vor dem Speichern siehst du, wie sich dein Tagesbudget verändert.
+
+Unter **Übersicht** und **Fixkosten** siehst du, wenn eine regelmäßige Abbuchung um mindestens 0,50 € steigt oder sinkt. Vergleiche die Abbuchungen und sieh dir die möglichen Mehrkosten oder Ersparnisse pro Jahr an. Du kannst die neue Rate für die Prognose bestätigen oder den Hinweis ausblenden.
+
+Unter **Fixkosten → Kündigungserinnerung** trägst du den letzten Kündigungstag und den Vorlauf ein. Über **Einstellungen → Home-Assistant-Kalender** kannst du im persönlichen Modus einen [Blueprint einrichten](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/DOCS.md#in-den-home-assistant-kalender-eintragen). Du wählst den Kalender einmal in der Automation und entscheidest bei jeder Frist, ob du sie übertragen möchtest. Der Webhook nimmt nur lokale Anfragen an. Talerhörnchen benötigt keine Administratorrechte.
+
+Die **Sparvorschläge** in der Übersicht und unter **Sparen** zeigen dir regelmäßige Ausgaben, gestiegene Alltagskosten und wiederkehrendes Restbudget. Du entscheidest, ob du etwas ändern möchtest.
 
 Die **Kontoprognose** zeigt dein Restbudget als Hauptlinie. Die gestrichelte Linie zeigt die Schätzung. Tippe auf **Variable Ausgaben**, um die Beträge je Kategorie zu vergleichen. Sie wertet bis zu 36 Monate Buchungen aus und passt die Berechnung je Kategorie an frühere Prognosefehler an. Importierte Monate zählen sofort. Der Lernstand bleibt im verschlüsselten Tresor erhalten. Bei Korrekturen rechnet die App die betroffenen Monatstests neu. Unter **Umsätze** kannst du Käufe als **Einmalige Sonderausgabe** markieren. Die Prognose vergleicht ihre Schätzungen nach 7, 30 und 90 Tagen mit den erfassten Kontoständen.
 

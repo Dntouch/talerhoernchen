@@ -1,3 +1,4 @@
+import { dueReminders, reminderBanner } from './cancellations.js'
 import {
   h,
   actions,
@@ -32,13 +33,15 @@ const openAlerts = () => d.entries.filter((r) => r.watchAlert)
 const countText = (n) => (n === 1 ? '1 offene Warnung' : n + ' offene Warnungen')
 
 export function watchBell() {
-  const count = openAlerts().length
+  const alerts = openAlerts().length
+  const reminders = dueReminders().length
+  const count = alerts + reminders
   return btn(
     'watches',
     h`${icon('bell')}${count > 0 && h`<span>${count > 99 ? '99+' : count}</span>`}`,
     'square watchBell',
     '',
-    'Umsatzwarnungen' + (count ? ' · ' + countText(count) : ''),
+    reminders ? 'Umsatzwarnungen und Kündigungsfristen · ' + count : 'Umsatzwarnungen' + (alerts ? ' · ' + countText(alerts) : ''),
   )
 }
 
@@ -151,8 +154,9 @@ function showWatches(newCount = 0, message = '') {
       : newCount + ' neue Treffer'
     : countText(alerts.length)
   show(
-    'Umsatzwarnungen',
+    dueReminders().length ? 'Warnungen & Fristen' : 'Umsatzwarnungen',
     h`<div class="stack">
+      ${reminderBanner()}
       ${
         alerts.length > 0 &&
         h`<section>
@@ -166,7 +170,7 @@ function showWatches(newCount = 0, message = '') {
         ${alerts.length > 1 && btn('reviewAll', 'Alle ' + alerts.length + ' als geprüft markieren', 'secondary full', d.sequence)}
       </section>`
       }
-      ${!alerts.length && h`<div class="callout">${icon('circle-check', 18)} Keine offenen Warnungen</div>`}
+      ${!alerts.length && h`<div class="callout">${icon('circle-check', 18)} Keine offenen Umsatzwarnungen</div>`}
       <section>
         <h3>Beobachtungsliste</h3>
         ${d.watches.map(

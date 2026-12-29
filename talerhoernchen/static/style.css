@@ -2503,6 +2503,167 @@ input:invalid:focus {
   }
 }
 
+/* Household overview */
+.householdSummary {
+  margin-bottom: 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.householdSummary,
+.reviewDetails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.summaryButton,
+.tipButton {
+  padding: 12px 18px;
+  min-width: 0;
+  gap: 12px;
+  border-radius: 15px;
+}
+.summaryButton[data-act=safetyBuffer] {
+  grid-column: 2;
+  grid-row: 1;
+  border-left: 1px solid var(--line);
+}
+.tipButton {
+  border-left: 1px solid var(--line);
+  grid-column: 3;
+  grid-row: 1;
+}
+.householdSummary:has(.tipButton) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.savingsLink {
+  margin: -8px 0 12px;
+}
+.savingTip {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.savingTip > small:first-child {
+  color: var(--teal);
+  margin-bottom: 5px;
+  font-weight: 650;
+}
+.savingTip p,
+.savingTip details {
+  font-size: .92rem;
+  margin-block: 9px;
+}
+.savingTip summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.savingTip .textbtn + .textbtn {
+  margin-left: 14px;
+}
+.tipButton:hover,
+.summaryButton:not(.amber):is(:hover, [aria-expanded=true]) {
+  background: #edf8f4;
+  color: var(--teal);
+}
+.summaryButton[aria-expanded=true] > .icon {
+  transform: rotate(180deg);
+}
+.summaryButton > b {
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+  max-width: 42%;
+}
+.summaryButton .positive {
+  color: var(--teal);
+}
+#reviewPanel,
+#safetyPanel {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding: 18px;
+}
+#reviewPanel > label {
+  max-width: 330px;
+  margin-bottom: 14px;
+}
+.reviewDetails {
+  gap: 16px 32px;
+  align-items: start;
+}
+.reviewDetails > *,
+.reviewDetails input,
+#reviewPanel select {
+  min-width: 0;
+  max-width: 100%;
+}
+.reviewLine {
+  padding-block: 6px;
+  gap: 2px 10px;
+}
+.reviewLine b {
+  margin-left: auto;
+}
+.accountChange {
+  border-top: 1px solid var(--line);
+  font-weight: 620;
+}
+.reviewTotal {
+  padding: 11px 12px;
+  border-radius: 10px;
+  font-weight: 660;
+}
+.reviewTotal:not(.amber) {
+  background: var(--mint);
+  color: var(--teal);
+}
+.reviewHints {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.reviewHints > :first-child {
+  margin-top: 0;
+}
+.reviewHints small + small {
+  margin-top: 6px;
+}
+@media (max-width: 960px) {
+  .householdSummary:has(.tipButton) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tipButton,
+  .householdSummary:has(.tipButton) .summaryButton[data-act=safetyBuffer] {
+    grid-column: auto;
+    grid-row: auto;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 740px) {
+  .householdSummary, .reviewDetails {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .summaryButton, .tipButton {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .summaryButton[data-act=safetyBuffer] {
+    grid-column: auto;
+    grid-row: auto;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  #reviewPanel, #safetyPanel {
+    padding: 12px;
+  }
+}
+@media (max-width: 379px) {
+  .summaryButton .dot, .tipButton .dot {
+    display: none;
+  }
+}
+
 /* Current balances and the three monthly planning figures */
 .metrics {
   display: grid;
@@ -2865,6 +3026,67 @@ input:invalid:focus {
 }
 .watchFields .field {
   margin-top: 10px;
+}
+.costChangeBanner,
+.deadlineBanner {
+  margin-bottom: 16px;
+  border: 1px solid #e9c786;
+}
+.costChangeBanner.callout {
+  border-color: #9bd8b5;
+}
+.costChangeBanner small,
+.deadlineBanner small,
+.deadlineInfo small {
+  color: inherit;
+}
+.deadlineInfo small {
+  margin-top: 5px;
+}
+.calendarSend small {
+  margin-top: 9px;
+}
+.calendarFile {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.calendarHelp {
+  overflow-wrap: anywhere;
+  font-size: .92rem;
+}
+.calendarHelp summary {
+  cursor: pointer;
+  font-weight: 630;
+}
+.calendarHelp input,
+#webhookId {
+  min-width: 0;
+  width: 100%;
+}
+.stack > .deadlineBanner {
+  margin-bottom: 0;
+}
+.costChangeBanner > b,
+.costChangeItem > b:last-of-type {
+  max-width: 39%;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.costChangeImpact {
+  display: grid;
+}
+.costChangePurpose {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.costChangeImpact strong {
+  font-size: 1.2rem;
 }
 .watchBanner,
 .watchReview {

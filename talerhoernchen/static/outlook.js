@@ -3,6 +3,7 @@ import {
   select, short, show, sum,
 } from './core.js'
 import { household } from './balances.js'
+import { forecastLow } from './household-summary.js'
 
 // Known debits follow their source account. Give the user a single, visible
 // assumption for amounts without an account, keeping the household sum exact.
@@ -126,6 +127,7 @@ actions.whatIf = () => {
     const last = points.at(-1)
     const path = accountsAt(points, everyday).find((p) => p.account.id === account)
     const after = path.low.value - amount
+    const low = forecastLow(points)
     const { usable, days, daily } = d.allowance
     let perDay = days ? Math.floor((usable - amount) / days) : 0
     if (days && d.payday) {
@@ -140,6 +142,8 @@ actions.whatIf = () => {
       ${days ? row('Pro Tag', daily, Math.max(0, perDay)) : note('Gehalt noch offen. Das Tagesbudget ist unbekannt.')}
       ${row('Prognose ' + short(last.date), path.values.at(-1).value)}
       ${accounts.length > 1 && row('Haushalt ' + short(last.date), last.balance)}
+      ${d.safetyBuffer > 0 && row('Abstand zum Sicherheitspuffer am ' + short(low.date), low.value - d.safetyBuffer)}
+      ${d.safetyBuffer > 0 && low.value - amount < d.safetyBuffer && note('Der Haushalt liegt nach dem Kauf am ' + long(low.date) + ' voraussichtlich ' + euro(d.safetyBuffer - low.value + amount) + ' unter dem Sicherheitspuffer.', 'amber')}
       ${after < 0 && note('Tiefstand auf ' + path.account.name + ' am ' + short(path.low.date) + ' · ' + euro(after), 'amber')}`
   }
   f.oninput = update

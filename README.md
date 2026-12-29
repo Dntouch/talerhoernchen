@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.41 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.42 · experimentell.** Talerhörnchen wird bereits unter Home Assistant OS getestet. Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf steht noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -30,6 +30,10 @@ Der [FinTS-Abruf](talerhoernchen/DOCS.md#fints-abruf) ist vorerst gesperrt, weil
 - [**Kauf durchrechnen**](docs/kauf-durchrechnen.png) zeigt, was ein Ausflug für 200 € im Dezember ändert. Unter [**Budget → Restbudget**](docs/restbudget.png) kannst du die fehlenden 80 € einmalig von Mobilität zu Freizeit verschieben. Am Monatsende bleibt der Rest [standardmäßig frei](talerhoernchen/DOCS.md#restbudget-je-kategorie).
 - Öffne unter **Umsätze** die Rate über 350 € beim Autohaus und wähle [**Kredit oder Karte zuordnen**](talerhoernchen/DOCS.md#kreditrate-zuordnen). Bei 10.000 € Restschuld und 6 % Sollzins siehst du unter **Kontostand** nach der ersten Rate [eine geschätzte Restschuld von 9.700 €](docs/autokredit.png).
 - **Übersicht** zeigt am 27. Dezember 2026 noch 370 € Alltagsbudget bei 5.500 € geplantem Nettoeinkommen inklusive Kindergeld. Wenn du die 370 € ausschöpfst, bleiben von 910 € Kontostand nach 40 € Fixkosten und 100 € Sparrate **400 €**. Die Schätzung erwartet für den Alltag 232,15 € und damit **537,85 €** auf dem Konto.
+- Öffne in der Übersicht den [**Monatsrückblick**](talerhoernchen/DOCS.md#monatsrückblick). Im November blieben 903 € auf dem Girokonto und 760 € gingen auf Sparkonten. Unter [**Sicherheitspuffer**](talerhoernchen/DOCS.md#sicherheitspuffer) kannst du für Dezember 500 € als Mindestbetrag einstellen. Dann bleiben 270 € für Einkäufe oder 54 € pro Tag.
+- Bei [**Preisänderungen**](talerhoernchen/DOCS.md#preisänderungen-erkennen) zeigt die Übersicht mögliche Ersparnisse und Mehrkosten getrennt an. Du kannst die Abbuchungen vergleichen und die neue Rate für die Prognose bestätigen.
+- Unter **Fixkosten** kannst du für bestätigte Ausgaben eine [**Kündigungserinnerung**](talerhoernchen/DOCS.md#kündigungserinnerungen) einrichten. Mit dem [Blueprint](talerhoernchen/static/blueprints/kuendigung.yaml) kannst du die Frist und auf Wunsch einen früheren Erinnerungstermin in deinen [Home-Assistant-Kalender](talerhoernchen/DOCS.md#in-den-home-assistant-kalender-eintragen) übernehmen.
+- [**Sparvorschläge**](talerhoernchen/DOCS.md#sparvorschläge) zeigen auffällige Alltagsausgaben, die Jahreskosten regelmäßiger Zahlungen und wiederkehrende Reste im Kategorienbudget.
 - Die [**Kontoprognose**](talerhoernchen/DOCS.md#wie-entsteht-die-kontoprognose) zeigt [Budget und Schätzung nebeneinander](docs/kontoprognose.png). Tippe auf [Variable Ausgaben](docs/variable-ausgaben.png), um die Beträge je Kategorie nachzuvollziehen. Die Schätzung nutzt bis zu 36 Monate Buchungen. Auch ältere Importe zählen sofort. Die App speichert den [Lernstand](talerhoernchen/DOCS.md#wie-lernt-die-prognose-weiter) im verschlüsselten Tresor und verwendet abgeschlossene Monatstests beim nächsten Öffnen wieder. Öffne im **Rücktest der Alltagsausgaben** einen Monat. Die Kategorien mit den größten Abweichungen stehen oben. Unter **Berechnung nach Kategorien** siehst du die Gewichte der einzelnen Methoden und des Plans. Unter **Umsätze** kannst du einen Kauf als **Einmalige Sonderausgabe** markieren.
 - **[Bis zum nächsten Gehalt](talerhoernchen/DOCS.md#bis-zum-nächsten-gehalt)** zeigt in der Demo 770 € für fünf Tage. Die App zieht die offene Internetrechnung und die Sparrate ab. Tippe auf den Betrag, um die Rechnung zu sehen.
 - Der [Budgetzeitraum](talerhoernchen/DOCS.md#budgetzeitraum-und-alltagsbudget) folgt deiner Auswahl unter **Einstellungen → Zeitraum für Ausgaben**. Unter **Umsätze → Ausgabenzeitraum** siehst du die Buchungen vom Beginn dieses Zeitraums bis heute.
@@ -61,6 +65,8 @@ Setze `demo` auf `false` und starte die App neu. Richte den Tresor ein und wähl
 Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#umsätze-per-csv)
 
 Der [automatische Kontoabgleich](talerhoernchen/DOCS.md#automatischer-kontoabgleich) prüft je Konto, ob die Buchungen zwischen zwei Stichtagen zum neuen Saldo passen. Offene Differenzen siehst du in der CSV-Vorschau und unter **Übersicht → Kontostand**.
+
+Unter **Einstellungen → Home-Assistant-Kalender** richtest du die freiwillige Kalenderübergabe ein. Talerhörnchen braucht dafür keine Administratorrechte. Der [lokale Webhook](https://www.home-assistant.io/triggers/webhook/) akzeptiert keine Aufrufe über Nabu Casa. Die Automation prüft vorhandene Termine im gewählten Kalender und bestätigt das Ergebnis in Home Assistant.
 
 [Importvorschau auf dem Handy](docs/csv-mobil.png)
 
@@ -102,3 +108,5 @@ Starte nur einen Prozess pro Tresordatei. Der lokale Tresor und der Tresor in Ho
 ```
 
 Die Tests ersetzen den Bankclient durch eine Attrappe. Der Browser prüft Demo und temporären Tresor unter URL-Präfixen und blockiert externe Seitenaufrufe. Mit `CHROMIUM` lässt sich eine vorhandene Browserdatei angeben. `SCREENSHOTS` legt optional einen Ausgabeordner fest. Die [lokal mitgelieferten Ressourcen](talerhoernchen/THIRD_PARTY.md) benötigen zur Laufzeit keine externen Dienste.
+
+Optional prüft `python tests/ha_blueprint.py` den Blueprint mit einem temporären lokalen Kalender in Home Assistant Core. Verwende dafür eine separate Python-3.14-Umgebung mit `homeassistant==2026.12.4` und `ical==14.3.1`. Der Test simuliert lokale, externe und Cloud-Anfragen im Prozess und benötigt keinen Zugang zu einer bestehenden Installation.

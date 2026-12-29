@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.5.42
+
+- Der **Monatsrückblick** in der Übersicht zeigt dir, wie viel auf den Haushaltskonten geblieben ist und wie viel du auf Sparkonten überwiesen hast. Mit dem **Sicherheitspuffer** legst du fest, welcher Betrag auf den Haushaltskonten bleiben soll. Vor dem Speichern siehst du die Auswirkung auf dein Tagesbudget.
+- Bei regelmäßigen Abbuchungen weist Talerhörnchen auf **Preiserhöhungen und Preissenkungen** ab 0,50 € hin. Vergleiche die Buchungen und die mögliche Veränderung pro Jahr. Du entscheidest, ob du die neue Rate bestätigst.
+- Unter **Fixkosten** kannst du **Kündigungserinnerungen** mit Vorlauf einrichten. Über die Kalenderdatei oder den [lokalen Blueprint für Home Assistant](DOCS.md#in-den-home-assistant-kalender-eintragen) übernimmst du Termine auf Wunsch in deinen Kalender. Talerhörnchen braucht dafür keine Administratorrechte.
+- **Sparvorschläge** in der Übersicht und unter **Sparen** zeigen dir regelmäßige Ausgaben, gestiegene Alltagskosten und wiederkehrendes Restbudget.
+- 32 neue Händlerlogos und zusätzliche Erkennungsregeln helfen dir, auch gekürzte Buchungstexte zuzuordnen.
+
 ## 0.5.41
 
 - Der **Kontoabgleich** behält den letzten datierten Banksaldo aus älteren Tresoren auch bei manuellen Buchungen oder beim CSV-Import mit **Bisherigen Saldo behalten**. Hat sich der Kontostand seit dem letzten Abgleich geändert, zeigt die App an, dass ein neuer Saldo nötig ist.

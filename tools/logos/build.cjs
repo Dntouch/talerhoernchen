@@ -44,13 +44,21 @@ async function build() {
         #allego, #backwerk, #berlyn, #bufkes, #comet, #debeka, #defretpot, #hansemerkur,
         #houseofu, #immergruen, #landal, #mars, #obelink, #orderyoyo, #princenkeet,
         #senec, #spangenberg, #stettler, #tibber, #vreehorst { border-radius: 24px; }
-        #easynews, #lichtburg, #perfunctio, #residenz { border-radius: 24px; background: #192435; }
+        #diesued, #ming, #myminifactory, #strauss { border-radius: 24px; }
+        #easynews, #lichtburg, #perfunctio, #premiumkino, #residenz { border-radius: 24px; background: #192435; }
         #perfunctio { background: #342d6d; }
         #easynews { background: #3467db; }
-        #easynews img, #lichtburg img, #perfunctio img, #residenz img { width: 100px; }
+        #easynews img, #lichtburg img, #perfunctio img, #premiumkino img, #residenz img { width: 100px; }
         #praxisterai { background: #b82181; border-radius: 24px; }
         #praxisterai img { height: 112px; }
         /* Use the compact mark from horizontal logos. */
+        #bartz img { width: 108px; object-fit: cover; object-position: 7.3% center; }
+        #fairparken img, #kaiserberg img { object-fit: cover; object-position: left; }
+        #fairparken img { height: 92px; }
+        #helios img { width: 82px; object-fit: cover; object-position: left; }
+        #hirschvoerde img { clip-path: polygon(0 0, 100% 0, 83% 100%, 0 100%); }
+        #hubertusvoerde img { height: 200px; object-fit: cover; object-position: 84.4% top;
+                              margin-block: -12px -76px; clip-path: circle(55px at 56px 68px); }
         #galeria img, #jdsports img, #haftpflichtkasse img,
         #eisprinzessin img, #maseizik img { object-fit: cover; object-position: left; }
         #baederservice img { height: 55px; object-fit: cover; object-position: left; }

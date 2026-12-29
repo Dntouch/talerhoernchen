@@ -22,6 +22,7 @@ import dkb_csv
 import demo as sample
 from forecast_cache import Learning
 import forecasting
+import ha_calendar
 import ledger
 import reconciliation
 from product import bundled_id, valid_id
@@ -285,6 +286,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
     # A reset option must not hide an installed vault. Keep local --demo isolated.
     if not local and demo and vault_path.exists():
         demo = False
+    calendar_enabled = not local and not demo
     app = Flask(__name__)
     app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 196608
@@ -337,6 +339,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             idle=IDLE,
             days=days,
             fints=fints,
+            haCalendar=calendar_enabled,
             bundledProduct=bool(image_product),
             keyfile=bool(spec and spec.keyfile),
             passkeyScope=spec.passkey_scope(request.headers.get("X-Remote-User-Id")) if spec else None,
@@ -371,6 +374,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             state.pop("product", None)
         if not demo:
             state["vault"] = active.vault.spec.describe()
+            state["calendarLinked"] = calendar_enabled and bool(updated.get("calendarWebhook"))
             if not state["budgetPeriod"]["offset"] and (report := budget_update.visible(updated, state)):
                 state["budgetUpdate"] = report
         return updated, state
@@ -418,6 +422,19 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                 if action != "status" and not demo:
                     active.expires = time.monotonic() + IDLE
                 current = sample.DAY if demo else ledger.today()
+                if action in ("calendar-webhook", "calendar-test", "ha-calendar-export"):
+                    if not calendar_enabled:
+                        return jsonify(error="Kalenderzugriff ist nur in Home Assistant verfügbar."), 403
+                    if action == "calendar-test":
+                        ha_calendar.send(active.vault.data, {"version": 1, "kind": "test"})
+                        return jsonify(sent=True)
+                    updated = deepcopy(active.vault.data)
+                    if action == "calendar-webhook":
+                        ha_calendar.configure(updated, fields)
+                    else:
+                        ha_calendar.export(updated, fields, current)
+                    active.save(updated)
+                    return jsonify(sent=True) if action == "ha-calendar-export" else jsonify(ok=True)
                 # Run under the session mutex on the first authenticated data
                 # access. Backup and lock must still work if the update fails.
                 if action not in ("lock", "vault-backup", "vault-rotate", "vault-passkey", "ping", "status"):
@@ -532,6 +549,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     if transfer:
                         return jsonify(ok=True, transfer=transfer)
                 return jsonify(ok=True)
+            except ha_calendar.CalendarError as error:
+                return jsonify(error=str(error)), 502
             except (TypeError, KeyError, AttributeError, IndexError):
                 if action == "state":
                     return jsonify(error="Die Übersicht konnte nicht berechnet werden."), 500
