@@ -382,10 +382,10 @@ class Preview:
         ledger.ingest(
             self.data, key, self.account["balance"], statement.rows, source="csv", added=self.added
         )
+        self.staged = self.data
+        last_day = reconciliation.last_day(self.data, self.account)
         self.file_balance_ok = statement.balance is not None and (
-            not statement.asof or max(self.account.get("asof", ""),
-                                      max(reconciliation.history(self.data, self.account), default=""))
-            <= statement.asof <= self.current
+            not statement.asof or last_day <= statement.asof <= self.current
         )
 
     def checks(self):
@@ -394,6 +394,7 @@ class Preview:
         account = self.account
         points = reconciliation.history(self.data, account)
         rows = reconciliation.postings(self.data, account["id"])
+
         def result(day, balance):
             return reconciliation.assess(reconciliation.with_balance(points, day, balance, s.pending), rows, day)
 
@@ -441,6 +442,10 @@ class Preview:
     def confirm(self, fields):
         if not self.added and not (self.existing and self.statement.rows):
             raise ValueError("Die Datei enthält keine gebuchten Umsätze.")
+        # A failed evaluation may be retried with a different balance option.
+        key = self.account["id"]
+        self.account = self.staged["accounts"][key].copy()
+        self.data = dict(self.staged, accounts=self.staged["accounts"] | {key: self.account})
         mode = fields.get("mode")
         updated = datetime.now(ledger.BERLIN).isoformat()
         if not self.existing:

@@ -187,7 +187,7 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
     data["updated"] = datetime.now(BERLIN).isoformat()
     if source == "fints":
         # A late response can deliver older postings without a newer balance.
-        if not asof or asof >= data["accounts"][account].get("asof", ""):
+        if not asof or asof >= reconciliation.last_day(data, data["accounts"][account]):
             observe_balance(data, account, balance, source, asof, received or data["updated"])
     elif source != "csv":
         data["accounts"][account]["balance"] = number(balance, -(10**12))

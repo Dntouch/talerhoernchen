@@ -14,10 +14,14 @@ def history(data, account):
     # A vault from before the first check may already have a dated bank balance.
     # A running balance updated by adding a local booking is not independent.
     day = account.get("asof")
-    from_csv = account.get("csv", {}).get("imported") == account.get("balanceUpdated") and account.get("csv")
+    from_csv = account.get("balanceUpdated") and account.get("csv", {}).get("imported") == account["balanceUpdated"]
     if day and (account.get("balanceSource") in ("csv", "fints") or from_csv):
         return {day: dict(balance=account["balance"])}
     return {}
+
+
+def last_day(data, account):
+    return max(account.get("asof", ""), max(history(data, account), default=""))
 
 
 def with_balance(points, day, balance, pending=0, *, opening=False):
@@ -130,6 +134,8 @@ def assess(points, rows, asof):
     result["status"] = ("undated" if not asof else "outdated" if newer or asof != dates[-1] else "matched")
     if result["earlier"] or result["latest"]["difference"]:
         result["status"] = "difference"
+    elif result["latest"]["difference"] is None:
+        result["status"] = "pending"
     return result
 
 

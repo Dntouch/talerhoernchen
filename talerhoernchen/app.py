@@ -66,7 +66,7 @@ class Session:
                 self.lock()
 
     def start_period(self, current, view=None, *, learning=None):
-        if self.budget_day == current or self.csv is not None:
+        if self.budget_day == current or self.csv is not None or self.bank_preview is not None:
             return
         if view is None:
             # The midnight tick has no subsequent state_for call to save its work.
@@ -89,14 +89,14 @@ class Session:
                     self.budget_day = None
 
     def save(self, data):
-        self.csv = None
-        if self.bank_preview is not None:
-            self.bank_preview = None
-            self.status = {"stage": "idle"}
         if self.demo:
             self.vault.data = data
         else:
             self.vault.save(data)
+        self.csv = None
+        if self.bank_preview is not None:
+            self.bank_preview = None
+            self.status = {"stage": "idle"}
 
     @staticmethod
     def rolled_snapshot(data, current):
@@ -364,7 +364,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
         tracked = forecasting.track(learning.attach(updated), state, current)
         if importing:
             updated = tracked
-        elif tracked is not updated and active.csv is None:
+        elif tracked is not updated and active.csv is None and active.bank_preview is None:
             active.save(tracked)
             updated = tracked
         if not fints or image_product:

@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from werkzeug.exceptions import Conflict
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 import app
 import bank
@@ -170,6 +172,38 @@ class Dialog(unittest.TestCase):
         with patch.object(bank.time, "sleep"):
             self.assertEqual(bank.approve(client, challenge, notify), "done")
         client.send_tan.assert_called_with(challenge, "")
+
+    def test_discrepancy_requires_confirmation_of_the_current_batch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            session = app.Session(Path(folder) / "test", False, 90)
+            session.vault.open("Nur ein lokales Beispiel", ledger.empty())
+
+            def receive(day, amount, rows):
+                process = session.process = Mock()
+                process.is_alive.return_value = False
+                reader = Mock(__enter__=Mock(), __exit__=Mock(return_value=False))
+                received = day + "T09:10:00+01:00"
+                reader.recv.return_value = ("result", [(ACCOUNT, "budget", amount, rows, day, received)])
+                session.monitor(process, reader, banks.resolve(dict(bank="ing")), None, None)
+                return session.status
+
+            self.assertEqual(receive("2026-12-23", 10000, [])["stage"], "done")
+            rows = [("2026-12-24", "Markt", "Einkauf", -800, "")]
+            first = receive("2026-12-24", 9000, rows)
+            self.assertEqual(first["stage"], "reconcile")
+            self.assertEqual(first["accounts"][0]["check"]["latest"]["difference"], -200)
+            self.assertFalse(session.vault.data["entries"])
+            session.cancel()
+            self.assertIsNone(session.bank_preview)
+            second = receive("2026-12-24", 9000, rows)
+            with self.assertRaises(Conflict):
+                session.select(dict(accept=True, token=first["token"]))
+            self.assertFalse(session.vault.data["entries"])
+            session.select(dict(accept=True, token=second["token"]))
+            self.assertEqual(session.status, dict(stage="done", count=1))
+            self.assertIsNone(session.bank_preview)
+            self.assertEqual(len(session.vault.data["entries"]), 1)
+            self.assertEqual(next(iter(session.vault.data["accounts"].values()))["balance"], 9000)
 
     def test_dialog_only_persists_opted_in_login(self):
         with tempfile.TemporaryDirectory() as folder:

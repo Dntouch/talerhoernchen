@@ -320,6 +320,37 @@ class CSVApiTests(unittest.TestCase):
             "token"
         ]
 
+    def test_reconciliation_preview_cancel_reopen_and_late_posting(self):
+        self.unlock()
+        state = self.post(
+            "csv-import", token=self.upload().json["token"], mode="file", name="Giro", role="budget"
+        ).json["state"]
+        key = state["accounts"][0]["id"]
+        self.assertEqual(state["reconciliations"][key]["status"], "initial")
+        # A lower balance despite no new postings. One debit was missing in the export.
+        raw = ORIGINAL.replace(b"23.12.2026", b"24.12.2026").replace(b"2.035,71", b"1.999,01")
+        preview = self.upload(raw).json
+        self.assertEqual(preview["added"], 0)
+        issue = preview["checks"]["file"]
+        self.assertEqual(issue["latest"]["difference"], -3670)
+        self.assertEqual(issue["latest"]["pending"], 1)
+        self.assertEqual(self.post("csv-cancel", token=preview["token"]).status_code, 200)
+        self.assertEqual(self.post("state").json["reconciliations"], state["reconciliations"])
+        self.post("csv-import", token=self.upload(raw).json["token"], mode="file")
+        self.post("lock")
+        self.client = app.create_app(self.root).test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test").json["token"]
+        saved = self.post("state").json
+        self.assertEqual(saved["reconciliations"][key], issue)
+        self.assertEqual((saved["balance"], len(saved["entries"])), (199901, 2))
+        backfill = self.upload(ORIGINAL + BUY.replace("22.12.", "24.12.").encode()).json
+        self.assertFalse(backfill["fileBalanceOk"])
+        self.assertEqual(backfill["checks"]["keep"]["status"], "matched")
+        fixed = self.post("csv-import", token=backfill["token"], mode="keep").json["state"]
+        self.assertEqual(fixed["reconciliations"][key]["status"], "matched")
+        self.assertEqual((fixed["balance"], len(fixed["entries"])), (199901, 3))
+
     def test_import_only_replays_from_the_backfilled_month_and_saves_once(self):
         self.unlock()
         # Vary prices so the purchases aren't classified as a subscription.
@@ -480,6 +511,9 @@ class CSVApiTests(unittest.TestCase):
             self.assertEqual(self.post("vault-backup").data, snapshot)
         self.assertEqual(self.post("state").json, before)
         self.assertEqual((self.root / "konto.vault").read_bytes(), snapshot)
+        retry = self.post("csv-import", token=preview["token"], mode="keep").json["state"]
+        self.assertEqual(retry["balance"], before["balance"])
+        self.assertEqual(retry["reconciliations"], before["reconciliations"])
 
     def test_protected_and_one_use(self):
         self.assertEqual(self.upload().status_code, 401)

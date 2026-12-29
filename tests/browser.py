@@ -3072,7 +3072,7 @@ def test_bank_steps(page, url, bundled=False):
     page.select_option("#selectAccounts select", "budget")
     page.click("#selectAccounts button[type=submit]")
     if bundled:
-        page.wait_for_selector("#bankCheck:has-text('50,00')")
+        page.wait_for_selector("#bankCheck .balanceCheck > b:has-text('50 € Differenz')")
         page.click("#bankCheck button[type=submit]")
     page.wait_for_selector("#dialog", state="hidden")
     assert replies[0]["bank"] == "sparkasse"

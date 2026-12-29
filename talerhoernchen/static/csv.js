@@ -199,14 +199,14 @@ function preview(p) {
     )
   })
   if (!canSave) return
-  const submitButton = f.querySelector('[type=submit]')
-  const normal = submitButton.textContent
+  const submitLabel = f.querySelector('[type=submit]').lastChild
+  const normal = submitLabel.textContent
   const toggle = () => {
     const mode = f.elements.mode.value
     $('#csvBalance').hidden = f.elements.balance.disabled = mode !== 'manual'
     const { body, warn } = previewCheck(p.checks[mode], mode, inputAmount(f.elements.balance))
     $('#csvCheck').innerHTML = body
-    submitButton.textContent = !p.added && mode === 'keep' ? 'Fertig'
+    submitLabel.textContent = !p.added && mode === 'keep' ? 'Fertig'
       : warn ? 'Trotzdem übernehmen' : p.added ? normal : 'Nur Saldo aktualisieren'
   }
   f.elements.mode.onchange = toggle
