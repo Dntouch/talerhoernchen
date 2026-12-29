@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.34
+
+- Die **Kontoprognose** zeigt mit der durchgezogenen Linie, wie viel auf dem Konto bleibt, wenn du dein Restbudget ausschöpfst. Die blau gestrichelte Linie zeigt die Schätzung anhand deiner bisherigen Ausgaben und Monatslimits. Du siehst auch, wenn nur die Schätzung ins Minus rutscht.
+- Tippe auf **Variable Ausgaben**, um Budget und Schätzung je Kategorie für den gewählten Zeitraum oder einen einzelnen Tag zu vergleichen. Die Details zeigen offene Zahlungen, größere Käufe, die laufende Anpassung und die Vergleichswerte aus früheren Jahren.
+- Der **Rücktest der Alltagsausgaben** vergleicht die Schätzung auch mit dem Median der drei vorherigen Monate und dem gleichen Monat im Vorjahr. Bei den Szenarien siehst du, wie oft die Ausgaben höher oder der Kontostand niedriger als geschätzt war. Die App misst die Abweichungen beider Linien getrennt, sobald passende Kontostände vorliegen.
+- Das **Alltagsbudget** zeigt die Rechnung vom geplanten Budget bis zum verfügbaren Betrag. Offene Zahlungen sind im Rest je Kategorie bereits abgezogen und einzeln aufrufbar. Wenn das Konto weniger deckt, siehst du die Differenz als eigenen Abzug.
+
 ## 0.5.33
 
 - Die **Kontoprognose** vergleicht die Kategorieprognosen mit der Kurzfristprognose über die letzten 3, 6 und 12 Monate. Die genauere Methode bekommt mehr Gewicht. Liegen beide wiederholt zu hoch oder zu niedrig, korrigiert die App die Schätzung der laufenden Ausgaben um bis zu 8 %.

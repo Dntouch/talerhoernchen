@@ -267,7 +267,8 @@ def comparisons(trials, groups, actual):
                 category, short, extras = map(sum, zip(*(r["horizons"][i] for r in inputs)))
                 forecast = adjust.corrected(settings, category, short) + extras
                 observed = sum(values[origin + j * cal.DAY] for values in actual.values() for j in range(n))
-                errors[n].append(forecast - observed)
+                # More spending than expected has the same sign as a balance shortfall.
+                errors[n].append(observed - forecast)
         summary = {k: sum(r[k] for r in details) for k in ("categoryTotal", "baseline", "actual", "predicted", "special")}
         rows.append(dict(month=month, **summary, categories=details, weight=settings["weight"], bias=settings["bias"]))
     return rows, cal.band(errors)
@@ -300,7 +301,9 @@ def sample(rows, current, variable, paydays=None, *, learning=None):
     dates, paid = timeline.window(current)
     live = dates, paid, cache.live_key(timeline, dates, paid)
     profiles = []
-    ages = {(current - day).days for day in dates[-90:] if (current - day).days <= 90}
+    recent = [day for day in dates[-90:] if (current - day).days <= 90]
+    ages = {(current - day).days for day in recent}
+    recent_months = Counter(day.isoformat()[:7] for day in recent)
     divisors = [max(7, sum(age <= window for age in ages)) for window in WINDOWS]
     # Keep whole calendar blocks only. A gap must not turn a missing week
     # into seven days of unusually low spending.
@@ -321,11 +324,15 @@ def sample(rows, current, variable, paydays=None, *, learning=None):
                 for plan in profile["plans"]
             ]
         profiles.append(profile)
+        profile["recentTotals"] = Counter()
         for day, amount in profile["totals"].items():
             age = (current - day).days
+            if age in ages:
+                profile["recentTotals"][day.isoformat()[:7]] += amount
             if (age - 1) // 7 in weekly:
                 weekly[(age - 1) // 7] += amount
-    if stored and learned == stored:
+    # Older snapshots can reuse all fitted months. Only refresh their error summary.
+    if stored and learned == stored and all("shortfalls" in b for b in learning.bands.values()):
         tests, bands = learning.comparisons, learning.bands
     else:
         tests, bands = comparisons(timeline.tests, learned, actual) if learned else ([], {})
@@ -334,8 +341,18 @@ def sample(rows, current, variable, paydays=None, *, learning=None):
             learning.comparisons = tests
             learning.bands = bands
     excluded.sort(key=lambda r: r["date"], reverse=True)
+    # Compare like calendar months, including the early months before the
+    # first test. Months without a statement remain absent, not zero.
+    monthly_actuals = {m.isoformat()[:7]: 0 for m in timeline.complete}
+    for outcomes in actual.values():
+        for day, amount in outcomes.items():
+            month = day.isoformat()[:7]
+            if month in monthly_actuals:
+                monthly_actuals[month] += amount
     return dict(asOf=current.isoformat(), calibration=adjust.calibration(tests, current.isoformat()[:7]),
-                days=len(dates), recentDays=len(ages), divisors=divisors, complete=len(timeline.complete),
+                days=len(dates), recentDays=len(ages), recentMonths=recent_months,
+                monthlyActuals=monthly_actuals,
+                divisors=divisors, complete=len(timeline.complete),
                 start=timeline.start.isoformat(), gaps=timeline.gaps, profiles=profiles, paid=paid,
                 excluded=excluded, weeks=len(weekly), comparisons=tests, bands=bands.copy(),
                 deviation=round(stdev(weekly.values())) if len(weekly) >= 2 and any(weekly.values()) else None)
@@ -360,7 +377,7 @@ def estimate(history, limits, scheduled, month, bucket):
         extra = large_purchases.path(profile["plans"], month)
         extra_paths.append(extra)
         seasonal = profile["seasons"].get(month.month, [])
-        details.append(dict(categoryTotal=raw, special=sum(extra), weights=weights,
+        details.append(dict(month=month.isoformat()[5:7], categoryTotal=raw, special=sum(extra), weights=weights,
                             methods={k: round(v * days) for k, v in methods.items()},
                             years=[year for year, _ in seasonal]))
     ordinary = adjust.allocate(history["calibration"], pairs)
@@ -372,7 +389,6 @@ def estimate(history, limits, scheduled, month, bucket):
         details[i].update(daily=round((amount + details[i]["special"]) / days),
                           ordinary=amount, progress=progress)
     result = []
-    daily = [0] * days
     for key, indices in groups.items():
         profiles = [history["profiles"][i] for i in indices]
         observed = sum(ordinary[i] + details[i]["special"] for i in indices)
@@ -392,16 +408,28 @@ def estimate(history, limits, scheduled, month, bucket):
             path = cal.allocate(base - reserved, factors if any(factors) else [1] * days)
             delta = round(sum(details[i]["progress"]["delta"] for i in indices
                               if details[i]["progress"]) * weight / 100)
+            group = dict(key=key, indices=indices, observed=observed, planned=planned, purchaseDays=purchase_days,
+                         days=covered, scheduled=scheduled[key], weight=weight)
+            if reserved:
+                group["largeDaily"] = fixed_path
             if delta:
                 remaining = sum(path[elapsed:])
                 delta = max(-remaining, delta) if remaining else 0
                 if delta:
-                    path[elapsed:] = cal.allocate(remaining + delta, path[elapsed:])
-            result.append(dict(key=key, indices=indices, observed=observed, planned=planned, purchaseDays=purchase_days,
-                               days=covered, scheduled=scheduled[key], weight=weight, adjustment=delta,
-                               expected=base + delta))
-            for j, value in enumerate(path):
-                daily[j] += value + fixed_path[j]
+                    updated = cal.allocate(remaining + delta, path[elapsed:])
+                    group["adjustmentDaily"] = [0] * elapsed + [a - b for a, b in zip(updated, path[elapsed:])]
+                    path[elapsed:] = updated
+            group.update(adjustment=delta, expected=base + delta, daily=[a + b for a, b in zip(path, fixed_path)])
+            result.append(group)
+
+    # Uniform projections start their rounding sequence today. Align those cents
+    # with calendar dates once so partial periods and the chart use identical days.
+    shaped = any(p["shape"] != "flat" or p["plans"] for p in history["profiles"])
+    if elapsed and not shaped and not any(g["adjustment"] for g in result):
+        for group in result:
+            path = group["daily"]
+            group["daily"] = path[-elapsed:] + path[:-elapsed]
+    daily = [sum(group["daily"][i] for group in result) for i in range(days)]
     return dict(total=sum(r["expected"] for r in result), groups=result, details=details, daily=daily)
 
 
@@ -418,6 +446,10 @@ def describe(history, estimates):
             visible["factor"] = round(p["options"][shape], 2)
         elif shape == "interval":
             visible["gap"] = p["options"][shape][1]
+        visible["previousMonths"] = {
+            f"{year:04d}-{month:02d}": round(rate * len(cal.month_days(date(year, month, 1))))
+            for month, years in p["seasons"].items() for year, rate in years
+        }
         visible["daily"] = next(iter(estimates.values()))["details"][len(profiles)]["daily"]
         visible["calibrated"] = p["scores"].get("recent", {}).get("count", 0) >= cal.MIN_TESTS
         profiles.append(visible)
@@ -434,15 +466,15 @@ def spread(history, elapsed, spent, previous, daily):
     return min(previous + daily, round(width))
 
 
-def balance_matches(history, keys, through, horizon):
+def balance_matches(history, keys, through, horizon, field="predictions"):
     for day in sorted(history):
         record = history[day]
-        if record.get("accounts") != keys:
+        if record.get("accounts") != keys or str(horizon) not in record.get(field, {}):
             continue
         target = (date.fromisoformat(day) + timedelta(days=horizon)).isoformat()
         actual = history.get(target, {}).get("balances", {})
         if target <= through and all(k in actual for k in keys):
-            yield dict(start=day, date=target, predicted=record["predictions"][str(horizon)],
+            yield dict(start=day, date=target, predicted=record[field][str(horizon)],
                        actual=sum(actual[k] for k in keys))
 
 
@@ -480,13 +512,20 @@ def track(data, state, current):
     fresh = bool(keys) and all(a.get("asof") == today for a in accounts)
     if fresh:
         points = state["forecast"]["points"]
-        history[today].update(accounts=keys, predictions={str(n): points[n]["balance"] for n in HORIZONS})
+        # Older observations only cover the spending estimate. Start tracking
+        # the budget line separately on the day a real plan is first available.
+        history[today].update(accounts=keys, predictions={str(n): points[n]["estimateBalance"] for n in HORIZONS},
+                              planPredictions={str(n): points[n]["balance"] for n in HORIZONS
+                                               if all(p.get("planned") for p in points[:n + 1])})
 
     results = []
     for horizon in HORIZONS:
         matches = list(balance_matches(history, keys, today, horizon))
         errors = [abs(m["actual"] - m["predicted"]) for m in matches]
+        plan = list(balance_matches(history, keys, today, horizon, "planPredictions"))
+        plan_errors = [abs(m["actual"] - m["predicted"]) for m in plan]
         results.append(dict(days=horizon, count=len(errors), last=matches[-1] if matches else None,
+                            planCount=len(plan), planError=round(sum(plan_errors) / len(plan_errors)) if plan else None,
                             error=round(sum(errors) / len(errors)) if errors else None))
     state["forecast"]["accuracy"] = dict(fresh=fresh, results=results)
     return data if history == previous else dict(data, forecastHistory=history)

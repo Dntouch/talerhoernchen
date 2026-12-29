@@ -83,7 +83,7 @@ actions.accountPath = (key) => {
     <div class="spread">Letzter Saldo<b>${euro(account.balance)}</b></div>
     ${trend(values.map((p) => ({...p, label: short(p.date)})), account.name)}
     <div class="spread wrap ${low.value < 0 ? 'alert' : 'callout'}">Tiefstand am ${long(low.date)}<b>${euro(low.value)}</b></div>
-    <div class="spread wrap">Geschätzte Alltagsausgaben<b>${euro(sum(values, (p) => p.variable))}</b></div>
+    <div class="spread wrap">Variable Ausgaben der Hauptlinie<b>${euro(sum(values, (p) => p.variable))}</b></div>
     <div><b>Geplante Buchungen</b>
     ${charges.map((e) => h`<div class="row"><span class="grow">${e.name}<small>${long(e.date)}${!e.account && ' · Konto geschätzt'}</small></span><b>${euro(e.cents)}</b></div>`)}
     ${!charges.length && h`<small>Keine geplanten Buchungen</small>`}</div>

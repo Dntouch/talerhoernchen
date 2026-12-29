@@ -268,14 +268,16 @@ def allocate(total, weights):
 
 
 def band(errors):
-    """Empirical absolute errors, measured before updating the model."""
+    """Positive errors mean the balance would be lower than expected."""
     result = {}
     for horizon, observations in errors.items():
         n = len(observations)
         if n:
             magnitudes = sorted(abs(value) for value in observations)
+            shortfalls = [e for e in observations if e > 0]
             result[horizon] = dict(count=n, error=round(sum(magnitudes) / n),
-                                   width=magnitudes[ceil(.8 * n) - 1])
+                                   width=magnitudes[ceil(.8 * n) - 1],
+                                   shortfalls=len(shortfalls), largestShortfall=max(shortfalls, default=0))
     return result
 
 

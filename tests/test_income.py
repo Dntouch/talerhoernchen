@@ -232,7 +232,8 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(forecast["budgetLeft"], 2000)
         points = forecast["points"]
         self.assertLess(points[1]["balance"], 0)
-        self.assertEqual([p["budgetLeft"] for p in points[:5]], [1000, 0, -1000, -2000, -3000])
+        self.assertEqual([p["estimateLeft"] for p in points[:5]], [1000, 0, -1000, -2000, -3000])
+        self.assertEqual([p["budgetLeft"] for p in points[:5]], [1600, 1200, 800, 400, 0])
         self.assertEqual(forecast["budgetEnds"][:2], ["2026-12-31", "2027-01-31"])
         self.assertEqual(points[5]["budgetLeft"], 30000)
         self.assertEqual(points[35]["budgetLeft"], 0)

@@ -32,6 +32,18 @@ def purchases(months=24):
 
 
 class CacheTests(unittest.TestCase):
+    def test_direction_summary_upgrades_without_refitting(self):
+        rows = purchases()
+        data, model = update({}, rows)
+        snapshot = restarted(data)["forecastLearning"]
+        for band in snapshot["model"]["bands"].values():
+            del band["shortfalls"], band["largestShortfall"]
+        snapshot["digest"] = forecast_cache.fingerprint(snapshot["model"])
+        with patch.object(forecasting, "fit", side_effect=AssertionError):
+            upgraded, refreshed = update({"forecastLearning": snapshot}, rows)
+        self.assertEqual(upgraded, data)
+        self.assertEqual(refreshed, model)
+
     def assert_fresh(self, model, rows, today=TODAY):
         fresh = sample(rows, today)
         self.assertEqual(model, fresh)

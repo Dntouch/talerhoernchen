@@ -110,7 +110,7 @@ const total = (p, bills = plannedBills(d.periodCosts) - sum(Object.values(d.incl
 const planned = () => d.plan.income - total(d.plan)
 const activeBuffer = () => d.activePlan.income - total(d.activePlan, d.activeBillTotal)
 const bufferGap = (point) => point.balance - point.salaryHeld - activeBuffer()
-const gapLabel = (gap) => euro(Math.abs(gap)) + (gap >= 0 ? ' über' : ' unter') + ' dem Puffer'
+const gapLabel = (gap) => gap === 0 ? 'Puffer genau erreicht' : euro(Math.abs(gap)) + (gap > 0 ? ' über' : ' unter') + ' dem Puffer'
 const salaryLabel = (date) => 'Gehalt für ' + monthName(monthMove(date.slice(0, 7), 1))
 const stamp = () =>
   info.demo
@@ -181,14 +181,14 @@ function balanceLines(values, coords, x, zero) {
     lines.at(-1).points.push(coords[i])
   }
   return lines.map(({ negative, points }) =>
-    h`<polyline stroke="${negative ? '#b32723' : '#047653'}" stroke-dasharray="${negative ? 'none' : '8 7'}"
+    h`<polyline stroke="${negative ? '#b32723' : '#047653'}"
       vector-effect="non-scaling-stroke" points="${points.join(' ')}"/>`
   )
 }
 function plotScale(balances) {
   const last = balances.length - 1
-  const low = Math.min(...balances.map((p) => p.highSpending ?? p.balance)),
-    high = Math.max(0, ...balances.map((p) => p.frugal ?? p.balance))
+  const low = Math.min(...balances.flatMap((p) => [p.balance, p.highSpending ?? p.balance])),
+    high = Math.max(0, ...balances.flatMap((p) => [p.balance, p.frugal ?? p.balance]))
   const x = (i) => 18 + (664 * i) / last
   const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
   // The leftmost point is the booked balance. Day 1 is today's closing estimate.
@@ -201,7 +201,8 @@ function timeline(balances, firstMinus, overBudget) {
   const { low, x, y } = plotScale(balances)
   const zero = low < 0 ? y(0) : 138
   const coords = values.map((v, i) => [x(i), y(v)].join(','))
-  const band = (key) => coords.concat(
+  const estimate = balances.map((p, i) => [x(i), y(p.estimateBalance ?? p.balance)].join(','))
+  const band = (key) => estimate.concat(
     balances.map((p, i) => [x(i), y(p[key] ?? p.balance)].join(',')).reverse()
   ).join(' ')
   // Give the first negative date priority over nearby ticks on small screens.
@@ -220,6 +221,8 @@ function timeline(balances, firstMinus, overBudget) {
     <svg viewBox="0 0 700 140" preserveAspectRatio="none" aria-hidden="true">
       <polygon class="frugalBand" fill="#bef2d9" points="${band('frugal')}"/>
       <polygon class="spendingBand" fill="#ffe1b9" points="${band('highSpending')}"/>
+      ${balances.some((p) => p.planned) && h`<path class="estimateLine" d="M${estimate.join(' L')}" stroke="#345db4"
+        fill="none" stroke-width="2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`}
       ${low < 0 && h`<line class="zeroLine" y1="${zero}" y2="${zero}" x2="700" stroke="#8594a6" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`}
       ${overBudget > 0 && h`<line class="budgetLine" data-day="${overBudget}" x1="${x(overBudget)}" x2="${x(overBudget)}" y1="27" y2="140" stroke="#c97500" stroke-dasharray="4 3" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
       <g fill="none" stroke-width="3" stroke-linecap="round">
@@ -241,7 +244,7 @@ function timeline(balances, firstMinus, overBudget) {
     <div class="dayBody"></div>
   </section>
   ${overBudget >= 0 && h`<div class="budgetWarning orange">
-    Alltagsbudget ${overBudget ? 'ab ' + short(balances[overBudget].date) : 'bereits'} überschritten
+    Alltagsbudget ${overBudget ? 'laut Schätzung ab ' + short(balances[overBudget].date) : 'bereits'} überschritten
   </div>`}`
 }
 const flowNames = {
@@ -276,7 +279,8 @@ function dayDetails(point) {
       <span class="grow">${e.name}${e.bucket && ' · ' + e.bucket}${e.overdue && ' · ' + paymentDate(e)}</span>
       <b class="${e.cents > 0 ? 'plus' : ''}">${e.cents > 0 ? '+' : ''}${euro(e.cents)}</b></div>`)}
     ${!events.length && h`<small>Für diesen Tag sind keine Buchungen geplant.</small>`}
-    <div class="dayFlow dayEstimate">${icon(flowIcons.variable, 17)}<span class="grow">Variable Ausgaben (geschätzt)</span><b>${euro(point.variable)}</b></div>`
+    ${btn('variableDetails', h`${icon(flowIcons.variable, 17)}<span class="grow">Variable Ausgaben${point.planned ? ' laut Plan' : ' (geschätzt)'}</span>
+      <b>${euro(point.variable)}</b>${icon('chevron-right', 16)}`, 'dayFlow dayEstimate', point.date)}`
 }
 
 function bindTimeline(points) {
@@ -384,7 +388,7 @@ function forecastCard(points) {
     </article>`
   const balances = [{ balance: d.balance, budgetLeft: d.forecast.budgetLeft }, ...points]
   const firstMinus = balances.findIndex((p) => p.balance < 0)
-  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && p.budgetLeft < 0)
+  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && (p.estimateLeft ?? p.budgetLeft) < 0)
   const gap = bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const accounts = household()
@@ -403,15 +407,47 @@ function forecastCard(points) {
     ${timeline(balances, firstMinus, overBudget)}
     ${scenarios(last, points)}
     ${ui.page === 'forecast' && firstMinus > 0 && minusDetails(balances[firstMinus], balances[firstMinus - 1])}
-    <div class="legend">${sums.filter(([k, v]) => v || !['income', 'recurring'].includes(k)).map(([k, v]) => h`<div class="line">${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b></span></div>`)}</div>
+    <div class="legend">${sums.filter(([k, v]) => v || !['income', 'recurring'].includes(k)).map(([k, v]) => {
+      const label = h`${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b>
+        ${k === 'variable' && points.some((p) => p.planned) && h`<small>Schätzung ${euro(sum(points, (p) => p.estimateVariable))}</small>`}</span>`
+      return k === 'variable'
+        ? btn('variableDetails', h`${label}${icon('chevron-right', 16)}`, 'line variableLink', points[0].date + '/' + last.date,
+            'Variable Ausgaben ' + euro(v) + ' · Berechnung anzeigen')
+        : h`<div class="line">${label}</div>`
+    })}</div>
     ${last.salaryHeld > 0 && h`<small>Nach Abzug von ${euro(last.salaryHeld)} ${salaryLabel(last.date)} bleiben ${euro(last.balance - last.salaryHeld)} für den Vergleich mit dem Puffer.</small>`}
     ${stale.length > 0 && btn('balances', h`${icon('calendar-clock', 17)}${stale.length === 1 ? (stale[0].asof ? 'Saldo vom ' + long(stale[0].asof) : 'Saldo ohne Stichtag') : stale.length + ' Kontostände prüfen'} · Details`, 'textbtn')}
   </article>`
 }
+function pendingPayments(items) {
+  if (!items.length) return ''
+  return h`<details class="pendingPayments"><summary>Offene Zahlungen · ${euro(-sum(items, (e) => e.cents))}</summary>
+    ${items.map((e) => h`<div class="row"><span class="grow">${e.name}
+      <small>${e.bucket} · ${paymentDate(e)}${e.suggested && ' · unbestätigt'}</small></span><b>${euro(e.cents)}</b></div>`)}
+  </details>`
+}
+
+function allowanceSteps({ left, pending = 0, days, usable, ceiling }) {
+  const remaining = left - pending
+  const field = (name, value) => h`<div class="spread"><span>${name}</span><b>${euro(value)}</b></div>`
+  return h`<div class="allowanceSteps">
+    ${field('Budget für den Zeitraum', sum(Object.values(d.budgetLimits)))}
+    ${field('Bereits ausgegeben', -sum(Object.values(d.spending)))}
+    ${pending > 0 && field('Im Budget übrig', left)}
+    ${pending > 0 && field('Offene Zahlungen', -pending)}
+    ${field(pending ? 'Für Einkäufe im Plan übrig' : 'Im Budget übrig', remaining)}
+    ${days > 0 && usable < remaining && h`<div class="coverageGap">
+      ${field('Davon nicht durch das Konto gedeckt', usable - remaining)}
+      <small>${ceiling < 0 ? 'Es fehlen ' + euro(-ceiling) + ' für die geplanten Zahlungen.' :
+        'Nach allen geplanten Kontobewegungen bleiben für Einkäufe nur ' + euro(usable) + '.'}</small>
+    </div>`}
+    ${remaining < 0 && h`<small class="negative">${euro(-remaining)} über Plan</small>`}
+  </div>`
+}
+
 actions.allowanceDetails = () => {
-  const { left, pending, ceiling, usable, days, daily } = d.allowance
+  const { ceiling, usable, days, daily } = d.allowance
   const p = d.payday
-  const spent = sum(Object.values(d.spending), (v) => -v)
   const row = (label, amount) => h`<div class="row spread"><span>${label}</span><b>${euro(amount)}</b></div>`
   function coverage() {
     if (!days) return note('Das erwartete Gehalt ist noch offen. Aktualisiere die Umsätze, um den neuen Zeitraum zu starten.', 'amber')
@@ -436,12 +472,9 @@ actions.allowanceDetails = () => {
     h`<div class="stack">
       <div>
         <b>${budgetDates()}</b>
-        ${row(d.budgetPeriod.prorated ? 'Anteilige Kategorienlimits' : 'Kategorienlimits', sum(Object.values(d.budgetLimits)))}
+        ${allowanceSteps(d.allowance)}
         ${d.budgetPeriod.prorated && h`<small>Je Kalendertag zählt der entsprechende Anteil des Monatslimits.</small>`}
-        ${row('Bisher ausgegeben', spent)}
-        ${row('Rest im Plan', left)}
-        ${pending && row('Offene Zahlungen aus den Kategorienlimits', -pending)}
-        ${pending && row('Für weitere Ausgaben im Plan', left - pending)}
+        ${pendingPayments(d.allowance.payments || [])}
       </div>
       ${coverage()}
       ${days > 0 && h`<div class="costSummary">
@@ -453,27 +486,28 @@ actions.allowanceDetails = () => {
     </div>`,
   )
 }
-function allDay({ left, pending, days, usable, daily }) {
+function allDay({ left, payments = [], days, usable, daily }) {
   const limits = d.budgetLimits
   const active = !d.budgetPeriod.offset
-  const limited = active && days > 0 && usable < left
-  const first = new Set([...Object.keys(limits), ...Object.keys(d.spending)])
+  const first = new Set([...Object.keys(limits), ...Object.keys(d.spending), ...payments.map((e) => e.bucket)])
   return h`<article class="day">
     ${tiles('Alltagsbudget', 'budget')}${periodLabel()}
-    <div class="line allowance"><strong class="${left < 0 ? 'negative' : ''}">${left < 0 ? euro(-left) + ' über Plan' : active && days > 0 ? euro(usable) + ' verfügbar' : euro(left) + ' im Plan übrig'}</strong><small>von ${euro(sum(Object.values(limits)))}</small></div>
-    ${limited && h`<small>In den Kategorien sind noch ${euro(left)} übrig.${pending && ' Davon sind ' + euro(pending) + ' für offene Zahlungen eingeplant.'}</small>`}
+    ${active && days > 0 && h`<b>Für weitere Einkäufe</b>`}
+    <div class="line allowance"><strong class="${left < 0 ? 'negative' : ''}">${active && days > 0 ? euro(usable) + ' verfügbar' : left < 0 ? euro(-left) + ' über Plan' : euro(left) + ' im Plan übrig'}</strong></div>
+    ${active && days > 0 ? allowanceSteps(d.allowance) : h`<small>von ${euro(sum(Object.values(limits)))}</small>`}
     ${active && h`<div class="line wrap">${btn('allowanceDetails', 'Berechnung anzeigen', 'textbtn')}${scenarioButton()}</div>`}
+    ${first.size > 0 && h`<b class="allowanceHeading">Rest je Kategorie${payments.length > 0 && ' nach offenen Zahlungen'}</b>`}
     ${Array.from(first).map((k) => {
-      const full = limits[k] || 0,
-        remain = full - (d.spending[k] || 0)
-      const open = billTotal(periodCosts(k).filter((item) => !item.booked))
+      const full = limits[k] || 0
+      const open = active && days > 0 ? -sum(payments.filter((e) => e.bucket === k), (e) => e.cents) : 0
+      const remain = full - (d.spending[k] || 0) - open
       const tone = remain <= 0 ? 'red' : percent(remain, full) <= 20 ? 'orange' : 'green'
       return btn(
         open ? 'limitDetails' : 'bucket',
         h`${glyph(k, tone)}<span class="grow">
           <span class="spread"><b>${k}</b><b class="remaining ${tone}">${euro(remain)}</b></span>
           ${bar(remain, full, tone)}
-          ${open > 0 && h`<small>Davon ${euro(open)} für offene Zahlungen eingeplant</small>`}
+          ${open > 0 && h`<small>${euro(open)} offene Zahlungen bereits abgezogen</small>`}
         </span>`,
         'meter row',
         k,
@@ -537,7 +571,7 @@ function metrics({ left, usable, daily, days }, end) {
   return h`<div class="metrics">
     ${balanceTile()}
     ${metric('Monatseinkommen', 'Einkommen', d.plan.income, child && d.plan.income === d.income.monthly ? 'Plan inkl. ' + euro(child) + ' Kindergeld' : 'Im Budget geplant', 'banknote', 'income')}
-    ${metric(days ? 'Alltag im Monatsplan' : 'Rest im Plan', 'Monatsplan', days ? usable : left, days ? euro(daily) + ' pro Tag' : 'Gehalt ausstehend', 'shopping-basket', '', 'allowanceDetails')}
+    ${metric(days ? 'Für Einkäufe verfügbar' : 'Rest im Plan', days ? 'Verfügbar' : 'Rest im Plan', days ? usable : left, days ? euro(daily) + ' pro Tag' : 'Gehalt ausstehend', 'shopping-basket', '', 'allowanceDetails')}
     ${metric(
       period ? (end ? 'Prognose zum ' + short(end.date) : 'Zeitraumende offen') : 'Monatsendprognose',
       period ? (end ? 'Bis ' + short(end.date) : 'Prognose') : 'Monatsende',
@@ -683,9 +717,9 @@ actions.budgetStep = async (step) => {
 }
 function forecastBudget(points) {
   const end = points.filter((p) => p.date <= d.forecast.budgetEnds[0]).at(-1)
-  const left = end?.budgetLeft ?? d.forecast.budgetLeft
+  const left = end?.estimateLeft ?? d.forecast.budgetLeft
   return h`<div class="row spread forecastBudget ${left < 0 ? 'orange' : ''}">
-    <span>${end ? 'Rest im Alltagsbudget am ' + short(end.date) : 'Aktueller Rest im Alltagsbudget'}</span>
+    <span>${end ? 'Geschätzter Budgetrest am ' + short(end.date) : 'Aktueller Rest im Alltagsbudget'}</span>
     <b>${euro(left)}</b>
   </div>`
 }
@@ -1140,7 +1174,8 @@ actions.limitDetails = (key) => {
   actions.matches(
     rows,
     key,
-    h`${groups.length > 0 && h`<div class="spread wrap smalltitle"><b>Regelmäßige Zahlungen pro Monat</b><b>${euro(regular)}</b></div>
+    h`${!draft && pendingPayments((d.allowance.payments || []).filter((e) => e.bucket === key))}
+      ${groups.length > 0 && h`<div class="spread wrap smalltitle"><b>Regelmäßige Zahlungen pro Monat</b><b>${euro(regular)}</b></div>
       ${groups.map(costItem)}
       ${groups.some((s) => s.period === 'week') && h`<small>Wöchentliche Zahlungen rechnen wir mit 52 Wochen pro Jahr auf einen Monat um.</small>`}
       ${pending > 0 && note('Davon ' + euro(pending) + ' aus unbestätigten Vorschlägen. Prüfe sie unter „Fixkosten“.')}`}

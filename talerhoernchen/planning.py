@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 
+from calibration import allocate
 from forecast_cache import Learning
 import forecasting
 import income as earnings
@@ -907,7 +908,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
-    month_end = end.replace(day=calendar.monthrange(end.year, end.month)[1])
+    month_end = shift(end.replace(day=1), "month", 2) - timedelta(days=1)
     calendar_days, events, reserved, releases, salaries = planned_payments(
         data, rows, series, goals, current, month_end, bill_totals
     )
@@ -929,7 +930,6 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
                    [date.fromisoformat(d) for d in dates[-1:] + future if d >= current.isoformat()])
     history = forecasting.sample(rows, current, variable, paydays, learning=learning)
     forecasting.measured_bands(history, data, current)
-    shaped = any(p["shape"] != "flat" or p["plans"] for p in history["profiles"])
     estimates = {}
 
     def discretionary(day):
@@ -940,10 +940,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         limits = {} if budget is proposed else budget["limits"]
         estimates[month] = forecasting.estimate(history, limits, scheduled[month], day.replace(day=1), bucket)
         daily = estimates[month].pop("daily")
-        # A learned pattern follows the calendar. For a uniform rate start
-        # rounding from today, so even a short projection gets the right cents.
-        adjusted = any(g["adjustment"] for g in estimates[month]["groups"])
-        return iter(daily[day.day - 1:] if shaped or adjusted else daily)
+        return iter(daily[day.day - 1:])
 
     daily = discretionary(current)
     monthly = estimates[month_of(current)]["total"]
@@ -984,7 +981,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         )
     return dict(
         points=points,
-        events=[e for e in events if e["date"] <= end.isoformat()],
+        events=events,
         pace=pace,
         model=forecasting.describe(history, estimates),
         openingReserved=opening_reserved,
@@ -1238,16 +1235,81 @@ def remainder_periods(data, rows, series, bills, current, payday, salaries, date
     return remainders.calculate(data, history, current.isoformat())
 
 
-def budget_flows(events, start):
+def budget_debits(events, start):
     """Earlier bills still reduce cash, but are outside the current category limits."""
-    flows = Counter()
     for event in events:
         if event["kind"] != "recurring":
             continue
         if event.get("periodCost") and event.get("overdueSince", event["date"]) < start:
             continue
+        yield event
+
+
+def budget_flows(events, start):
+    flows = Counter()
+    for event in budget_debits(events, start):
         flows[event["date"]] += event["cents"]
     return flows
+
+
+def remaining_plan(start, end, limits, spent, debits):
+    """Reserve dated debits exactly once. Spend only the net household remainder."""
+    pending = Counter()
+    for e in debits:
+        if start <= e["date"] <= end:
+            pending[e["bucket"]] -= e["cents"]
+    keys = sorted(set(limits) | set(spent) | set(pending))
+    left = [limits.get(k, 0) - spent[k] - pending[k] for k in keys]
+    # Overspending in one category reduces the household remainder. Show
+    # the reduction in the projection without changing any saved limit.
+    amount = max(0, sum(left))
+    shares = allocate(amount, [max(0, n) for n in left]) if amount else [0] * len(keys)
+    days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+    groups = [dict(key=k, limit=limits.get(k, 0), spent=spent[k], pending=pending[k],
+                   amount=share, daily=allocate(share, [1] * days)) for k, share in zip(keys, shares)]
+    return dict(start=start, end=end, groups=groups, amount=amount)
+
+
+def budget_projection(projection, periods, spent):
+    """Keep the original estimate and its uncertainty separate from the budget line."""
+    points = projection["points"]
+    events = projection["events"]
+    projection["events"] = [e for e in events if e["date"] <= points[-1]["date"]]
+    plans = projection["budgetPlans"] = []
+    projection["budgetEnds"] = []
+    difference = index = 0
+    for period, limits, saved in periods:
+        start, end = points[index]["date"], period["end"]
+        left = sum(limits.values()) - sum(spent.values())
+        if not index:
+            projection["budgetLeft"] = left
+        estimate_left = left
+        plan = None
+        if end:
+            projection["budgetEnds"].append(end)
+            charges = budget_flows(events, period["start"])
+            if saved:
+                plan = remaining_plan(start, end, limits, spent, budget_debits(events, period["start"]))
+                plans.append(plan)
+        first = index
+        while index < len(points) and (not end or points[index]["date"] <= end):
+            point = points[index]
+            point["estimateBalance"] = point["balance"]
+            point["estimateVariable"] = point["variable"]
+            if plan:
+                point["variable"] = -sum(g["daily"][index - first] for g in plan["groups"])
+                difference += point["variable"] - point["estimateVariable"]
+                point["planned"] = True
+            point["balance"] += difference
+            if end:
+                left += point["variable"] + charges[point["date"]]
+                estimate_left += point["estimateVariable"] + charges[point["date"]]
+                point["budgetLeft"] = left
+                point["estimateLeft"] = estimate_left
+            index += 1
+        if index == len(points):
+            break
+        spent = Counter()
 
 
 def allowance(limits, spending, projection, balance, current, period, payday):
@@ -1258,7 +1320,8 @@ def allowance(limits, spending, projection, balance, current, period, payday):
         # No new budget until a salary is actually booked.
         return dict(left=left, days=0)
     events = payday["events"] if payday else projection["events"]
-    pending = -sum(cents for day, cents in budget_flows(events, period["start"]).items() if day <= period["end"])
+    payments = [e for e in budget_debits(events, period["start"]) if e["date"] <= period["end"]]
+    pending = -sum(e["cents"] for e in payments)
     # Cash already accounts for scheduled debits. Reserve them only on the
     # budget side of the comparison until they are actually booked.
     if payday:
@@ -1279,6 +1342,11 @@ def allowance(limits, spending, projection, balance, current, period, payday):
     result = dict(left=left, ceiling=ceiling, days=days, usable=usable, daily=daily)
     if pending:
         result["pending"] = pending
+        result["payments"] = [
+            dict(name=e["name"], date=e["date"], bucket=e["bucket"], cents=e["cents"],
+                 overdueSince=e.get("overdueSince"), suggested=e.get("suggested", False))
+            for e in payments
+        ]
     return result
 
 
@@ -1327,32 +1395,25 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
         data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals,
         proposed, salaries, dates, learning if learning is not None else Learning(data),
     )
-    budget_left = sum(active_limits.values())
+    active_spent = Counter()
     for row in rows:
         if (row.get("assignedBucket") or variable(row)) and active["start"] <= row["date"] <= active["through"]:
-            budget_left += row["cents"]
-    # Day details use the same periods as budget navigation. Keep the current
-    # period distinct for the overview, and never invent a missing payday.
-    projection["budgetLeft"] = budget_left
-    ends = projection["budgetEnds"] = []
-    if active["end"]:
-        ends.append(active["end"])
-        charges = budget_flows(projection["events"], active["start"])
-        # Include the payday just beyond the chart so the last prorated
-        # period has its full limit, even if only one day of it is visible.
+            active_spent[bucket(row, active_limits)] -= row["cents"]
+
+    def forecast_periods():
+        yield active, active_limits, active_plan is not proposed
+        # A partial period at the chart's edge still uses its full plan and debits.
         future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
-        for point in projection["points"]:
-            if point["date"] > ends[-1]:
-                following = budget_period(
-                    rows, current, current, len(ends), payday, salaries, dates, monthly, future=future
-                )
-                next_plan = working_plan(data, following["month"], proposed)
-                next_limits = period_limits(data, next_plan, proposed, following)
-                next_costs = period_costs(data, bills, following, next_limits, automatic_rates(series, next_limits))
-                budget_left = sum(with_bills(next_limits, next_costs).values())
-                ends.append(following["end"])
-            budget_left += point["variable"] + charges[point["date"]]
-            point["budgetLeft"] = budget_left
+        offset = 1
+        while True:
+            following = budget_period(rows, current, current, offset, payday, salaries, dates, monthly, future=future)
+            next_plan = working_plan(data, following["month"], proposed)
+            next_limits = period_limits(data, next_plan, proposed, following)
+            next_costs = period_costs(data, bills, following, next_limits, automatic_rates(series, next_limits))
+            yield following, with_bills(next_limits, next_costs), next_plan is not proposed
+            offset += 1
+
+    budget_projection(projection, forecast_periods(), active_spent)
     costs = active_costs
     if period["offset"]:
         rates = assign_bills(rows, series, limits)

@@ -1,17 +1,21 @@
-import { $, btn, d, euro, h, long, monthName, select, short, sum } from './core.js'
+import { $, actions, btn, d, dialog, euro, h, icon, long, monthMove, monthName, select, short, show, sum } from './core.js'
 
 export function scenarios(point, points) {
+  const planned = points ? points.some((p) => p.planned) : point.planned
   const values = [
+    ...(planned ? [['balance', 'Nach Budget']] : []),
+    [planned ? 'estimateBalance' : 'balance', 'Schätzung'],
     ['frugal', 'Sparsam'],
-    ['balance', 'Realistisch'],
     ['highSpending', 'Hohe Ausgaben'],
   ]
+  const shortfall = points?.find((p) => p.estimateBalance < 0 && p.balance >= 0)
   const risk = points?.find((p) => p.highSpending < 0)
   return h`<div class="forecastScenarios" aria-label="Szenarien am ${long(point.date)}">
     ${values.map(([key, name]) => h`<div class="${key}">
       <small>${name}</small><b class="${point[key] < 0 ? 'negative' : ''}">${euro(point[key])}</b>
     </div>`)}
-    ${risk && !points.some((p) => p.balance < 0) && d.balance >= 0 &&
+    ${shortfall && h`<small class="scenarioRisk">Am ${short(shortfall.date)} droht ein Minus. Die Schätzung ergibt ${euro(shortfall.estimateBalance)}, der Budgetplan ${euro(shortfall.balance)}.</small>`}
+    ${!shortfall && risk && !points.some((p) => p.balance < 0) && d.balance >= 0 &&
       h`<small class="scenarioRisk">Bei hohen Ausgaben könnte das Konto am ${short(risk.date)} ins Minus rutschen.</small>`}
   </div>`
 }
@@ -56,7 +60,11 @@ function profileLine(profile, model, detail) {
       ${profile.plans.length > 0 && h`<small>Für diesen Monat zusätzlich angesetzt · ${euro(special)}</small>`}
       ${progress && h`<small>Bis gestern · ${euro(progress.actual)} laufend ausgegeben, ${euro(progress.expected)} erwartet</small>`}
       ${change != null && h`<small>Letzte 90 Tage gegenüber den 90 davor · ${change > 0 ? '+' : ''}${change.toLocaleString('de-DE')} %</small>`}
-      ${years.length > 0 && h`<small>Vergleichsmonat aus ${years.join(' und ')}</small>`}
+      ${years.length > 0 && h`<small>Vorjahresmonate · laufende Käufe
+        ${years.map((year) => {
+          const month = year + '-' + detail.month
+          return h`<span>${monthName(month)} · ${euro(profile.previousMonths[month])}</span>`
+        })}</small>`}
     </span><b>${euro(daily)}/Tag</b></div>
     <details class="methodScores"><summary>${calibrated ? 'Methoden und Gewichte' : 'Kurzfristprognose'} · ${name}</summary>
       ${calibrated && h`<small>Die erste Zahl zeigt die Hochrechnung für den ganzen Monat. Kleine Fehler bei früheren Tests erhöhen das Gewicht. Bei wenigen Tests bleibt der Einfluss begrenzt.</small>
@@ -110,11 +118,37 @@ function household(model) {
   </details>`
 }
 
+function comparisonValues(model, month) {
+  const prior = (months) => model.monthlyActuals[monthMove(month, -months)]
+  const recent = [prior(1), prior(2), prior(3)]
+  return {
+    previous: prior(12),
+    median: recent.every(Number.isFinite) ? recent.sort((a, b) => a - b)[1] : null,
+  }
+}
+
+function referenceTests(model) {
+  const rows = model.comparisons.map((r) => ({ ...r, ...comparisonValues(model, r.month) }))
+    .filter((r) => r.previous != null && r.median != null)
+  if (!rows.length) return ''
+  return h`<details class="referenceTests">
+    <summary>Vergleich mit Median und Vorjahr</summary>
+    <p>Mittlerer absoluter Fehler für dieselben ${rows.length} ${rows.length === 1 ? 'Monat' : 'Monate'} mit vollständigen Vergleichswerten. Der Median ist der mittlere Betrag der drei vorangegangenen Kalendermonate.</p>
+    ${[['predicted', 'Schätzung'], ['baseline', 'Kurzfristprognose'], ['median', 'Median der letzten 3 Monate'],
+       ['previous', 'Gleicher Monat im Vorjahr']].map(([key, name]) =>
+       h`<div class="modelLine"><span>${name}</span><b>${euro(Math.round(sum(rows, (r) => Math.abs(r[key] - r.actual)) / rows.length))}</b></div>`)}
+    <small>Der heutige Budgetplan wird nicht rückwirkend angewendet.</small>
+  </details>`
+}
+
 function monthTest(r) {
+  const { previous, median } = comparisonValues(d.forecast.model, r.month)
   return h`<details class="accuracyRow">
     <summary><span>${monthName(r.month)}</span><span>${difference(r.predicted - r.actual)}</span></summary>
     <div class="monthTest">
       <b>Prognose ${euro(r.predicted)} · Gebucht ${euro(r.actual)}</b>
+      ${previous != null && h`<small>${monthName(monthMove(r.month, -12))} · ${euro(previous)} · ${difference(previous - r.actual)}</small>`}
+      ${median != null && h`<small>Median der letzten drei Monate · ${euro(median)} · ${difference(median - r.actual)}</small>`}
       <small>Kategorien ${euro(r.categoryTotal)} × ${r.weight} % · Kurzfristig ${euro(r.baseline)} × ${100 - r.weight} %</small>
       ${r.bias !== 0 && h`<small>Korrektur für laufende Ausgaben ${r.bias > 0 ? '+' : ''}${r.bias} %</small>`}
       <p>Größte Abweichungen zuerst. „Zu hoch“ bedeutet, dass weniger ausgegeben wurde als geschätzt.</p>
@@ -141,18 +175,35 @@ function replayPanel(model) {
       <div><small>Kurzfristprognose</small><b>${euro(error('baseline'))}</b></div>
     </div>
     <small>Mittlere absolute Abweichung pro Monat. Jeder Monat zählt einmal. Öffne einen Monat für die Aufschlüsselung nach Kategorien.</small>
+    ${referenceTests(model)}
     <div class="replayRows">${tests.slice().reverse().map(monthTest)}</div>
   </details>`
 }
 
 function bandExplanation(model) {
   const usable = Object.entries(model.bands).filter(([, value]) => value.count >= 4)
-  if (usable.length) return h`<p>Ab vier Vergleichen je Zeitraum verwenden wir die beobachteten Fehler. Für die Bandbreite wählen wir den Betrag, den 80 % der absoluten Fehler nicht überschritten haben. Vergleiche echter Kontostände haben Vorrang.</p>
-    ${usable.map(([days, value]) => h`<div class="modelLine"><span class="grow">${days} Tage · ${value.measured ? 'Kontostand' : 'Rücktest der Alltagsausgaben'}<small>${value.count} Vergleiche · Ø ${euro(value.error)} Abweichung</small></span><b>± ${euro(value.width)}</b></div>`)}
+  if (usable.length) return h`<p>Die Tage geben an, wie weit die Prognose jeweils vorausblickte. Ab vier Vergleichen wählen wir den Betrag, den mindestens 80 % der absoluten Fehler nicht überschritten haben. Vergleiche echter Kontostände haben Vorrang.</p>
+    ${usable.map(([days, value]) => h`<div class="modelLine"><span class="grow">${days} Tage · ${value.measured ? 'Kontostand' : 'Rücktest der Alltagsausgaben'}
+        <small>${value.count} Vergleiche · Ø ${euro(value.error)} Abweichung</small>
+        <small>${value.measured ? 'Saldo niedriger als geschätzt' : 'Mehr ausgegeben als geschätzt'} in ${value.shortfalls} von ${value.count} Fällen${value.shortfalls > 0 && ' · höchstens ' + euro(value.largestShortfall) + ' Unterschied'}</small>
+      </span><b>± ${euro(value.width)}</b></div>`)}
     <p>Zwischen den Messpunkten und darüber hinaus schätzen wir den Verlauf über die Quadratwurzel der Dauer. Der Abstand kann beim Wechsel zu einem längeren Zeitraum gleich bleiben.</p>`
   return h`<p>${model.deviation == null
     ? 'Bis genügend Wochen mit Buchungen vorliegen, variieren wir die geschätzten Ausgaben um 20 %.'
     : 'Die Streuung der wöchentlichen Ausgaben beträgt ' + euro(model.deviation) + ' über ' + model.weeks + ' volle Wochen. Für den gewählten Zeitraum multiplizieren wir sie mit der Quadratwurzel der Anzahl Wochen.'}</p>`
+}
+
+function monthlyCalculation(model, group, details) {
+  const { weight, bias } = model.calibration
+  return h`${group.indices.length > 0 && h`<small>Für die Hochrechnung zählen die Kategorieprognosen zu ${weight} % und die Kurzfristprognose zu ${100 - weight} %.${bias !== 0 && ' Korrektur für laufende Ausgaben um ' + bias + ' %.'}</small>`}
+      ${group.scheduled > 0 && h`<small>${euro(group.scheduled)} regelmäßige Zahlungen sind separat berücksichtigt.</small>`}
+      <div class="modelLine"><span>Hochrechnung<small>${group.purchaseDays} ${group.purchaseDays === 1 ? 'Einkaufstag' : 'Einkaufstage'} in ${group.days} ${group.days === 1 ? 'Tag' : 'Tagen'}</small></span><b>${euro(group.observed)} × ${group.weight} %</b></div>
+      ${group.weight < 100
+        ? h`<div class="modelLine"><span>Plan ohne Serien</span><b>${euro(group.planned)} × ${100 - group.weight} %</b></div>`
+        : h`<small>Kein gespeichertes Limit für diese Kategorie.</small>`}
+      ${group.adjustment !== 0 && h`<div class="modelLine"><span>Anpassung für den Restmonat</span><b>${group.adjustment > 0 ? '+' : ''}${euro(group.adjustment)}</b></div>`}
+      <div class="modelLine"><b>Schätzung für den Monat</b><b>${euro(group.expected)}</b></div>
+      ${group.indices.map((i) => profileLine(model.profiles[i], model, details[i]))}`
 }
 
 function breakdown(month) {
@@ -161,16 +212,122 @@ function breakdown(month) {
   return h`<div class="spread wrap"><b>Schätzung für den vollen Monat</b><b>${euro(total)}</b></div>
     ${groups.map((group) => h`<details class="modelGroup">
       <summary><b>${group.key}</b> · ${euro(group.expected)}</summary>
-      ${group.indices.map((i) => profileLine(model.profiles[i], model, details[i]))}
-      ${group.scheduled > 0 && h`<small>${euro(group.scheduled)} regelmäßige Zahlungen sind separat berücksichtigt.</small>`}
-      <div class="modelLine"><span>Hochrechnung<small>${group.purchaseDays} ${group.purchaseDays === 1 ? 'Einkaufstag' : 'Einkaufstage'} in ${group.days} ${group.days === 1 ? 'Tag' : 'Tagen'}</small></span><b>${euro(group.observed)} × ${group.weight} %</b></div>
-      ${group.weight < 100
-        ? h`<div class="modelLine"><span>Plan ohne Serien</span><b>${euro(group.planned)} × ${100 - group.weight} %</b></div>`
-        : h`<small>Kein gespeichertes Limit für diese Kategorie.</small>`}
-      ${group.adjustment !== 0 && h`<div class="modelLine"><span>Anpassung für den Restmonat</span><b>${group.adjustment > 0 ? '+' : ''}${euro(group.adjustment)}</b></div>`}
-      <div class="modelLine"><b>Schätzung mit Plan</b><b>${euro(group.expected)}</b></div>
+      ${monthlyCalculation(model, group, details)}
     </details>`)}
     ${!groups.length && h`<small>Für diesen Monat fehlen variable Ausgaben und gespeicherte Limits.</small>`}`
+}
+
+// Read the actual cents used on each date, including partial pay periods,
+// partial calendar months, dated purchases and rounding remainders.
+function periodGroups(points, model, plans) {
+  const rows = new Map()
+  function row(key) {
+    if (!rows.has(key)) rows.set(key, { key, plan: 0, estimate: 0, limits: new Map(), months: new Map() })
+    return rows.get(key)
+  }
+  for (const point of points) {
+    const month = point.date.slice(0, 7)
+    const i = Number(point.date.slice(-2)) - 1
+    for (const group of model.estimates[month].groups) {
+      const item = row(group.key)
+      const part = item.months.get(month) || { group, amount: 0, large: 0, adjustment: 0, days: 0 }
+      part.amount += group.daily[i]
+      part.large += group.largeDaily?.[i] || 0
+      part.adjustment += group.adjustmentDaily?.[i] || 0
+      part.days++
+      item.months.set(month, part)
+      item.estimate += group.daily[i]
+      if (!point.planned) item.plan += group.daily[i]
+    }
+  }
+  for (const plan of plans) {
+    const start = Date.parse(plan.start)
+    const from = Math.max(0, (Date.parse(points[0].date) - start) / 86400000)
+    const until = (Date.parse(points.at(-1).date) - start) / 86400000 + 1
+    for (const group of plan.groups) {
+      const amount = sum(group.daily.slice(from, until))
+      const item = row(group.key)
+      item.plan += amount
+      item.limits.set(plan, { group, amount })
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.estimate - a.estimate || b.plan - a.plan)
+}
+
+const dates = (first, last) => first === last ? long(first) : long(first) + ' – ' + long(last)
+const line = (name, value) => h`<div class="modelLine"><span>${name}</span><b>${euro(value)}</b></div>`
+
+function groupExplanation(item, model) {
+  const profiles = [...new Set([...item.months.values()].flatMap((p) => p.group.indices))]
+    .map((i) => model.profiles[i])
+  return h`${[...item.limits].map(([plan, { group, amount }]) => {
+    const left = group.limit - group.spent - group.pending
+    return h`<div class="budgetMath">
+      <b>Budget bis ${long(plan.end)}</b>
+      ${line('Kategorienlimit', group.limit)}
+      ${group.spent !== 0 && line('Schon ausgegeben', -group.spent)}
+      ${group.pending > 0 && line('Offene Zahlungen', -group.pending)}
+      ${group.amount !== left && line(left < 0 ? 'Bereits über dem Limit' : 'Ausgleich für überzogene Kategorien', group.amount - left)}
+      ${line('Für weitere Einkäufe eingeplant', group.amount)}
+      ${amount !== group.amount && line('Davon im gewählten Zeitraum', amount)}
+    </div>`
+  })}
+  ${[...item.months].map(([month, part]) => h`<div class="estimateMath">
+    ${line('Schätzung für ' + part.days + (part.days === 1 ? ' Tag' : ' Tage') + ' im ' + monthName(month), part.amount)}
+    ${(part.large !== 0 || part.adjustment !== 0) && line('Laufende Ausgaben', part.amount - part.large - part.adjustment)}
+    ${part.large !== 0 && line('Größere Käufe', part.large)}
+    ${part.adjustment !== 0 && line('Anpassung im laufenden Monat', part.adjustment)}
+    <details><summary>So entsteht die Monatsschätzung</summary>
+      ${monthlyCalculation(model, part.group, model.estimates[month].details)}
+    </details>
+  </div>`)}
+  ${profiles.length > 0 && h`<details class="recentSpending">
+    <summary>Laufende Käufe der letzten 90 Tage</summary>
+    <small>Erfasste Tage bis gestern. Separat geschätzte größere Käufe und ausgenommene Käufe fehlen hier.</small>
+    ${Object.entries(model.recentMonths).reverse().map(([month, days]) => {
+      const amount = sum(profiles, (p) => p.recentTotals[month] || 0)
+      return h`<div class="modelLine"><span>${monthName(month)} · ${days} ${days === 1 ? 'Tag' : 'Tage'}</span>
+        <b>${euro(amount)} · Ø ${euro(Math.round(amount / days))} pro Tag</b></div>`
+    })}
+  </details>`}`
+}
+
+actions.variableDetails = (range) => {
+  const [first, last = first] = range.split('/')
+  const { model, budgetPlans } = d.forecast
+  const points = d.forecast.points.filter((p) => p.date >= first && p.date <= last)
+  const plans = budgetPlans.filter((p) => p.start <= last && p.end >= first)
+  const items = periodGroups(points, model, plans)
+  const planned = -sum(points, (p) => p.variable)
+  const estimated = -sum(points, (p) => p.estimateVariable)
+  const end = points.at(-1)
+  const delta = estimated - planned
+  show('Variable Ausgaben', h`<div class="variableDetails stack">
+    <div class="costSummary">
+      <b>${dates(first, last)}</b>
+      ${plans.length > 0 && h`<div class="spread wrap">Nach Budget<strong>${euro(planned)}</strong></div>`}
+      <div class="spread wrap">Schätzung<strong>${euro(estimated)}</strong></div>
+      ${plans.length > 0 && h`<small class="${delta > 0 ? 'negative' : ''}">${delta === 0 ? 'Beide Beträge stimmen überein.' :
+        'Bei gleichbleibendem Verhalten wären das ' + euro(Math.abs(delta)) + (delta > 0 ? ' mehr' : ' weniger') + ' als geplant.'}</small>`}
+    </div>
+    <p>${plans.length ? 'Die Hauptlinie verteilt den Rest nach offenen Zahlungen auf die verbleibenden Tage.' :
+      'Für diesen Zeitraum fehlt ein Budget mit festem Ende. Die Hauptlinie folgt der Schätzung.'}
+      Die Schätzung kombiniert frühere Einkäufe mit vorhandenen Monatslimits. Zahlungen unter „Aus Monatslimits“ zählen separat.</p>
+    <div class="variableList">
+      <div class="variableColumns"><span>Kategorie</span><span>${plans.length ? 'Budget' : ''}</span><span>Schätzung</span></div>
+      ${items.map((item) => h`<details class="variableGroup"><summary class="variableColumns">
+        <span>${icon('chevron-right', 15)}${item.key}</span><b>${plans.length ? euro(item.plan) : ''}</b>
+        <b class="${item.estimate > item.plan ? 'negative' : ''}">${euro(item.estimate)}</b>
+      </summary><div></div></details>`)}
+      ${!items.length && h`<small>Für diesen Zeitraum liegen keine Schätzwerte vor.</small>`}
+    </div>
+    <small>Öffne eine Kategorie für die Rechnung. Bei hohen Ausgaben läge der Kontostand am ${long(last)} bei ${euro(end.highSpending)}. Der tatsächliche Stand kann niedriger sein.</small>
+  </div>`, true)
+  dialog.querySelectorAll('.variableGroup').forEach((el, i) => {
+    el.ontoggle = () => {
+      if (el.open && !el.lastElementChild.hasChildNodes()) el.lastElementChild.innerHTML = groupExplanation(items[i], model)
+    }
+  })
 }
 
 export function bindBreakdown() {
@@ -186,11 +343,13 @@ function accuracyPanel() {
   const { results, fresh } = d.forecast.accuracy
   return h`<details id="forecastAccuracy">
     <summary>Wie genau war die Prognose?</summary>
-    <p>Wir vergleichen die realistische Prognose mit dem erfassten Kontostand am Zieltag. Angezeigt wird der mittlere absolute Fehler für dieselben Haushaltskonten.</p>
-    ${results.map(({ days, count, last, error }) => h`<div class="accuracyRow">
-      <div class="spread wrap"><b>${days} Tage</b><b>${count ? euro(error) + ' Abweichung' : 'Noch kein Vergleich'}</b></div>
+    <p>Wir vergleichen beide Linien mit dem erfassten Kontostand am Zieltag. Angezeigt wird die durchschnittliche absolute Abweichung für dieselben Haushaltskonten. Die Budgetlinie wird ab dem ersten verfügbaren Plan separat gemessen.</p>
+    ${results.map(({ days, count, last, error, planCount, planError }) => h`<div class="accuracyRow">
+      <div class="spread wrap"><b>${days} Tage · Schätzung</b><b>${count ? euro(error) + ' Abweichung' : 'Noch kein Vergleich'}</b></div>
       ${last && h`<small>${count} ${count === 1 ? 'Vergleich' : 'Vergleiche'} · Zuletzt vom ${long(last.start)} zum ${long(last.date)}
         <br>Prognose ${euro(last.predicted)} · Erfasst ${euro(last.actual)}</small>`}
+      <div class="spread wrap"><b>Budgetplan</b><b>${planCount ? euro(planError) + ' Abweichung' : 'Noch kein Vergleich'}</b></div>
+      <small>Messungen · Schätzung ${count} · Budgetplan ${planCount}</small>
     </div>`)}
     <small>${fresh ? 'Die heutige Prognose ist vorgemerkt.' : 'Für eine neue Messung brauchen alle Haushaltskonten einen Saldo von heute.'}
     Wir speichern pro Tag die letzte Prognose mit aktuellen Salden. Tage ohne passenden Saldo bleiben offen.</small>
@@ -202,8 +361,11 @@ export function forecastDetails(points) {
   const months = [...new Set(points.map((p) => p.date.slice(0, 7)))]
   const { excluded, days } = model
   return h`<article id="forecastModel">
-    <div class="spread wrap"><h2>Variable Ausgaben</h2><b>${euro(-sum(points, (p) => p.variable))} bis ${short(points.at(-1).date)}</b></div>
-    <p>Für heute schätzen wir ${euro(-points[0].variable)}. Bestätigte Zahlungstermine und externe Sparraten zählen in allen Szenarien gleich.</p>
+    <div class="spread wrap"><h2>Variable Ausgaben</h2>
+      ${btn('variableDetails', h`Bis ${short(points.at(-1).date)} aufschlüsseln ${icon('chevron-right', 16)}`, 'textbtn', points[0].date + '/' + points.at(-1).date)}
+    </div>
+    <p>${points.some((p) => p.planned) && h`Die durchgezogene Linie folgt deinem Budget. Bis ${long(points.at(-1).date)} sind ${euro(-sum(points, (p) => p.variable))} für weitere Einkäufe eingeplant. `}
+      Die Schätzung für diesen Zeitraum beträgt ${euro(-sum(points, (p) => p.estimateVariable))}, davon ${euro(-points[0].estimateVariable)} für heute.</p>
     ${learningStatus(model)}
     ${household(model)}
     <details>
@@ -228,10 +390,10 @@ export function forecastDetails(points) {
         <b>${euro(r.amount)}</b>`, 'row', r.id))}
     </details>`}
     <details>
-      <summary>Wie entstehen die drei Szenarien?</summary>
-      <p>Die Linie zeigt den realistischen Kontostand. Die grüne Fläche steht für geringere, die orange für höhere Ausgaben.
+      <summary>Wie entstehen die Szenarien?</summary>
+      <p>Mit Budget zeigt die durchgezogene Linie den Plan, die blau gestrichelte die Schätzung. Ohne Plan folgt die Hauptlinie der Schätzung. Die grüne und die orange Fläche zeigen geringere und höhere Ausgaben rund um die Schätzung.
       </p>${bandExplanation(model)}
-      <p>Der Abstand bleibt auf die geschätzten variablen Ausgaben begrenzt. Die Szenarien zeigen mögliche Verläufe. Sie geben keine Eintrittswahrscheinlichkeit an.</p>
+      <p>Der Abstand bleibt auf die geschätzten variablen Ausgaben begrenzt. Die orange Fläche ist keine Untergrenze. Der tatsächliche Kontostand kann darunter liegen.</p>
     </details>
     ${accuracyPanel()}
   </article>`

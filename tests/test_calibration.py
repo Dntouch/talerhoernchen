@@ -102,6 +102,7 @@ class CalibrationTests(unittest.TestCase):
         rows = [r for r in history(24, lambda d: 1000) if not r["date"].startswith("2026-06")]
         m = sample(rows)
         self.assertEqual(m["gaps"], ["2026-06"])
+        self.assertNotIn("2026-06", m["monthlyActuals"])
         self.assertEqual(m["days"], 700)
         self.assertNotIn("2026-06", [r["month"] for r in m["comparisons"]])
         self.assertEqual(estimate(m)["total"], 31000)
@@ -162,6 +163,8 @@ class CalibrationTests(unittest.TestCase):
                 self.assertGreater(profile["timingScores"][method]["skill"], 0)
 
     def test_empirical_spread_then_real_balance_errors_take_priority(self):
+        self.assertEqual(calibration.band({7: [-600, 0, 10, 100, -90]})[7],
+                         dict(count=5, error=160, width=100, shortfalls=2, largestShortfall=100))
         m = sample(history(24, lambda d: 1000 if d.month % 2 else 1400))
         self.assertEqual(len(m["comparisons"]), 21)
         self.assertEqual(m["bands"][7]["count"], 21)
@@ -173,7 +176,8 @@ class CalibrationTests(unittest.TestCase):
                 accounts=["giro"], predictions={"7": 10000, "30": 10000, "90": 10000})
             data["forecastHistory"][(origin + 7 * DAY).isoformat()] = dict(balances={"giro": 10000 + 100 * i})
         forecasting.measured_bands(m, data, TODAY)
-        self.assertEqual(m["bands"][7], dict(count=4, error=250, width=400, measured=True))
+        self.assertEqual(m["bands"][7], dict(count=4, error=250, width=400, measured=True,
+                                             shortfalls=0, largestShortfall=0))
         self.assertNotIn("measured", m["bands"][30])
         self.assertEqual(forecasting.spread(m, 8, 9000, 0, 1000), 400)
         self.assertIsNone(calibration.error_width({7: {"count": 3, "width": 550}}, 7))
@@ -203,7 +207,8 @@ class CalibrationTests(unittest.TestCase):
         ledger.add_account(data, "Giro", "budget", 500000)
         data["budgets"]["2027-12"] = dict(income=300000, housing=0, fixed=0, limits={"Freizeit": 60000})
         f = ledger.overview(data, date(2027, 12, 27))["forecast"]
-        self.assertEqual(f["points"][30]["balance"], 500000 - 60000)
+        self.assertEqual(f["points"][30]["estimateBalance"], 500000 - 60000)
+        self.assertEqual(f["points"][30]["balance"], 500000 - 60000 - round(60000 * 26 / 31))
         february = [p for p in f["points"] if p["date"].startswith("2028-02")]
         self.assertEqual(len(february), 29)
         self.assertEqual(sum(p["variable"] for p in february), -60000)

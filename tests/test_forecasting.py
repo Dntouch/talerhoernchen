@@ -34,6 +34,59 @@ class ForecastTest(unittest.TestCase):
     def view(self):
         return ledger.overview(self.data, NOW)
 
+    def test_budget_and_estimate_reconcile_every_day_and_partial_period(self):
+        self.plan["limits"] = {"Lebensmittel": 60001, "Freizeit": 10003}
+        for age in range(1, 150):
+            self.buy(age, 800 if age % 4 else 1300)
+        self.buy(0, 13000, "Freizeit")
+        view = self.view()
+        f = view["forecast"]
+        first = f["budgetPlans"][0]
+        self.assertEqual(first["amount"], view["allowance"]["left"])
+        self.assertEqual(first["groups"][0]["amount"], 0)  # Leisure is already over budget.
+        self.assertEqual(f["points"][4]["budgetLeft"], 0)
+        self.assertEqual(f["points"][4]["balance"], view["balance"] - first["amount"])
+        budget = estimate = view["balance"]
+        for point in f["points"]:
+            day = date.fromisoformat(point["date"])
+            period = next(p for p in f["budgetPlans"] if p["start"] <= point["date"] <= p["end"])
+            offset = (day - date.fromisoformat(period["start"])).days
+            self.assertEqual(-point["variable"], sum(g["daily"][offset] for g in period["groups"]))
+            groups = f["model"]["estimates"][point["date"][:7]]["groups"]
+            self.assertEqual(-point["estimateVariable"], sum(g["daily"][day.day - 1] for g in groups))
+            fixed = sum(point.get(k, 0) for k in ("income", "fixed", "recurring", "saving"))
+            budget += fixed + point["variable"]
+            estimate += fixed + point["estimateVariable"]
+            self.assertEqual((point["balance"], point["estimateBalance"]), (budget, estimate))
+
+    def test_available_cash_is_distinct_from_plan_and_pending_charges_are_itemized(self):
+        bill = self.buy(29, 6000, shop="Lieferdienst")
+        ledger.edit(self.data, bill, dict(period="month"))
+        ledger.change(self.data, "assign-category",
+                      dict(category="Lebensmittel", single="", recurring="Lebensmittel"), NOW)
+        self.buy(0, 8000)
+        self.data["accounts"][self.key]["balance"] = 20000
+        view = self.view()
+        a = view["allowance"]
+        self.assertEqual((a["left"], a["pending"], a["ceiling"], a["usable"]), (23000, 6000, 14000, 14000))
+        self.assertEqual(a["pending"], -sum(e["cents"] for e in a["payments"]))
+        self.assertEqual(a["payments"][0]["bucket"], "Lebensmittel")
+        f = view["forecast"]
+        self.assertEqual(f["budgetPlans"][0]["amount"], 17000)
+        self.assertEqual(f["points"][4]["balance"], -3000)
+        self.assertEqual(f["points"][4]["budgetLeft"], 0)
+
+    def test_no_saved_plan_uses_estimate_and_records_no_budget_measurement(self):
+        self.data["budgets"].clear()
+        self.buy(1, 2000)
+        ledger.manual_balance(self.data, self.key, 40000, NOW)
+        view = self.view()
+        self.assertFalse(view["forecast"]["budgetPlans"])
+        for p in view["forecast"]["points"]:
+            self.assertEqual(p["balance"], p["estimateBalance"])
+        tracked = forecasting.track(self.data, view, NOW)
+        self.assertFalse(tracked["forecastHistory"][NOW.isoformat()]["planPredictions"])
+
     def test_weighted_windows_complete_days_and_no_double_count(self):
         for age in range(1, 91):
             self.buy(age, 3000 if age <= 7 else 2000 if age <= 30 else 1000)
@@ -49,8 +102,10 @@ class ForecastTest(unittest.TestCase):
         self.assertEqual(group["observed"], round(daily * 31))
         self.assertEqual(group["expected"], round(.7 * group["observed"] + .3 * 31000))
         self.assertGreater(f["pace"], 1000)  # Persistent overspending is not capped.
-        self.assertEqual(f["points"][0]["balance"], 500000 - 127000 - 9000 - f["pace"])
-        self.assertEqual(f["points"][0]["budgetLeft"], f["budgetLeft"] - f["pace"])
+        self.assertEqual(f["points"][0]["estimateBalance"], 500000 - 127000 - 9000 - f["pace"])
+        self.assertEqual(f["points"][0]["estimateLeft"], f["budgetLeft"] - f["pace"])
+        self.assertEqual(f["points"][0]["balance"], 500000 - 127000 - 9000)
+        self.assertEqual(f["points"][0]["budgetLeft"], f["budgetLeft"])
 
     def test_washing_machine_deducted_once_and_unusual_category_does_not_leak_through_draft(self):
         self.data["budgets"].clear()
@@ -131,14 +186,14 @@ class ForecastTest(unittest.TestCase):
             self.buy(age, 1200 if (age - 1) // 7 % 2 else 800)
         f = self.view()["forecast"]
         self.assertGreater(f["model"]["deviation"], 0)
-        self.assertGreater(f["points"][89]["frugal"] - f["points"][89]["balance"],
-                           f["points"][6]["frugal"] - f["points"][6]["balance"])
+        self.assertGreater(f["points"][89]["frugal"] - f["points"][89]["estimateBalance"],
+                           f["points"][6]["frugal"] - f["points"][6]["estimateBalance"])
         spent = 0
         for p in f["points"]:
-            spent -= p["variable"]
-            self.assertLessEqual(p["highSpending"], p["balance"])
-            self.assertLessEqual(p["balance"], p["frugal"])
-            self.assertLessEqual(p["frugal"] - p["balance"], spent)
+            spent -= p["estimateVariable"]
+            self.assertLessEqual(p["highSpending"], p["estimateBalance"])
+            self.assertLessEqual(p["estimateBalance"], p["frugal"])
+            self.assertLessEqual(p["frugal"] - p["estimateBalance"], spent)
 
     def test_empty_history_budget_only(self):
         f = self.view()["forecast"]
@@ -163,6 +218,16 @@ class AccuracyTest(unittest.TestCase):
         self.assertEqual(before, self.data)
         self.data = updated
         return state["forecast"]["accuracy"]
+
+    def test_planned_and_estimated_balances_are_scored_independently(self):
+        self.data["budgets"]["2026-12"] = dict(income=100000, fixed=0, housing=0, limits={"Kino": 31000})
+        self.observe(0, 100000)
+        row = self.data["forecastHistory"][NOW.isoformat()]
+        self.assertEqual(row["planPredictions"]["7"], 66000)
+        self.assertEqual(row["predictions"]["7"], 92000)
+        result = self.observe(7, 67000)["results"][0]
+        self.assertEqual((result["planCount"], result["planError"]), (1, 1000))
+        self.assertEqual((result["count"], result["error"]), (1, 25000))
 
     def test_latest_prediction_per_day_and_exact_comparison_not_reconstructed(self):
         self.observe(0, 110000)

@@ -378,7 +378,7 @@ def test_views(page, url):
                     "910 €",
                     "5.500 €",
                     "370 €",
-                    "537,85 €",
+                    "400 €",
                 ]
                 assert "08:15" in page.locator(".balanceTile").inner_text()
                 click(page, "balances")
@@ -767,9 +767,55 @@ def payday_demo(folder, *, pending=False, dip=False):
     return app
 
 
+def comparison_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 15000)
+    data["setup"] = True
+    data["budgets"]["2026-12"] = dict(income=100000, housing=0, fixed=0, limits={"Sport": 30000})
+    rows = [(f"{year}-{month:02}-01", f"Laden {year}-{month}", "", -1000 * month, "")
+            for year in (2025, 2026) for month in range(1, 13)]
+    ledger.ingest(data, account, 15000, rows)
+    for key in data["entries"]:
+        ledger.edit(data, key, dict(category="Sport"))
+    app.extensions["active"].vault.data = data
+    return app
+
+
+def test_forecast_comparison(page, url):
+    page.goto(url + "comparison/")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert "180 €" in page.locator(".day .allowanceSteps").inner_text()
+    assert "150 € verfügbar" in page.locator(".day .allowance").inner_text()
+    assert "-30 €" in page.locator(".day .coverageGap").inner_text()
+    click(page, "go", "forecast")
+    page.locator("#forecastReplay > summary").click()
+    page.locator(".referenceTests summary").click()
+    assert "11 Monate" in page.locator(".referenceTests").inner_text()
+    assert page.locator(".referenceTests .modelLine b").all_inner_texts()[-1] == "0 €"
+    latest = page.locator(".replayRows .accuracyRow").first
+    latest.locator("summary").click()
+    assert "November 2025 · 110 € · Genau getroffen" in latest.inner_text()
+    assert "Median der letzten drei Monate · 90 €" in latest.inner_text()
+
+
 def test_forecast_model(page, url):
     page.goto(url + "forecast-model/")
     page.set_viewport_size({"width": 390, "height": 844})
+    dialog = page.locator("#dialog")
+    page.locator(".variableLink").click()
+    assert dialog.locator(".costSummary strong").all_inner_texts() == ["370 €", "232,15 €"]
+    assert "137,85 € weniger" in dialog.inner_text()
+    group = dialog.locator(".variableGroup").first
+    group.locator("summary").first.click()
+    assert "170 €" in group.locator(".budgetMath").inner_text()
+    assert "133,48 €" in group.locator(".estimateMath").inner_text()
+    group.locator(".estimateMath summary").first.click()
+    assert "Vorjahresmonate" in group.inner_text()
+    group.locator(".recentSpending summary").click()
+    assert "Dezember 2026" in group.locator(".recentSpending").inner_text()
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "close")
     click(page, "go", "entries")
     page.fill("#query", "Amazon")
     click(page, "bookingEdit")
@@ -784,8 +830,23 @@ def test_forecast_model(page, url):
     assert page.locator(".frugalBand, .spendingBand").count() == 2
     assert page.locator(".forecast > .forecastScenarios .balance b").inner_text() == page.locator(".forecastGrid .big").inner_text()
     page.locator(".dayHint").click()
-    assert page.locator("#forecastDay .forecastScenarios b").count() == 3
+    assert page.locator("#forecastDay .forecastScenarios b").count() == 4
+    page.locator(".dayEstimate").click()
+    assert "27.12.2026" in dialog.inner_text()
+    assert dialog.locator(".costSummary strong").first.inner_text() == "74 €"
+    click(page, "close")
     click(page, "horizon", "365")
+    page.locator(".variableLink").click()
+    assert "27.12.2027" in dialog.inner_text()
+    assert dialog.evaluate("""el => {
+        const cents = text => Math.round(Number(text.replace(/[^0-9,]/g, '').replace(',', '.')) * 100)
+        const sums = [0, 0]
+        for (const row of el.querySelectorAll('.variableGroup > summary')) {
+            row.querySelectorAll('b').forEach((b, i) => { sums[i] += cents(b.innerText) })
+        }
+        return [...el.querySelectorAll('.costSummary strong')].every((b, i) => sums[i] === cents(b.innerText))
+    }""")
+    click(page, "close")
     model = page.locator("#forecastModel")
     assert "Selbstkalibriert" in model.locator(".learningStatus").inner_text()
     model.locator(".householdMethods summary").click()
@@ -805,7 +866,8 @@ def test_forecast_model(page, url):
     assert "Größerer Kauf" in model.inner_text()
     model.locator(".methodScores summary").filter(has_text="Tanken").click()
     assert "mittlere Abweichung" in model.inner_text()
-    model.get_by_text("Wie entstehen die drei Szenarien?", exact=True).click()
+    model.get_by_text("Wie entstehen die Szenarien?", exact=True).click()
+    assert "Mehr ausgegeben als geschätzt" in model.inner_text()
     assert "Rücktest der Alltagsausgaben" in model.locator(".modelLine").filter(has_text="30 Tage · Rücktest").inner_text()
     model.locator("summary").filter(has_text="ausgenommen").click()
     model.locator("#forecastAccuracy summary").click()
@@ -837,14 +899,12 @@ def test_forecast_model(page, url):
 def test_forecast_minus(page, url):
     page.goto(url + "drop/")
     warning = page.locator(".forecast .pill.red")
-    assert "Konto am 02.01. erstmals im Minus" in warning.inner_text()
+    assert "Konto am 07.01. erstmals im Minus" in warning.inner_text()
     click(page, "go", "forecast")
-    # Rent puts the account in the red before the budget runs out. A later
-    # salary covers the overdraft, but must not hide that first negative day.
-    # Rounding the cumulative daily shares allocates exactly €600 over
-    # the 5 days in December and 26 in January (both have 31 days).
-    assert page.locator(".forecastGrid .big").inner_text() == "675 €"
-    assert page.locator(".axis .negative").inner_text() == "02.01."
+    # Rent makes the estimate negative earlier. The budget line spends
+    # the remaining €200 across the 31 days until the next payday.
+    assert page.locator(".forecastGrid .big").inner_text() == "1.075 €"
+    assert page.locator(".axis .negative").inner_text() == "07.01."
     assert page.locator(".plot .firstMinus.red").count() == 1
     assert page.locator(".plot .zeroLine").count() == 1
     lines = page.locator(".plot polyline")
@@ -854,8 +914,9 @@ def test_forecast_minus(page, url):
     red = lines.nth(1).get_attribute("points").split()
     assert red[0].split(",")[1] == red[-1].split(",")[1] == zero
     assert all(float(point.split(",")[1]) > float(zero) for point in red[1:-1])
-    assert "Hausverwaltung -2.350 €" in page.locator(".minusDetails").inner_text()
-    assert "-60,48 €" in page.locator(".minusDetails").inner_text()
+    assert "02.01." in page.locator(".forecast > .forecastScenarios .scenarioRisk").inner_text()
+    assert "675 €" in page.locator(".forecast > .forecastScenarios .estimateBalance").inner_text()
+    assert "-2,42 €" in page.locator(".minusDetails").inner_text()
     assert "Tiefstand am 09.01." in page.locator(".forecastGrid").inner_text()
     assert "06.01." in page.locator(".budgetWarning").inner_text()
     assert page.locator(".plot .budgetLine").count() == 1
@@ -867,7 +928,7 @@ def test_forecast_minus(page, url):
     assert not page.locator(".zeroLine, .firstMinus, .minusDetails, .budgetLine, .budgetWarning").count()
     assert page.locator(".forecastBudget b").inner_text() == "103,23 €"
     click(page, "horizon", "365")
-    assert "02.01." in warning.inner_text()
+    assert "07.01." in warning.inner_text()
     assert "26.01." in page.locator(".forecastBudget").inner_text()
     assert page.locator(".forecastBudget b").inner_text() == "-400 €"
 
@@ -879,12 +940,14 @@ def test_forecast_days(page, url):
     panel = page.locator("#forecastDay")
     amounts = panel.locator(".dayAmounts strong")
     page.locator(".firstMinus").click()
-    assert plot.get_attribute("aria-valuenow") == "7"
-    assert amounts.all_inner_texts() == ["-60,48 €", "64,52 €"]
+    assert plot.get_attribute("aria-valuenow") == "12"
+    for _ in range(5):
+        plot.press("ArrowLeft")
+    assert amounts.all_inner_texts() == ["29,84 €", "154,84 €"]
     assert "Hausverwaltung" in panel.inner_text() and "Werkstatt" not in panel.inner_text()
-    assert "-19,36 €" in panel.locator(".dayEstimate").inner_text()
+    assert "-6,45 €" in panel.locator(".dayEstimate").inner_text()
     page.get_by_role("button", name="Nächster Tag").click()
-    assert amounts.all_inner_texts() == ["-79,83 €", "45,17 €"]
+    assert amounts.all_inner_texts() == ["23,39 €", "148,39 €"]
     assert "keine Buchungen" in panel.inner_text() and "Hausverwaltung" not in panel.inner_text()
     page.get_by_role("button", name="Vorheriger Tag").click()
     assert "Hausverwaltung" in panel.inner_text()
@@ -896,25 +959,25 @@ def test_forecast_days(page, url):
         # Select by horizontal position between axis labels, away from the line.
         box = plot.bounding_box()
         plot.click(position={"x": box["width"] * (18 + 664 * 15 / 31) / 700, "y": 10})
-        assert amounts.all_inner_texts() == ["984,68 €", "-90,32 €"]
+        assert amounts.all_inner_texts() == ["1.178,23 €", "103,23 €"]
         assert "Werkstatt" in panel.inner_text() and "+1.200 €" in panel.inner_text()
         assert not page.locator(".minusDetails").is_visible()
         capture(page, f"day-details-{width}")
         plot.press("Escape")
         assert page.locator(".minusDetails").is_visible()
     page.locator(".axis .negative").click()
-    assert "Hausverwaltung" in panel.inner_text()
+    assert "-2,42 €" in panel.inner_text()
     click(page, "horizon", "365")
     assert not panel.is_visible()
     plot.press("End")
     assert page.locator(".nextDay").is_disabled()
-    assert amounts.all_inner_texts() == ["17.405,65 €", "580,65 €"]
+    assert amounts.all_inner_texts() == ["17.805,65 €", "580,65 €"]
     assert "Studio" in panel.inner_text()
     plot.press("ArrowLeft")
     assert plot.get_attribute("aria-valuenow") == "365"
     plot.press("Home")
     assert page.locator(".prevDay").is_disabled()
-    assert amounts.all_inner_texts() == ["2.405,65 €", "180,65 €"]
+    assert amounts.all_inner_texts() == ["2.418,55 €", "193,55 €"]
 
 
 def test_payday(page, url):
@@ -932,24 +995,24 @@ def test_payday(page, url):
     page.wait_for_selector(".day")
     for width in (1380, 320):
         page.set_viewport_size({"width": width, "height": 940})
-        assert page.locator(".metric strong").all_inner_texts() == ["3.030 €", "3.000 €", "200 €", "2.430 €"]
+        assert page.locator(".metric strong").all_inner_texts() == ["3.030 €", "3.000 €", "200 €", "2.830 €"]
         assert "26.01." in forecast.inner_text()
-        assert "1.530 € über dem Puffer" in forecast.inner_text()
-        assert page.locator(".forecast .last").inner_text() == "2.430 €"
-        assert page.locator(".forecast .pill").inner_text() == "1.530 € über dem Puffer"
-        assert "Alltagsbudget ab 06.01. überschritten" in page.locator(".budgetWarning").inner_text()
+        assert "1.930 € über dem Puffer" in forecast.inner_text()
+        assert page.locator(".forecast .last").inner_text() == "2.830 €"
+        assert page.locator(".forecast .pill").inner_text() == "1.930 € über dem Puffer"
+        assert "Alltagsbudget laut Schätzung ab 06.01. überschritten" in page.locator(".budgetWarning").inner_text()
         assert not page.locator(".plot.withMinus").count()
         forecast.click()
         assert page.locator(".seg .chosen").inner_text() == "Zeitraumende"
         assert "Prognose für den 26.1.2027" in page.locator(".forecastGrid").inner_text()
-        assert page.locator(".forecastGrid .big").inner_text() == "2.430 €"
+        assert page.locator(".forecastGrid .big").inner_text() == "2.830 €"
         capture(page, f"payday-forecast-{width}")
         click(page, "horizon", "month")
         assert "Prognose für den 31.12.2026" in page.locator(".forecastGrid").inner_text()
-        assert page.locator(".forecast .pill").inner_text() == "2.033,23 € über dem Puffer"
+        assert page.locator(".forecast .pill").inner_text() == "2.097,74 € über dem Puffer"
         assert "Gehalt für Januar" not in page.locator(".forecastGrid").inner_text()
         click(page, "horizon", "period")
-        assert page.locator(".forecast .last").inner_text() == "2.430 €"
+        assert page.locator(".forecast .last").inner_text() == "2.830 €"
         click(page, "go", "home")
         assert "6,45 € pro Tag" in page.locator(".day").inner_text()
         assert "200 € verfügbar" in page.locator(".day").inner_text()
@@ -980,7 +1043,7 @@ def test_payday(page, url):
         capture(page, f"payday-settings-{width}")
         click(page, "close")
         click(page, "allowanceDetails")
-        amounts = page.locator("#dialog .row b").all_inner_texts()
+        amounts = page.locator("#dialog .allowanceSteps b, #dialog .row b").all_inner_texts()
         assert amounts == ["600 €", "-400 €", "200 €", "2.398 €"], amounts
         assert "6,45 € pro Tag" in page.locator("#dialog .costSummary").inner_text()
         capture(page, f"payday-details-{width}")
@@ -1034,7 +1097,7 @@ def test_payday(page, url):
     page.wait_for_selector(".payday:has-text('10.1.2027')")
     assert card.locator("strong").inner_text() == "680 €"
     assert "10.12.2026 – 9.1.2027" in page.locator(".day").inner_text()
-    assert "09.01." in forecast.inner_text() and "1.859,04 € über dem Puffer" in forecast.inner_text()
+    assert "09.01." in forecast.inner_text() and "1.930 € über dem Puffer" in forecast.inner_text()
     assert "14,28 € pro Tag" in page.locator(".day").inner_text()
     click(page, "go", "settings")
     click(page, "paydaySettings")
@@ -1046,7 +1109,7 @@ def test_payday(page, url):
     assert "Bis zum Monatsende" in card.inner_text() and "5 Tage" in card.inner_text()
     assert card.locator("strong").inner_text() == "3.030 €"
     assert "1.12.2026 – 31.12.2026" in page.locator(".day").inner_text()
-    assert "Monatsende" in forecast.inner_text() and "2.033,23 € über dem Puffer" in forecast.inner_text()
+    assert "Monatsende" in forecast.inner_text() and "1.930 € über dem Puffer" in forecast.inner_text()
     forecast.click()
     assert page.locator(".seg .chosen").inner_text() == "Monatsende"
     assert not page.locator('[data-act="horizon"][data-key="period"]').count()
@@ -1491,6 +1554,12 @@ def test_regular_limit(page, url):
     field = page.locator('#budget [name="Mobilität"]')
     base = page.locator('#budget [data-key="Mobilität"] .periodBase')
     assert "650 €" in mobility.inner_text()
+    assert "650 € offene Zahlungen" in page.locator('.day .meter[data-key="Mobilität"]').inner_text()
+    click(page, "allowanceDetails")
+    page.locator("#dialog .pendingPayments summary").click()
+    assert "Fahrzeug A" in page.locator("#dialog .pendingPayments").inner_text()
+    assert "Fahrzeug B" in page.locator("#dialog .pendingPayments").inner_text()
+    click(page, "close")
     click(page, "go", "budget")
     assert field.input_value() == "1028,50"
     assert "bisher 0 €" in page.locator('#limitRows [data-act="limitDetails"][data-key="Mobilität"]').inner_text()
@@ -2818,6 +2887,7 @@ if __name__ == "__main__":
                 "/payday": payday_demo(folder),
                 "/drop": payday_demo(folder, dip=True),
                 "/forecast-model": create_app(folder, True, True),
+                "/comparison": comparison_demo(folder),
                 "/pending": payday_demo(folder, pending=True),
                 "/logos": logo_demo(folder),
                 "/payees": payee_demo(folder),
@@ -2862,6 +2932,7 @@ if __name__ == "__main__":
             test_payee_export(page, url)
             test_views(page, url)
             test_forecast_model(page, url)
+            test_forecast_comparison(page, url)
             test_forecast_minus(page, url)
             test_forecast_days(page, url)
             test_payday(page, url)

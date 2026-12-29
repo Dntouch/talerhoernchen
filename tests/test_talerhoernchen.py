@@ -629,7 +629,8 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(d["budgetLimits"][planning.DAILY], 52500)
         self.assertEqual(sum(d["budgetLimits"].values()) - sum(d["spending"].values()), 37000)
         self.assertEqual(d["forecast"]["pace"], 4806)
-        self.assertEqual(d["forecast"]["points"][4]["balance"], 91000 - 4000 - 10000 - 23215)
+        self.assertEqual(d["forecast"]["points"][4]["estimateBalance"], 91000 - 4000 - 10000 - 23215)
+        self.assertEqual(d["forecast"]["points"][4]["balance"], 91000 - 4000 - 10000 - 37000)
         self.assertEqual(d["stats"][-1]["total"], 60000)
         self.assertEqual(d["stats"][-1]["reserve"], 35000)
         self.assertEqual([x["period"] for x in d["series"] if x["status"] == "suggested"], ["quarter"])
@@ -1009,7 +1010,8 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(view["allowance"]["pending"], 35000)
         self.assertEqual(view["savingsBudget"]["current"], 45000)
         self.assertEqual(view["forecast"]["pace"], round(20000 / 31))
-        self.assertEqual(view["forecast"]["points"][2]["balance"], 65000 - 3 * round(20000 / 31))
+        self.assertEqual(view["forecast"]["points"][2]["estimateBalance"], 65000 - 3 * round(20000 / 31))
+        self.assertEqual(view["forecast"]["points"][2]["balance"], 65000 - 3 * 4000)
         self.assertEqual(view["series"][0]["budgetKey"], "Mobilität")
         self.assertEqual(view["series"][0]["automaticKey"], "Mobilität")
         self.assertEqual(view["categoryDefaults"]["Mobilität"]["recurring"], "Mobilität")
@@ -1081,8 +1083,10 @@ class LedgerTests(unittest.TestCase):
         event, = forecast["events"]
         self.assertEqual((event["bucket"], event["cents"]), ("Mobilität", -30000))
         self.assertEqual(forecast["pace"], round(20000 / 31))
-        self.assertEqual(forecast["points"][2]["balance"], 20000 - 3 * forecast["pace"])
-        self.assertEqual(forecast["points"][2]["budgetLeft"], 20000 - 3 * forecast["pace"])
+        self.assertEqual(forecast["points"][2]["estimateBalance"], 20000 - 3 * forecast["pace"])
+        self.assertEqual(forecast["points"][2]["estimateLeft"], 20000 - 3 * forecast["pace"])
+        self.assertEqual(forecast["points"][2]["balance"], 8000)
+        self.assertEqual(forecast["points"][2]["budgetLeft"], 8000)
         self.assertEqual(view["savingsBudget"]["current"], 50000)
         for offset in (-1, 1):
             other = ledger.overview(self.data, demo.DAY, budget_offset=offset)
@@ -1138,8 +1142,10 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(view["allowance"]["ceiling"], 46900)
         forecast = view["forecast"]
         self.assertEqual(forecast["pace"], 100)
-        self.assertEqual(forecast["points"][1]["balance"], 46700)
-        self.assertEqual(forecast["points"][1]["budgetLeft"], 2900)
+        self.assertEqual(forecast["points"][1]["estimateBalance"], 46700)
+        self.assertEqual(forecast["points"][1]["estimateLeft"], 2900)
+        self.assertEqual(forecast["points"][1]["balance"], 45660)
+        self.assertEqual(forecast["points"][1]["budgetLeft"], 1860)
         january = forecast["points"][5:36]
         self.assertEqual(sum(p["variable"] for p in january), -3100)
         self.assertEqual(sum(p.get("recurring", 0) for p in january), -3100)
@@ -1169,8 +1175,10 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(view["series"][0]["automaticKey"], "Mobilität")
         january = view["forecast"]["points"][5:36]
         february = view["forecast"]["points"][36:64]
-        # Five Fridays exceed the ticket limit. The mobility budget stays intact.
-        self.assertEqual(sum(p["variable"] for p in january), -3100)
+        # Five Fridays exceed the ticket limit. Only the budget line must
+        # offset the difference against the household's remaining allowance.
+        self.assertEqual(sum(p["estimateVariable"] for p in january), -3100)
+        self.assertEqual(sum(p["variable"] for p in january), -2600)
         self.assertEqual(sum(p.get("recurring", 0) for p in january), -5000)
         self.assertEqual(sum(p["variable"] for p in february), -3600)
         self.assertEqual(sum(p.get("recurring", 0) for p in february), -4000)

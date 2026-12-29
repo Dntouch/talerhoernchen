@@ -3056,3 +3056,53 @@ main > .watchBanner {
 @media (max-width: 520px) {
   #forecastReplay .accuracyRow summary span + span { display: block; float: none; padding-left: 1.15em; }
 }
+
+.allowanceSteps { font-size: .91rem; color: var(--sub); margin: 6px 0; }
+.allowanceSteps .spread { padding: 3px 0; gap: 6px; }
+.allowanceSteps .spread b { color: var(--ink); white-space: nowrap; }
+.allowanceSteps > .spread:nth-last-child(1 of .spread) { border-top: 1px solid var(--line); }
+.coverageGap { background: #fff3df; padding: 6px 10px; border-radius: 9px; color: #85440a; margin-top: 5px; }
+.coverageGap small { color: inherit; }
+.allowanceHeading { font-size: .89rem; color: var(--sub); margin-top: 5px; }
+.pendingPayments summary { padding: 10px 0; color: var(--teal); font-weight: 650; cursor: pointer; }
+.dayEstimate { width: 100%; }
+.legend .variableLink { color: var(--teal); max-width: 100%; }
+.variableLink:hover, .dayEstimate:hover { background: #e8f7f1; }
+.variableLink small { display: block; font-size: .86em; }
+.variableLink > .icon { margin-left: -4px; }
+.variableLink span { overflow-wrap: anywhere; }
+@media (min-width: 521px) and (max-width: 800px), (min-width: 981px) {
+  .forecastScenarios:has(.estimateBalance) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.forecastScenarios .estimateBalance { background: #edf0fc; }
+.forecastScenarios .estimateBalance small { color: #345db4; }
+.forecastScenarios:has(.estimateBalance) .balance small::before,
+.forecastScenarios .estimateBalance small::before {
+  content: ''; display: inline-block; vertical-align: middle; width: 16px; border-top: 2px solid #047653; margin-right: 5px;
+}
+.forecastScenarios .estimateBalance small::before { border-top: 2px dashed #345db4; }
+.variableDetails { overflow-wrap: anywhere; }
+.variableDetails p { font-size: .93rem; color: var(--sub); }
+.variableDetails summary { cursor: pointer; color: var(--teal); padding: 9px 0; font-weight: 650; }
+.variableDetails .costSummary > b { display: block; margin-bottom: 6px; }
+.variableDetails .costSummary > small { margin-top: 7px; }
+.variableColumns { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(88px, 23%)); gap: 6px; align-items: center; }
+.variableColumns > :not(:first-child) { text-align: right; }
+.variableList > .variableColumns { color: var(--sub); font-size: .87rem; }
+.variableGroup { border-top: 1px solid var(--line); }
+.variableGroup > summary { min-height: 48px; }
+.variableGroup > summary::-webkit-details-marker { display: none; }
+.variableGroup > summary span { display: flex; align-items: center; gap: 4px; }
+.variableGroup[open] > summary .icon { transform: rotate(90deg); }
+.variableGroup > div { font-size: .95rem; }
+.budgetMath, .estimateMath { margin-bottom: 8px; padding: 8px 12px; background: #f0f6fa; border-radius: 10px; }
+.budgetMath { background: #e8f7f1; }
+.variableDetails .methodScores { border-top: 1px solid var(--line); }
+.variableDetails .methodScores small { display: block; }
+.recentSpending { padding: 0 12px 8px; }
+@media (max-width: 480px) {
+  .variableColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .variableColumns > :first-child { grid-column: 1 / -1; }
+  .variableColumns > :nth-child(2) { text-align: left; }
+  .variableList > .variableColumns > :first-child { display: none; }
+}
