@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "talerhoernchen"))
 import app
 import dkb_csv
+import forecasting
 import ledger
 
 NOW = date(2026, 12, 27)
@@ -318,6 +319,32 @@ class CSVApiTests(unittest.TestCase):
         self.headers["X-Vault"] = self.post("unlock", password="Verschlüsselter Test", create=True).json[
             "token"
         ]
+
+    def test_import_only_replays_from_the_backfilled_month_and_saves_once(self):
+        self.unlock()
+        # Vary prices so the purchases aren't classified as a subscription.
+        purchases = "".join(
+            BUY.replace("22.12.26", f"02.{m:02}.26").replace("23.12.26", f"03.{m:02}.26")
+            .replace("36,70", f"{10 + 5 * m},00") for m in range(1, 13)
+        )
+        raw = (PREFIX + HEADER + purchases).encode("utf-8-sig")
+        initial = self.post("csv-import", token=self.upload(raw).json["token"], mode="file",
+                            name="Giro", role="budget").json["state"]
+        self.assertGreater(len(initial["forecast"]["model"]["comparisons"]), 4)
+        vault = self.server.extensions["active"].vault
+        before = vault.backup()
+        corrected = raw + BUY.replace("12.26", "10.26").encode()
+        preview = self.upload(corrected).json
+        self.assertEqual(preview["added"], 1)
+        self.assertEqual(vault.backup(), before)
+        with (patch.object(vault, "save", wraps=vault.save) as save,
+              patch.object(forecasting, "replay_month", wraps=forecasting.replay_month) as run):
+            state = self.post("csv-import", token=preview["token"], mode="keep").json["state"]
+            self.assertEqual([x.args[2].month for x in run.call_args_list], [10, 11])
+            self.assertEqual(self.post("state").json["forecast"], state["forecast"])
+            self.assertEqual(save.call_count, 1)
+        self.assertNotEqual(vault.backup(), before)
+        self.assertNotEqual(initial["forecast"]["model"]["comparisons"], state["forecast"]["model"]["comparisons"])
 
     def test_follow_up_import_preserves_notes_and_budget_assignment_after_unlock(self):
         self.unlock()

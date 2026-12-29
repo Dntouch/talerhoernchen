@@ -26,12 +26,12 @@ def missed_months(view, current, since):
     return {month_of(ledger.shift(first, "month", i)) for i in range(ledger.distance(current, first, "month"))}
 
 
-def rollover(data, current, view=None):
+def rollover(data, current, view=None, *, learning=None):
     """Save started periods once, independently of the month selected in the UI."""
     if not data["budgets"]:
         return data
     if view is None or view["budgetPeriod"]["offset"]:
-        view = ledger.overview(data, current, budget_offset=0)
+        view = ledger.overview(data, current, budget_offset=0, learning=learning)
     active = view["budgetPeriod"]
     month = active["month"]
     if not plan_source(data, month):

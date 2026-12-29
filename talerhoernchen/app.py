@@ -20,6 +20,7 @@ import banks
 import budget_update
 import dkb_csv
 import demo as sample
+from forecast_cache import Learning
 import forecasting
 import ledger
 from product import bundled_id, valid_id
@@ -62,10 +63,14 @@ class Session:
             if self.token and time.monotonic() >= self.expires:
                 self.lock()
 
-    def start_period(self, current, view=None):
+    def start_period(self, current, view=None, *, learning=None):
         if self.budget_day == current or self.csv is not None:
             return
-        updated = budget_update.rollover(self.vault.data, current, view)
+        if view is None:
+            # The midnight tick has no subsequent state_for call to save its work.
+            updated = self.rolled_snapshot(self.vault.data, current)
+        else:
+            updated = budget_update.rollover(self.vault.data, current, view, learning=learning)
         if updated is not self.vault.data:
             self.save(updated)
         self.budget_day = current
@@ -87,6 +92,15 @@ class Session:
             self.vault.data = data
         else:
             self.vault.save(data)
+
+    @staticmethod
+    def rolled_snapshot(data, current):
+        # If rollover needs an overview, keep its learning with the edit.
+        if not data["budgets"]:
+            return data
+        learning = Learning(data)
+        updated = budget_update.rollover(data, current, learning=learning)
+        return learning.attach(updated)
 
     def update_budget(self, current):
         data = self.vault.data
@@ -220,7 +234,7 @@ class Session:
                             updated.update(login="", logins=logins)
                             if product is not None:
                                 updated["product"] = product
-                            self.save(budget_update.rollover(updated, ledger.today()))
+                            self.save(self.rolled_snapshot(updated, ledger.today()))
                             self.status = {"stage": "done", "count": count}
                             self.process = None
                             return
@@ -307,19 +321,22 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
         )
 
     def state_for(data, current, fields, *, importing=False):
+        learning = Learning(data)
+
         def overview(snapshot):
-            return ledger.overview(snapshot, current, fields.get("month"), fields.get("budgetOffset"))
+            return ledger.overview(snapshot, current, fields.get("month"), fields.get("budgetOffset"),
+                                   learning=learning)
 
         state = overview(data)
         if importing:
             # Keep the new plan and its triggering salary in one atomic save.
-            updated = budget_update.rollover(data, current, state)
+            updated = budget_update.rollover(data, current, state, learning=learning)
         else:
-            active.start_period(current, state)
+            active.start_period(current, state, learning=learning)
             updated = active.vault.data
         if updated["budgets"] is not data["budgets"]:
             state = overview(updated)
-        tracked = forecasting.track(updated, state, current)
+        tracked = forecasting.track(learning.attach(updated), state, current)
         if importing:
             updated = tracked
         elif tracked is not updated and active.csv is None:
@@ -485,7 +502,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                         "booking", "delete-booking", "edit", "payday", "income-decision",
                         "bonus-decision", "account", "rule", "delete-rule", "budget",
                     ):
-                        updated = budget_update.rollover(updated, current)
+                        updated = active.rolled_snapshot(updated, current)
                     active.save(updated)
                     if transfer:
                         return jsonify(ok=True, transfer=transfer)

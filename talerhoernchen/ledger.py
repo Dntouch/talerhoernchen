@@ -362,7 +362,7 @@ def classified(data, current):
     return rows, series_for(data, rows, current)
 
 
-def overview(data, current=None, month=None, budget_offset=None):
+def overview(data, current=None, month=None, budget_offset=None, *, learning=None):
     from planning import report
 
     current = current or today()
@@ -383,7 +383,7 @@ def overview(data, current=None, month=None, budget_offset=None):
             continue
         row["parts"] = [dict(row, **part, seq=f'{row["seq"]}:{i}') for i, part in enumerate(row["splits"])]
         expenses.extend(row["parts"])
-    result = report(data, expenses, series, current, month, budget_offset)
+    result = report(data, expenses, series, current, month, budget_offset, learning=learning)
     for row in rows:
         if row.get("parts"):
             row["parts"] = [{k: v for k, v in part.items() if k in (

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.32
+
+- Die **Kontoprognose** speichert Monatstests, Kategoriegewichte und Prognosefehler im verschlüsselten Tresor. Beim ersten Öffnen nach dem Update baut die App den Lernstand aus den vorhandenen Buchungen auf. Danach verwendet sie ihn auch nach einem Neustart weiter.
+- Neue Buchungen fließen ab dem Folgetag in die Schätzung ein. Nach einem Monatswechsel ergänzt die App den nächsten Rücktest. Bei nachträglichen Buchungen, Korrekturen und geänderten Zuordnungen berechnet sie die betroffenen Tests automatisch neu.
+- Eine CSV-Vorschau lässt den gespeicherten Lernstand unverändert. Erst beim Bestätigen speichert die App den neuen Stand zusammen mit den importierten Buchungen.
+
 ## 0.5.31
 
 - Die **Kontoprognose** startet mit deinem Monatsplan und wertet bis zu 36 Monate Buchungen aus. Importierte Umsätze zählen sofort. Ganze Monate ohne Haushaltsbuchungen werden als Lücken angezeigt und übersprungen.

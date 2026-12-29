@@ -431,6 +431,16 @@ Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zule
 - **Mit längerer Historie** prüft die App ab 90 erfassten Tagen jeden weiteren abgeschlossenen Monat. Nach drei prüfbaren Monaten je Kategorie passt sie die Gewichte automatisch an. Neue Kategorien beginnen weiterhin mit der Kurzfristprognose.
 - **Nach einem Import** wertet die App die letzten 36 Monate sofort lokal aus. Bei zwei vollständigen Jahren mit regelmäßigen Ausgaben lassen sich zum Beispiel 21 Monate rückwirkend prüfen. Tage ohne Einkäufe zählen mit. Ganze Monate ohne Haushaltsbuchungen überspringt die App und nennt sie in der Prognose. Lücken innerhalb eines Monats lassen sich aus den Buchungen allein nicht sicher erkennen.
 
+#### Wie lernt die Prognose weiter?
+
+Beim ersten Laden der Übersicht mit verwertbaren Buchungen berechnet die App den Lernstand und speichert ihn im verschlüsselten Tresor. Er enthält unter anderem die Monatstests, die Gewichte je Kategorie und die Fehler für die drei Szenarien. Er bleibt auch nach dem Sperren oder einem Neustart erhalten. Eine CSV-Vorschau verändert den gespeicherten Stand nicht.
+
+Beim nächsten Öffnen prüft die App, welche Buchungen und Zuordnungen sich geändert haben. Sie übernimmt unveränderte Ergebnisse und aktualisiert die Kontokurve mit dem aktuellen Saldo, den Terminen und dem Budget. Am Tageswechsel verschieben sich die Zeiträume für die laufende Schätzung. Neue Buchungen zählen dafür ab dem Folgetag. Sobald ein weiterer Monat abgeschlossen ist, kommt der nächste Rücktest hinzu.
+
+Änderst du zum Beispiel im Dezember einen Einkauf aus dem Oktober, prüft die App für die betroffene Kategorie Oktober und November erneut. Auch frühere 90-Tage-Vergleiche, die den Einkauf einschließen, erhalten die korrigierte Summe. Eine geänderte Händlerregel, ein anderer Gehaltsrhythmus oder eine geschlossene Importlücke kann mehrere Kategorien betreffen.
+
+Nach 36 Monaten fallen die ältesten Buchungen schrittweise aus der laufenden Schätzung. Für die Rücktests scheidet der älteste Monat als Ganzes aus, sobald er die Zeitgrenze überschreitet. Dann können alle davon abhängigen Tests neu nötig sein. Fehlt der Lernstand oder ändert sich das Berechnungsverfahren, baut die App ihn automatisch aus den vorhandenen Buchungen wieder auf.
+
 #### Berechnung nach Kategorien
 
 Öffne **Variable Ausgaben → Berechnung nach Kategorien**. Wähle einen Monat und tippe auf ein Limit. Unter **Methoden und Gewichte** siehst du die Hochrechnung für den ganzen Monat, das Gewicht und die bisherige mittlere absolute Abweichung jeder Methode.

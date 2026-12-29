@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 
+from forecast_cache import Learning
 import forecasting
 import income as earnings
 import remainders
@@ -902,7 +903,7 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
 
 
 def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals, proposed,
-             salary_sources, dates):
+             salary_sources, dates, learning):
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
@@ -926,7 +927,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         future = future_paydays(rows, salary_sources, current, month_end)
         paydays = ([date.fromisoformat(d) for d in dates if d < current.isoformat()],
                    [date.fromisoformat(d) for d in dates[-1:] + future if d >= current.isoformat()])
-    history = forecasting.sample(rows, current, variable, paydays)
+    history = forecasting.sample(rows, current, variable, paydays, learning=learning)
     forecasting.measured_bands(history, data, current)
     shaped = any(p["shape"] != "flat" for p in history["profiles"])
     estimates = {}
@@ -1280,7 +1281,7 @@ def allowance(limits, spending, projection, balance, current, period, payday):
     return result
 
 
-def report(data, rows, series, current, month, budget_offset):
+def report(data, rows, series, current, month, budget_offset, *, learning=None):
     earnings_view = earnings.summarize(data, rows, series, current)
     choice = payday_choice(data, rows)
     assignments = data.get("categoryAssignments", {})
@@ -1323,7 +1324,7 @@ def report(data, rows, series, current, month, budget_offset):
     earnings_view["nextBudget"] = working_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(
         data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals,
-        proposed, salaries, dates,
+        proposed, salaries, dates, learning if learning is not None else Learning(data),
     )
     budget_left = sum(active_limits.values())
     for row in rows:

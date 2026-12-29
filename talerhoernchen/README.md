@@ -2,7 +2,7 @@
 
 Haushaltsbudget, Fixkosten, Sparziele und Kontoprognose in Home Assistant. Die deutschsprachige Oberfläche ist für Handy und Rechner ausgelegt. Händler und Kategorien werden lokal zugeordnet.
 
-**Experimentelle Version 0.5.31** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
+**Experimentelle Version 0.5.32** zeigt bei der Erstinstallation einen fiktiven Familienhaushalt. Bei vorhandenem Tresor startet die App in Home Assistant auch nach Updates direkt mit **Tresor öffnen**. Im persönlichen Tresor kannst du [CSV-Dateien aus elf Bankprofilen](https://github.com/Dntouch/talerhoernchen/blob/main/talerhoernchen/BANKEN.md) regelmäßig importieren oder Konten manuell führen. Der FinTS-Abruf ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat.
 
 Home Assistant lädt das passende Image für `amd64` oder `aarch64`.
 
@@ -10,7 +10,7 @@ Beim Öffnen des Tresors kannst du das Passwort auf dem Handy automatisch ausfü
 
 In der **Übersicht** siehst du, wie viel du bis zum nächsten Hauptgehalt noch ausgeben kannst. Talerhörnchen wählt automatisch das höchste regelmäßige Gehalt und berücksichtigt weitere Gehälter und Kindergeld. Unter **Einstellungen → Zeitraum für Ausgaben** kannst du auch ein bestimmtes Gehalt, den jeweils nächsten Gehaltseingang oder den Kalendermonat wählen.
 
-Die **Kontoprognose** startet mit deinem Monatsplan und zeigt drei Szenarien. Sie wertet bis zu 36 Monate Buchungen aus und passt die Berechnung je Kategorie an frühere Prognosefehler an. Importierte Monate zählen sofort. Unter **Umsätze** kannst du Käufe als **Einmalige Sonderausgabe** markieren. Die Prognose vergleicht ihre Schätzungen nach 7, 30 und 90 Tagen mit den erfassten Kontoständen.
+Die **Kontoprognose** startet mit deinem Monatsplan und zeigt drei Szenarien. Sie wertet bis zu 36 Monate Buchungen aus und passt die Berechnung je Kategorie an frühere Prognosefehler an. Importierte Monate zählen sofort. Der Lernstand bleibt im verschlüsselten Tresor erhalten. Bei Korrekturen rechnet die App die betroffenen Monatstests neu. Unter **Umsätze** kannst du Käufe als **Einmalige Sonderausgabe** markieren. Die Prognose vergleicht ihre Schätzungen nach 7, 30 und 90 Tagen mit den erfassten Kontoständen.
 
 Das **Monatsbudget** folgt dem gewählten Zeitraum. Bei mehreren Gehältern verteilt die Option **Jeweils nächstes Gehalt** die Kategorienlimits nach Kalendertagen. Unter **Umsätze → Ausgabenzeitraum** siehst du die Buchungen seit Beginn des laufenden Zeitraums.
 

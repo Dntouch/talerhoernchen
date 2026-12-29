@@ -4,10 +4,11 @@ import calendar
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from datetime import date, timedelta
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from math import ceil, sqrt
 from statistics import median
 
+from forecast_cache import calendar_key
 from ledger import shift
 
 HORIZONS = (7, 30, 90)
@@ -65,6 +66,12 @@ class Calendar:
             if row.get("incomeType") == "salary" and row["cents"] > 0:
                 salaries[row["account"], row["shop"]].add(day)
         self.start = max(start, first)
+        # Keep the rolling 36-month limit exact for today's spending. Once
+        # the oldest statement starts expiring, use only its successors for
+        # historical tests so their training window doesn't move every day.
+        self.training_start = self.start
+        if first <= start and start.day != 1:
+            self.training_start = shift(start.replace(day=1), "month")
         self.days = [d for month in sorted(months) for d in month_days(month) if self.start <= d < current]
         self.complete = [m for m in sorted(months) if self.start <= m and month_days(m)[-1] < current]
         self.gaps = []
@@ -75,17 +82,26 @@ class Calendar:
             month = shift(month, "month")
         self.salaries = salaries
         self.future = paydays
-        self.tests = []
+
+    @cached_property
+    def tests(self):
+        """Only materialize historical windows on a miss, once per overview."""
+        tests = []
         covered = set(self.days)
         for origin in self.complete:
-            if (origin - self.start).days < 90:
+            if (origin - self.training_start).days < 90:
+                continue
+            dates, paid = self.window(origin)
+            if len(dates) < 90:
                 continue
             horizons = [n for n in HORIZONS if all(origin + DAY * i in covered for i in range(n))]
-            self.tests.append((origin, horizons))
+            tests.append((origin, horizons, dates, paid, calendar_key(origin, dates, paid)))
+        return tests
 
     def window(self, origin):
-        dates = [d for d in self.days if d < origin]
-        receipts = [sorted(d for d in days if d < origin) for days in self.salaries.values()]
+        start = self.start if origin == self.current else self.training_start
+        dates = [d for d in self.days if start <= d < origin]
+        receipts = [sorted(d for d in days if start <= d < origin) for days in self.salaries.values()]
         # A later employer must not determine an earlier fold's pay cycle.
         main = max(receipts, key=lambda a: (a[-1] if a else date.min, len(a)), default=[])
         if origin == self.current and self.future is not None:
@@ -159,7 +175,7 @@ def candidates(values, seasonal):
 def combine(values, scores, years):
     """Downweight weak methods and pool close contenders to avoid jumps."""
     if scores.get("recent", {}).get("count", 0) < MIN_TESTS:
-        return values["recent"], {"recent": 100}
+        return {"recent": 100}
     prior = dict(recent=2, week=.35, quarter=1, half=1, year=1, twoYears=1,
                  history=1, mix=3, season=min(2, years * .65), trend=1)
     strengths = {}
@@ -177,7 +193,7 @@ def combine(values, scores, years):
     weights = {k: int(v) for k, v in shares.items()}
     for key in sorted(weights, key=lambda k: shares[k] - weights[k], reverse=True)[:100 - sum(weights.values())]:
         weights[key] += 1
-    return sum(values[k] * w for k, w in weights.items()) / 100, {k: w for k, w in weights.items() if w}
+    return {k: w for k, w in weights.items() if w}
 
 
 def timing_options(totals, days, paid, fuel, origin):
