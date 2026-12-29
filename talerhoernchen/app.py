@@ -20,6 +20,7 @@ import banks
 import budget_update
 import dkb_csv
 import demo as sample
+import forecasting
 import ledger
 from product import bundled_id, valid_id
 from vault import CIPHERS, PROFILES, Vault, VaultError
@@ -318,6 +319,12 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             updated = active.vault.data
         if updated["budgets"] is not data["budgets"]:
             state = overview(updated)
+        tracked = forecasting.track(updated, state, current)
+        if importing:
+            updated = tracked
+        elif tracked is not updated and active.csv is None:
+            active.save(tracked)
+            updated = tracked
         if not fints or image_product:
             state.pop("product", None)
         if not demo:

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import income
 import watches
+import wealth
 from merchants import (
     CATEGORIES,
     LOGOS,
@@ -119,6 +120,8 @@ def manual_balance(data, key, amount, current):
 
 
 def check_role(data, key, role):
+    if role != "budget" and any(d.get("account") == key for d in data.get("debts", {}).values()):
+        raise ValueError("Dieses Konto wird zur Kreditkartenabrechnung verwendet.")
     if role == "budget" and any(g["account"] == key for g in data["goals"].values()):
         raise ValueError("Bitte zuerst unter Sparen ein anderes Zielkonto wählen.")
 
@@ -134,7 +137,7 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
     other = Counter()
     if source:
         for r in entries.values():
-            if r["account"] != account or r.get("source", "fints") == source:
+            if r.get("card") or r["account"] != account or r.get("source", "fints") == source:
                 continue
             other[(r["date"], r["cents"], normalize(r["name"]), normalize(r["purpose"]))] += 1
     for row in rows:
@@ -219,6 +222,7 @@ def series_for(data, rows, current):
     for row in rows:
         if (
             not row["cents"]
+            or row.get("splits") or row.get("card")
             or "series" in row
             or row.get("incomeGroup") in ("transfer", "excluded", "special")
         ):
@@ -337,9 +341,10 @@ def classified(data, current):
         row = describe(entry)
         row.pop("prior", None)
         row["household"] = data["accounts"][entry["account"]]["role"] == "budget"
+        wealth.annotate(data, row)
         income.classify(row, own)
         # Only count the outgoing side of a transfer towards a goal.
-        if row["household"] and row["cents"] < 0 and "goal" not in row:
+        if row["household"] and row["cents"] < 0 and "goal" not in row and not row.get("splits") and not row.get("card") and not row.get("debt"):
             for goal in data["goals"].values():
                 if (
                     goal["match"]
@@ -370,7 +375,25 @@ def overview(data, current=None, month=None, budget_offset=None):
         for row in rows:
             if hits := watchlist.matches(row):
                 row["watchIds"] = hits
+    # Keep one original statement row. Only the budget works on individual parts.
+    expenses = []
+    for row in rows:
+        if not row.get("splits"):
+            expenses.append(row)
+            continue
+        row["parts"] = [dict(row, **part, seq=f'{row["seq"]}:{i}') for i, part in enumerate(row["splits"])]
+        expenses.extend(row["parts"])
+    result = report(data, expenses, series, current, month, budget_offset)
+    for row in rows:
+        if row.get("parts"):
+            row["parts"] = [{k: v for k, v in part.items() if k in (
+                "seq", "cents", "category", "bucket", "assignedBucket", "costKey",
+            )} for part in row["parts"]]
+    debts = wealth.summary(data, rows, current)
     return dict(
+        wealth=wealth.timeline(data, current, debts),
+        debts=debts,
+        reports=list(data.get("reports", {}).values()),
         entries=rows,
         watches=list(watchlist.items.values()),
         sequence=data["sequence"],
@@ -386,7 +409,7 @@ def overview(data, current=None, month=None, budget_offset=None):
         product=data["product"],
         today=current.isoformat(),
         month=month.isoformat()[:7],
-        **report(data, rows, series, current, month, budget_offset),
+        **result,
     )
 
 
@@ -401,6 +424,24 @@ def edit(data, key, change):
     if key not in data["entries"]:
         raise ValueError("Buchung nicht gefunden.")
     row = data["entries"][key]
+    if "oneOff" in change:
+        if type(change["oneOff"]) is not bool:
+            raise ValueError("Bitte die Kennzeichnung als Sonderausgabe prüfen.")
+        if change["oneOff"]:
+            if (row["cents"] >= 0 or data["accounts"][row["account"]]["role"] != "budget"
+                    or row.get("card") or change.get("goal", row.get("goal"))
+                    or change.get("category", row.get("category")) == "Umbuchung"
+                    or ("period" in change and change.get("status", "confirmed") == "confirmed")):
+                raise ValueError("Nur einzelne Haushaltsausgaben lassen sich als Sonderausgabe markieren.")
+            row["oneOff"] = True
+        else:
+            row.pop("oneOff", None)
+    if (row.get("card") or row.get("debt")) and change.get("goal"):
+        raise ValueError("Bitte zuerst die Kreditzuordnung aufheben.")
+    if row.get("card") and ("period" in change or change.get("category") in ("Umbuchung", "Einkommen")):
+        raise ValueError("Kartenkäufe sind einzelne Ausgaben.")
+    if row.get("splits") and (change.get("goal") or "period" in change):
+        raise ValueError("Bitte zuerst die Aufteilung entfernen.")
     if "incomeKind" in change:
         kind = change["incomeKind"]
         if row["cents"] <= 0 or (kind is not None and kind not in income.TYPES):
@@ -590,13 +631,54 @@ def save_choices(data, row, fields):
         save_choice(data, row, fields, field)
 
 
+def split_expense(data, key, parts, current):
+    row = data["entries"][key]
+    if parts == []:
+        row.pop("splits", None)
+        return
+    item = next(r for r in classified(data, current)[0] if r["id"] == key)
+    if (item["cents"] >= 0 or item.get("goal") or item.get("debt") or item.get("status") == "confirmed"
+            or not item["household"] or (not item.get("splits") and item["category"] == "Umbuchung")):
+        raise ValueError("Nur einzelne Ausgaben aus dem Haushaltsbudget lassen sich aufteilen.")
+    if not isinstance(parts, list) or not 2 <= len(parts) <= 30:
+        raise ValueError("Bitte zwei bis 30 Teilbeträge angeben.")
+    values = []
+    for part in parts:
+        name = label(part["category"], 40)
+        if name not in data["categories"] or name in ("Einkommen", "Umbuchung"):
+            raise ValueError("Bitte eine Ausgabenkategorie auswählen.")
+        values.append(dict(category=name, cents=-number(part["amount"], 1)))
+    if sum(part["cents"] for part in values) != row["cents"]:
+        raise ValueError("Die Summe muss dem Betrag der Buchung entsprechen.")
+    row["splits"] = values
+
+
 def change(data, action, fields, current):
     from planning import assign_category, assign_cost, save_goal, saving_rates, set_payday
 
     key = fields.get("id", "")
     if not isinstance(key, str):
         raise ValueError("Ungültige Auswahl.")
-    if action == "edit":
+    if action in ("debt", "delete-debt", "debt-link", "card-purchase", "stop-debt-rule"):
+        wealth.change(data, action, fields, current)
+    elif action == "report":
+        start, end = checked_date(fields["from"]), checked_date(fields["to"])
+        mode = fields["mode"]
+        cat = fields.get("category", "")
+        if start > end or end > current.isoformat() or mode not in ("category", "month", "line"):
+            raise ValueError("Bitte Ansicht und Zeitraum prüfen.")
+        if cat and cat not in data["categories"]:
+            raise ValueError("Unbekannte Kategorie.")
+        key = uid()
+        data.setdefault("reports", {})[key] = {
+            "id": key, "name": label(fields["name"], 60), "from": start, "to": end,
+            "mode": mode, "category": cat if mode != "category" else "",
+        }
+    elif action == "delete-report":
+        del data["reports"][key]
+    elif action == "split":
+        split_expense(data, key, fields["parts"], current)
+    elif action == "edit":
         edit(data, key, fields)
         if "watch" in fields:
             watches.update(data, merchant_lookup(data)(data["entries"][key]), fields["watch"])
@@ -638,9 +720,7 @@ def change(data, action, fields, current):
             check_role(data, key, role)
             if not acc["iban"]:
                 balance = number(fields["balance"], -(10**12))
-                if balance != acc["balance"] and any(
-                    g["account"] == key and g.get("shareFrom") for g in data["goals"].values()
-                ):
+                if balance != acc["balance"]:
                     # Direct balance edits have no booking to contribute to the monthly net change.
                     changes = acc.setdefault("balanceChanges", {})
                     day = current.isoformat()
@@ -684,18 +764,24 @@ def change(data, action, fields, current):
             data["entries"][new_id]["note"] = note
         if fields.get("category"):
             edit(data, new_id, {"category": fields["category"]})
+        if "oneOff" in fields:
+            edit(data, new_id, {"oneOff": fields["oneOff"]})
         save_choices(data, data["entries"][new_id], fields)
     elif action == "delete-booking":
         row = data["entries"][key]
         if not row.get("local"):
             raise ValueError("Nur manuell erfasste Buchungen können gelöscht werden.")
         account = row["account"]
-        manual_balance(data, account, data["accounts"][account]["balance"] - row["cents"], current)
+        if not row.get("card"):
+            manual_balance(data, account, data["accounts"][account]["balance"] - row["cents"], current)
         del data["entries"][key]
         data["series"].pop(key, None)
         for goal in data["goals"].values():
             if goal["bill"] == key:
                 goal["bill"] = ""
+    elif action in ("remainder", "shift-budget", "undo-shift"):
+        import remainders
+        remainders.change(data, action, fields, current)
     elif action == "budget":
         month = checked_date(fields["month"] + "-01")[:7]
         limits = {label(k, 40): number(v) for k, v in fields["limits"].items()}

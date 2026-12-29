@@ -1,3 +1,4 @@
+import { wealthLink } from './wealth.js'
 import { h, d, btn, icon, euro, sum, roles, show, actions, note, long } from './core.js'
 
 const sources = { csv: 'CSV', fints: 'FinTS', manual: 'Manuell', demo: 'Beispiel' }
@@ -70,6 +71,12 @@ actions.balances = () => {
     ${!accounts.length && note('Wähle für dein Girokonto die Verwendung „Haushaltsbudget“.')}
     ${others.length > 0 && h`<div class="spread balanceTotal"><b>Weitere Konten</b><strong>${euro(sum(others, (a) => a.balance))}</strong></div>${others.map(accountRow)}`}
     ${d.accounts.length > 0 && h`<div class="spread balanceTotal totalAll"><b>Alle Konten</b><strong>${euro(sum(d.accounts, (a) => a.balance))}</strong></div>`}
+    ${d.debts.length > 0 && h`<div class="spread balanceTotal"><b>Kredite & Kreditkarten</b></div>
+      ${d.debts.map((debt) => btn('debtDetails', h`<span class="grow"><b>${debt.name}</b>
+        <small>${debt.pending ? 'Zinsanteil prüfen' : debt.remaining < 0 ? 'Guthaben' : 'Offener Betrag'}</small></span>
+        <b>${debt.activity.some((v) => v.estimated) && 'ca. '}${euro(Math.abs(debt.remaining))}</b>${icon('chevron-right', 16)}`, 'row', debt.id))}
+      <div class="spread balanceTotal ${d.wealth.at(-1).net < 0 ? 'negative' : 'totalAll'}"><b>Nettovermögen</b><strong>${euro(d.wealth.at(-1).net)}</strong></div>`}
+    ${wealthLink()}
     ${note('Die Prognose startet mit den zuletzt erfassten Salden der Haushaltskonten. Der Stichtag kann vor der Aktualisierung liegen.')}
     ${btn('sync', h`${icon('refresh-cw', 17)} Kontostände aktualisieren`, 'primary full')}
   </div>`,

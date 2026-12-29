@@ -43,6 +43,7 @@ import {
 } from './core.js'
 import { setupFields, bindUnlock } from './security.js'
 import './overview.js'
+import './debts.js'
 import { balanceStatus } from './balances.js'
 import './bookings.js'
 import './savings.js'
@@ -90,6 +91,7 @@ actions.clear = () => {
   clearTimeout(polling)
   actions.resetRules?.()
   actions.resetEntries?.()
+  actions.addPart = actions.fillPart = actions.dropPart = null
   actions.confirm = actions.topMatches = actions.addLimit = actions.delLimit = null
 }
 pages.frame = () => {
@@ -134,6 +136,7 @@ pages.settings = () => {
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
     ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small>${balanceStatus(a, true)}</span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
     ${!d.accounts.length && empty('Importiere deine erste CSV-Datei oder lege ein manuelles Konto an.')}
+    ${btn('go', h`${icon('credit-card')} Vermögen & Kredite`, 'row', 'wealth')}
     ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
     ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary full')}</article>
     <article>${header('Zuordnungen & Zugriff')}

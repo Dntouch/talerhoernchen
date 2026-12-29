@@ -2963,3 +2963,59 @@ main > .watchBanner {
     gap: 3px;
   }
 }
+
+.trend svg {
+  display: block;
+  width: 100%;
+  height: 128px;
+  overflow: visible;
+}
+.trend small:last-child { text-align: right; }
+#individual, #newPot { margin-top: 12px; }
+#comparison > b { display: block; margin-bottom: 12px; }
+#comparison .spread { gap: 4px 12px; }
+.partLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 30%) auto;
+  align-items: end;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+}
+.partLine .textbtn { grid-column: 1 / -1; justify-self: end; }
+.partLine .field { min-width: 0; }
+
+.forecastScenarios {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.forecastScenarios > div {
+  padding: 7px 9px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-size: .96rem;
+}
+.forecastScenarios .frugal { background: #dff9ec; }
+.forecastScenarios .balance { background: #e6f1fc; }
+.forecastScenarios .highSpending { background: #ffefd9; }
+.forecastScenarios small { color: #435362; }
+.forecastScenarios .scenarioRisk { grid-column: 1 / -1; color: #95490b; }
+#forecastDay:not([hidden]) ~ .forecastScenarios { display: none; }
+#forecastModel { overflow-wrap: anywhere; }
+#forecastModel + article { margin-top: 18px; }
+#forecastModel p, #forecastGroups { margin: 10px 0; }
+#forecastModel p, .modelLine { color: var(--sub); font-size: .93rem; }
+#forecastModel details { border-top: 1px solid var(--line); }
+#forecastModel summary { padding: 12px 0; cursor: pointer; color: var(--teal); font-weight: 650; }
+#forecastModel details[open] { padding-bottom: 8px; }
+#forecastModel .modelGroup { margin-top: 8px; padding: 0 12px; background: #f5f8fb; border: 0; border-radius: 10px; }
+#forecastModel .modelGroup summary { color: var(--ink); }
+.modelLine { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; flex-wrap: wrap; }
+.modelLine b { color: var(--ink); }
+.modelLine small span { display: block; }
+.accuracyRow { padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+@media (max-width: 520px), (min-width: 801px) and (max-width: 980px) {
+  .forecastScenarios { grid-template-columns: 1fr; gap: 3px; }
+  .forecastScenarios > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 8px; }
+}

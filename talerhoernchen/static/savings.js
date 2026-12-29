@@ -1,3 +1,4 @@
+import { wealthLink } from './wealth.js'
 import {
   h,
   $,
@@ -146,7 +147,7 @@ function savingsGroup(kind, txt) {
           <div class="spread"><b>${g.name}</b>${status ? h`<span class="pill ${g.open ? 'orange' : 'green'}">${instalmentStatus(g)}</span>` : h`<small>${euro(g.monthly)}/Monat</small>`}</div>
           ${
             status
-              ? h`<small>${euro(g.monthly)} monatlich · ${euro(sum(history, (m) => m.cents))} im Jahr</small>
+              ? h`<small>${g.monthly ? euro(g.monthly) + ' monatlich' : 'Ohne feste Rate'} · ${euro(sum(history, (m) => m.cents))} im Jahr</small>
             <div class="dots">${Array.from(
               { length: 12 },
               (_, i) =>
@@ -223,7 +224,8 @@ function stats() {
       )}</select>`,
     )}
       <div class="columns">${values.map((x) => btn('statMonth', h`<small>${euro(x.total)}</small><span class="${x.total < 0 ? 'loss' : ''}" style="height:${Math.max(1, (Math.abs(x.total) * 70) / high)}%"></span><small>${monthName(x.month).slice(0, 3)} ${x.month.slice(2, 4)}</small>`, 'column', x.month, monthName(x.month) + ' · ' + euro(x.total)))}</div>
-      <small>Einzahlungen abzüglich Entnahmen, ohne Rücklagen für Rechnungen.</small></article></div>`
+      <small>Einzahlungen abzüglich Entnahmen, ohne Rücklagen für Rechnungen.</small>
+      ${wealthLink()}</article></div>`
 }
 pages.saving = () => {
   if (!ui.sub) ui.sub = 'reserve'
@@ -264,7 +266,8 @@ actions.goalDetail = (id) => {
     <article class="hero"><strong class="big">${euro(g.saved)}</strong>${g.target > 0 && h` von ${euro(g.target)}${bar(g.saved, g.target)}`}
     <div class="spread wrap">Diesen Monat<b>${euro(g.paid)} von ${euro(g.monthly)}</b></div>
     ${g.kind !== 'plan' && h`<div>${rateStatus(g)}</div>`}</article>
-    ${!g.account && note(g.virtualPending
+    ${!g.account && !g.monthly && g.kind === 'plan' && note('Dieser Spartopf sammelt Restbudget ohne feste Monatsrate.')}
+    ${!g.account && g.monthly > 0 && note(g.virtualPending
       ? `Am ${long(g.virtualDate)} legt Talerhörnchen automatisch ${euro(g.virtualPending)} im Haushaltsbudget zurück.`
       : 'Talerhörnchen legt deine Rate automatisch im Haushaltsbudget zurück. Das Geld bleibt auf dem Konto.')}
     ${!g.account && g.open > g.virtualPending && note('Im Monatsbudget fehlen ' + euro(g.open - g.virtualPending) + ' für diese Rate.', 'amber')}
@@ -282,7 +285,7 @@ actions.goalDetail = (id) => {
     <div class="line wrap">${g.account && btn('move', 'Einzahlung', 'primary', id)}${btn('withdraw', 'Entnahme', 'secondary', id)}${!outlook && ib('goalEdit', 'pencil', 'Bearbeiten', id)}${ib('deleteGoal', 'trash-2', 'Löschen', id)}</div>
     ${header('Bewegungen')}
     ${moves.map((x) => x.shared || x.virtual
-      ? h`<div class="row"><span class="grow">${x.virtual ? long(x.date) : monthName(x.date.slice(0, 7))}<small>${x.virtual ? 'Automatisch zurückgelegt' : 'Anteil am Kontozuwachs'}</small></span><b>${euro(x.cents)}</b></div>`
+      ? h`<div class="row"><span class="grow">${x.virtual ? long(x.date) : monthName(x.date.slice(0, 7))}<small>${x.remainder ? 'Restbudget · ' + x.remainder : x.virtual ? 'Automatisch zurückgelegt' : 'Anteil am Kontozuwachs'}</small></span><b>${euro(x.cents)}</b></div>`
       : h`<div class="row"><span class="grow">${long(x.date)}<small>${x.booked ? 'Aus Buchung' : 'Manuell'}</small></span><b>${euro(x.cents)}</b>${x.booked ? ib('bookingEdit', 'chevron-right', 'Buchung öffnen', x.id) : ib('deleteMove', 'trash-2', 'Entfernen', x.id)}</div>`)}
     ${!moves.length && empty('Noch keine Einzahlungen oder Entnahmen.')}</div>`,
   )
@@ -389,7 +392,7 @@ function editor(g) {
   })
   const fields = f.elements
   const automatic = sum(d.movements.filter((m) =>
-    m.virtual && m.goal === g.id && m.date.startsWith(current())), (m) => m.cents)
+    m.virtual && !m.remainder && m.goal === g.id && m.date.startsWith(current())), (m) => m.cents)
   function preview(suggestion) {
     const box = $('#goalPreview')
     box.hidden = true

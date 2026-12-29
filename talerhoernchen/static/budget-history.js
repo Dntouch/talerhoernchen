@@ -1,3 +1,4 @@
+import { partsOf } from './splits.js'
 import {
   $, actions, btn, d, dialog, empty, entry, euro, glyph, h, icon, logo, long,
   monthName, note, notePreview, options, percent, periodName, short, show, sum,
@@ -120,7 +121,7 @@ function largestIncrease(p, key, bySeq) {
 }
 
 function expenseRows(p, key, { plan, delta }) {
-  const bySeq = new Map(d.entries.map((r) => [r.seq, r]))
+  const bySeq = new Map(d.entries.flatMap(partsOf).map((r) => [r.seq, r]))
   const rows = value(p.bookings, key, []).map((seq) => bySeq.get(seq))
   const costs = p.costs.filter((c) => c.key === key)
   const included = new Map(costs.filter((c) => c.booked).map((c) => [c.entry, c.planned ?? c.amount]))

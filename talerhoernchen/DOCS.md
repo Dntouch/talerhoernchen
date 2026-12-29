@@ -165,6 +165,14 @@ Eine neue Regel mit Text lässt eine bereits gespeicherte allgemeine Regel beste
 
 Wenn du eine automatisch zugewiesene Notiz änderst oder leerst, gilt das zunächst nur für diese Buchung. Mit **Notiz aus Regel übernehmen** stellst du die automatische Zuordnung wieder her. Unter **Einstellungen → Händler & Zuordnungsregeln** kannst du die Notiz einer Regel ändern, ihre Bedingungen anpassen oder die Regel löschen.
 
+### Buchung aufteilen und Ausgaben vergleichen
+
+Öffne unter **Umsätze** einen einzelnen Einkauf und tippe auf **Buchung aufteilen**. Für einen Einkauf über 65 € kannst du etwa 40 € Lebensmittel und 15 € Drogerie eintragen. Füge einen dritten Teil für Kleidung hinzu und wähle **Rest einsetzen**. Speichern ist möglich, wenn alle Teile zusammen genau 65 € ergeben.
+
+Der Kontoauszug zeigt weiterhin einen Einkauf. Im Budget, unter **Plan & Ist** und beim Filtern nach einer Kategorie zählt jeweils der passende Teilbetrag. Über **Aufteilung ändern** kannst du die Aufteilung korrigieren oder aufheben.
+
+Unter **Umsätze → Eigene Auswertungen** kannst du Kategorien oder Monate vergleichen und Ausgaben als Zeitverlauf anzeigen. Wähle den Zeitraum und bei Monatswerten auf Wunsch eine einzelne Kategorie. Tippe auf eine Zeile für die einzelnen Buchungen. **Ansicht speichern** merkt sich die Auswahl samt festem Zeitraum. Nachträglich erfasste Buchungen zählen mit. Sparraten und Umbuchungen bleiben außen vor.
+
 ### Händlerregeln und Wiederholungen
 
 - **Einstellungen → Händler & Zuordnungsregeln → Ohne Logo** zeigt Buchungspartner nach der Anzahl ihrer Buchungen ohne eigenes Logo. Die Liste enthält alle Konten und Monate und lässt Umbuchungen und Sparziele aus. Sie fasst Schreibweisen mit abweichender Großschreibung, Satzzeichen oder Leerzeichen zusammen. Das Datum zeigt die letzte betroffene Buchung.
@@ -209,6 +217,27 @@ Im laufenden Monat steht der **Kontostand** oben in der Übersicht. Er zeigt die
 Der **Stand** stammt bei CSV aus dem Dateikopf und bei FinTS aus dem gebuchten Banksaldo, sofern die Quelle ein Datum liefert. **Aktualisiert am** nennt den Zeitpunkt der Übernahme in Berliner Zeit. Auch ein heute importierter Auszug kann einen älteren Saldo enthalten. **Bisherigen Saldo behalten** belässt dessen Zeitangaben. Fehlen sie bei älteren Tresoren, zeigt die App nur bekannte Informationen.
 
 Bei manuellen Konten ändern sich Betrag und Stand beim Eintragen oder Löschen von Buchungen. Du kannst einen unveränderten Saldo im Kontodialog mit **Saldo heute geprüft** bestätigen. Eine Umbenennung allein ändert den Stand nicht.
+
+## Vermögen, Kredite und Kreditkarten
+
+Tippe auf **Kontostand → Vermögen & Kredite**. Das Nettovermögen ergibt sich aus allen erfassten Kontoständen einschließlich Rücklagen und Kinderkonten abzüglich offener Schulden. Virtuell zurückgelegtes Geld ist im Kontostand enthalten. Tippe im Verlauf auf einen Monat, um die Beträge einzeln zu sehen. Für frühere Monatsenden rechnet Talerhörnchen von den letzten Salden zurück. Fehlende Buchungen können das Ergebnis verzerren. Kredite und Karten zählen ab dem angegebenen Startdatum.
+
+### Kreditrate zuordnen
+
+Für das Monatsbudget genügt die volle Rate als Fixkosten. Möchtest du auch die Restschuld verfolgen, öffne unter **Umsätze** eine Abbuchung und wähle **Kredit oder Karte zuordnen**.
+
+1. Wähle einen bestehenden Kredit oder lege ihn an. Gib die Restschuld **vor der ersten zugeordneten Rate** an. Du kannst auch mitten in der Laufzeit beginnen.
+2. Gib nach Wunsch den jährlichen Sollzins an. Bei festen Monatsraten schätzt Talerhörnchen den Zinsanteil aus der jeweiligen Restschuld mal Sollzins geteilt durch zwölf. Bei 10.000 € und 6 % sind es zuerst 50 €. Von 350 € Rate tilgst du damit 300 €. Im Folgemonat sind es 48,50 € Zinsen und 301,50 € Tilgung.
+3. Für genaue Werte trägst du pro Zahlung die Zinsen und Gebühren laut Abrechnung ein. Diese Angabe hat Vorrang. Bei reiner Tilgung gibst du **0** ein. Ohne Sollzins oder bei einer weiteren Rate im selben Monat bleibt die Aufteilung bis zur Prüfung offen. Eine Änderung des Sollzinses wirkt auf alle geschätzten Raten.
+4. Optional ordnet die App weitere Abbuchungen desselben Empfängers auf diesem Konto automatisch zu. Bei mehreren Verträgen mit einer Bank gib die Vertragsnummer aus dem Verwendungszweck an. Bei mehreren passenden Regeln entscheidest du einzeln.
+
+Unter **Kontostand** kannst du den Kredit direkt öffnen und einzelne Zahlungen korrigieren. Die Rate belastet das Girokonto einmal. Nur die Tilgung verringert die Restschuld. Damit künftige Raten in der Prognose erscheinen, bestätige unter **Fixkosten** die Wiederholung. Beende sie nach der letzten Rate.
+
+### Kreditkarte abrechnen
+
+Lege unter **Vermögen & Kredite → Neu** die Kreditkarte mit offenem Betrag, Abrechnungskonto und Abbuchungstag an. Führe diesen Betrag nur einmal als Schuld. Ist er bereits als negativer Kontostand enthalten, würde er sonst doppelt zählen.
+
+Über **Kartenkauf erfassen** belastest du die Kategorie am Kauftag. Das Girokonto bleibt bis zur Abrechnung unverändert. Die Prognose nimmt an, dass der gesamte offene Betrag am nächsten Abbuchungstag fällig ist. Ordne die tatsächliche Abbuchung unter **Umsätze** der Karte zu. Sie reduziert den offenen Betrag und zählt als Umbuchung. Einzelne Kartenkäufe erfasst du manuell.
 
 ## Bis zum nächsten Gehalt
 
@@ -391,7 +420,22 @@ Der **freie Puffer** ist die Differenz aus geplantem Einkommen und allen verplan
 
 Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **Monatsende**, **30 Tage**, **90 Tage** und **1 Jahr** zu wechseln. Bei **Vom 1. bis zum 1.** oder ohne bekannten Gehaltstermin öffnet sich die Prognose zum Monatsende.
 
-Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bestätigte Serien im Monatslimit belasten den Kontostand und das Restbudget am Zahlungstag. Bis Monatsende wird das Ausgabentempo der Einzelbuchungen aus den letzten sieben abgeschlossenen Tagen fortgeschrieben. Fehlen solche Buchungen oder beginnt ein neuer Monat, verteilt die App je Kategorie nur den Teil des aktuellen Monatslimits, der nach den regelmäßigen Zahlungen übrig bleibt.
+### Wie entsteht die Kontoprognose?
+
+Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bestätigte Serien im Monatslimit belasten den Kontostand und das Restbudget am Zahlungstag.
+
+Öffne **Variable Ausgaben → Berechnung nach Kategorien**. Wähle einen Monat und tippe auf ein Limit, um die Berechnung nachzuvollziehen.
+
+1. Für **Alltagskäufe je Kategorie** zählen die täglichen Durchschnittswerte der letzten 90, 30 und 7 abgeschlossenen Tage mit 50 %, 30 % und 20 %. Tage ohne Ausgaben zählen mit. Bei kürzerer Historie verwendet die App die verfügbaren Tage und teilt mindestens durch sieben. Heutige Buchungen stecken bereits im Saldo und fließen frühestens morgen in den Durchschnitt ein.
+2. Für **seltene Käufe** mit weniger als drei Einkaufstagen sowie für Drogerie und Kleidung zählt der längste Zeitraum. Beim Tanken schätzt die App ab drei Tanktagen den typischen Betrag und den Abstand über den Median. Ein längerer Abstand seit dem letzten Tanken senkt die Schätzung. Seltene Möbel- und Elektronikkäufe bleiben bei weniger als drei Einkaufstagen außen vor.
+3. Um **Ausreißer** zu erkennen, ermittelt die App ab drei Käufen den Median der Beträge und den Median der absoluten Abstände davon. Die Grenze ist der größte von drei Werten – 20 €, der dreifache Median oder der Median plus das 4,5-Fache des typischen Abstands. Bei weniger Daten gilt zunächst 200 €. Ähnlich hohe Käufe an verschiedenen Tagen können die Grenze anheben. Ausgenommene Käufe und Gründe siehst du direkt unter der Berechnung.
+4. Für den Vergleich mit dem **Monatsplan** fasst die App die geschätzten Ausgaben pro Limit zusammen. Bei 90 Tagen Historie und mindestens drei Einkaufstagen im Limit zählen sie zu 70 %, das gespeicherte Limit nach Abzug der darin enthaltenen Serien zu 30 %. Bei 480 € hochgerechneten Einkäufen und 600 € Planwert ergibt das **516 €**. Bei weniger Daten steigt das Gewicht des Plans. Ohne gespeichertes Limit zählt die Historie allein. Die Schätzung kann über dem Limit liegen.
+
+Öffne unter **Umsätze** eine Buchung und aktiviere **Einmalige Sonderausgabe**, etwa für eine Waschmaschine. Bei einer aufgeteilten Buchung gilt das für alle Teile. Die Ausgabe zählt in voller Höhe im Saldo und im Budget. Die Prognose lässt sie bei künftigen Alltagsausgaben aus. Mit dem Filter **Sonderausgaben** findest du markierte Buchungen und kannst die Auswahl zurücknehmen.
+
+**Sparsam**, **Realistisch** und **Hohe Ausgaben** verwenden dieselben festen Termine. Die farbigen Flächen zeigen, wie sich unterschiedliche Alltagsausgaben auswirken. Der Abstand zur mittleren Linie beruht auf der Standardabweichung ganzer Wochenbeträge, multipliziert mit der Quadratwurzel der Prognosedauer in Wochen. Die mögliche Ersparnis ist täglich auf die geschätzte Ausgabe begrenzt. Ohne zwei volle Wochen mit verwertbarer Historie nimmt die App vorläufig 20 % an. Bei gleichbleibenden Wochenbeträgen können sich die Szenarien decken. Die Bandbreite ist keine Wahrscheinlichkeitsaussage.
+
+Unter **Wie genau war die Prognose?** siehst du die durchschnittliche absolute Abweichung für **7, 30 und 90 Tage**. Beim Laden der Übersicht mit aktuellen Salden aller Haushaltskonten merkt sich die App die letzte Prognose des Tages im persönlichen Tresor. Für den Vergleich müssen Salden derselben Konten für den genauen Zieltag vorliegen. Auch ein späterer CSV-Import mit diesem Saldostichtag kann einen Vergleich vervollständigen. Ohne passenden Stichtag bleibt der Vergleich offen. Salden und Prognosen für diesen Vergleich werden nach 455 Tagen beim nächsten Laden entfernt. Die Demo hat ein festes Datum und sammelt keine echten Messreihen.
 
 Tippe in der Übersicht oder in der Kontoprognose auf die **Kurve** oder auf ein Datum darunter. Die blaue Linie markiert den gewählten Tag. Unter der Kurve siehst du den erwarteten Kontostand am Tagesende, das verbleibende Alltagsbudget und die für diesen Tag geplanten Buchungen. Geschätzte variable Ausgaben stehen separat. Mit den Pfeilen wechselst du tageweise, mit **×** schließt du die Tagesdetails.
 
@@ -402,6 +446,27 @@ Das **Restbudget** gilt für den Ausgabenzeitraum des gewählten Tages. Am erste
 Die **orange gestrichelte Linie** markiert den ersten Tag, an dem die variablen Ausgaben voraussichtlich die Summe der Kategorienlimits übersteigen. Das kann auch bei positivem Kontostand passieren. Die Warnung und die Zusammenfassung beziehen sich auf das Alltagsbudget des laufenden Ausgabenzeitraums. Ist das Budget bereits überschritten, steht der Hinweis direkt unter der Kurve.
 
 Die Prognose ist eine Schätzung. Auch bei einem eingetragenen Monatsgehalt braucht sie eine bestätigte Einkommensserie für das nächste Gehalt. Unbekannte Zahlungen, abweichende Buchungstage oder ein veralteter Saldo verändern das Ergebnis. Die Ansichten für andere Monate verwenden den jeweiligen Budgetplan und die aktuell hinterlegten Sparraten.
+
+### Kauf durchrechnen und Einzelkonten prüfen
+
+Tippe in der Übersicht oder der **Kontoprognose** auf **Kauf durchrechnen**. Gib den Preis ein, wähle eine Kategorie und bei mehreren Konten das Zahlkonto. Die Vorschau zeigt den Kauf für heute, das neue Tagesbudget und den erwarteten Kontostand zum Zeitraumende. Alle übrigen Ausgaben bleiben gleich. Die Vorschau speichert keine Buchung.
+
+Bei mehreren Haushaltskonten zeigt **Kontoprognose → Einzelkonten** den Tiefstand je Konto. Regelmäßige Buchungen laufen über ihr bekanntes Konto. Unter **Alltagsausgaben über** wählst du, auf welchem Konto du variable Ausgaben und Zahlungen ohne bekannte Kontozuordnung ausprobieren möchtest. Tippe auf ein Konto für die geplanten Bewegungen.
+
+### Restbudget je Kategorie
+
+Öffne im gespeicherten aktuellen Plan **Budget → Restbudget**. Wenn du einfach etwas Geld übrig behalten möchtest, brauchst du nichts einzustellen. Das Geld bleibt auf dem Konto. Talerhörnchen führt keine Überweisungen aus.
+
+| Auswahl | Was geschieht mit 40 € Restbudget? |
+| --- | --- |
+| Frei auf dem Konto lassen | Die 40 € bleiben frei verfügbar. Das nächste Limit bleibt unverändert. |
+| In diese Kategorie übertragen | Beim nächsten Mal stehen in derselben Kategorie zusätzlich 40 € zur Verfügung. |
+| In eine andere Kategorie übertragen | Die gewählte Zielkategorie erhält im nächsten Zeitraum 40 € zusätzlich. |
+| Automatisch sparen | Ein virtuelles Sparziel oder ein neuer Spartopf erhält bis zu 40 € zusätzlich zur regulären Rate. Was über den Zielbetrag hinausgeht, bleibt frei. |
+
+Die Regel greift am Ende des Budgetzeitraums, bei Gehaltsplanung mit dem nächsten gebuchten Gehalt. Nur positive Reste zählen. Offene eingeplante Zahlungen bleiben berücksichtigt. Nachträgliche Buchungen können Überträge und Sparbeträge korrigieren.
+
+**Budget verschieben** gilt sofort und nur für den laufenden Zeitraum. Verschiebe zum Beispiel 80 € von Mobilität zu Freizeit. Die Grundbeträge für den nächsten Zeitraum bleiben gleich. Unter **Restbudget** kannst du die Verschiebung rückgängig machen.
 
 ## Rücklagen, Ziele und Sparpläne
 

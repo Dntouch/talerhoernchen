@@ -378,7 +378,7 @@ def test_views(page, url):
                     "910 €",
                     "5.500 €",
                     "370 €",
-                    "620 €",
+                    "512,80 €",
                 ]
                 assert "08:15" in page.locator(".balanceTile").inner_text()
                 click(page, "balances")
@@ -765,6 +765,56 @@ def payday_demo(folder, *, pending=False, dip=False):
     )
     app.extensions["active"].vault.data = data
     return app
+
+
+def test_forecast_model(page, url):
+    page.goto(url + "forecast-model/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    click(page, "go", "entries")
+    page.fill("#query", "Amazon")
+    click(page, "bookingEdit")
+    page.check("#edit [name=oneOff]")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.select_option(".filter [name=type]", "oneOff")
+    assert page.locator("#bookings .booking").count() == 1
+    assert "Sonderausgabe" in page.locator("#bookings").inner_text()
+    click(page, "go", "home")
+    click(page, "go", "forecast")
+    assert page.locator(".frugalBand, .spendingBand").count() == 2
+    assert page.locator(".forecast > .forecastScenarios .balance b").inner_text() == page.locator(".forecastGrid .big").inner_text()
+    page.locator(".dayHint").click()
+    assert page.locator("#forecastDay .forecastScenarios b").count() == 3
+    click(page, "horizon", "365")
+    model = page.locator("#forecastModel")
+    model.get_by_text("Berechnung nach Kategorien", exact=True).click()
+    model.locator("select").select_option("2027-01")
+    model.locator(".modelGroup summary").filter(has_text="Mobilität").click()
+    assert "Tanken" in model.inner_text()
+    model.locator("summary").filter(has_text="ausgenommen").click()
+    model.locator("#forecastAccuracy summary").click()
+    assert "Sonderausgabe" in model.inner_text() and "90 Tage" in model.inner_text()
+    for width in (320, 1380):
+        page.set_viewport_size({"width": width, "height": 900})
+        capture(page, f"forecast-model-{width}")
+    model.locator("button").filter(has_text="Amazon").first.click()
+    assert page.locator("#edit [name=oneOff]").is_checked()
+    page.uncheck("#edit [name=oneOff]")
+    page.click("#edit button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    assert "ausgenommen" not in model.inner_text()
+    click(page, "go", "entries")
+    click(page, "newBooking")
+    page.fill("#new [name=name]", "Waschmaschine")
+    page.fill("#new [name=amount]", "700")
+    page.select_option("#new [name=direction]", "in")
+    assert not page.locator("#new [name=oneOff]").is_visible()
+    page.select_option("#new [name=direction]", "out")
+    page.check("#new [name=oneOff]")
+    page.click("#new button[type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    page.fill("#query", "Waschmaschine")
+    assert "Sonderausgabe" in page.locator("#bookings").inner_text()
 
 
 def test_forecast_minus(page, url):
@@ -2589,6 +2639,121 @@ def test_bank_steps(page, url, bundled=False):
     click(page, "lock")
 
 
+def household_demo(folder):
+    app = create_app(folder, True, True)
+    data = app.extensions["active"].vault.data
+    account = ledger.add_account(data, "Zweites Girokonto", "budget", 5000)
+    ledger.ingest(data, account, 5000, [("2026-11-28", "Vermieter", "Miete", -12000, "")])
+    ledger.edit(data, next(reversed(data["entries"])), dict(period="month"))
+    return app
+
+
+def test_planning_tools(page, url):
+    def submit(form):
+        page.locator(f"#{form} [type=submit]").click()
+        page.wait_for_selector("#" + form, state="hidden")
+
+    def fit(name):
+        capture(page, name)
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(url + "tools/")
+    click(page, "whatIf")
+    page.fill("#whatIf [name=amount]", "200")
+    page.select_option("#whatIf [name=category]", "Freizeit & Alltag")
+    result = page.locator("#comparison").inner_text().replace("\xa0", " ")
+    assert "-80 €" in result and "34 €" in result, result
+    expected = ledger.overview(demo.example(), demo.DAY)["forecast"]["points"][4]["balance"] - 20000
+    assert page.locator("#comparison").evaluate("""(el, expected) => {
+        const euro = new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR',
+          minimumFractionDigits:expected % 100 ? 2 : 0})
+        return el.innerText.includes(euro.format(expected / 100))
+    }""", expected)
+    fit("purchase")
+    click(page, "close")
+    click(page, "go", "budget")
+    click(page, "restBudget")
+    fit("rest-budget")
+    click(page, "restRule", "Lebensmittel & Drogerie")
+    page.select_option("#restRule [name=mode]", "save")
+    page.fill("#restRule [name=newPlan]", "Kino")
+    submit("restRule")
+    assert "Sparen für Kino" in page.locator("#dialog").inner_text()
+    click(page, "shiftBudget")
+    page.select_option("#shiftBudget [name=source]", "Mobilität")
+    page.select_option("#shiftBudget [name=target]", "Freizeit & Alltag")
+    page.fill("#shiftBudget [name=amount]", "80")
+    fit("shift")
+    submit("shiftBudget")
+    assert "605" in page.locator("#dialog").inner_text()
+    click(page, "undoShift")
+    page.wait_for_selector('[data-act=undoShift]', state="hidden")
+    click(page, "close")
+    click(page, "go", "entries")
+    page.locator("#bookings .booking").filter(has_text="REWE").first.click()
+    click(page, "splitExpense")
+    page.locator("#parts select").first.select_option("Lebensmittel")
+    page.locator("#parts select").last.select_option("Mobilität")
+    page.locator("#parts input").first.fill("10")
+    page.locator("#parts [data-act=fillPart]").last.click()
+    fit("split")
+    submit("splitExpense")
+    page.locator("#bookings .booking").filter(has_text="2 Teile").first.click()
+    assert "Aufteilung ändern" in page.locator("#dialog").inner_text()
+    click(page, "close")
+    click(page, "go", "reports")
+    page.select_option("#report [name=mode]", "line")
+    page.select_option("#report [name=category]", "Mobilität")
+    capture(page, "reports")
+    page.click("#report [type=submit]")
+    page.fill("#reportName input", "Fahrten")
+    submit("reportName")
+    page.wait_for_selector("[data-act=reportOpen]")
+    click(page, "go", "entries")
+    page.locator("#bookings .booking").filter(has_text="Autohaus").first.click()
+    click(page, "debtPayment")
+    page.fill("#debt [name=name]", "Autokredit")
+    page.fill("#debt [name=opening]", "10000")
+    page.fill("#debt [name=rateMilli]", "6")
+    assert "300" in page.locator("#principal").inner_text()
+    page.check("#debt [name=automatic]")
+    fit("link-loan")
+    submit("debt")
+    click(page, "go", "settings")
+    click(page, "go", "wealth")
+    capture(page, "wealth")
+    click(page, "debtDetails")
+    assert "9.700" in page.locator("#dialog").inner_text()
+    fit("loan")
+    click(page, "close")
+    click(page, "newDebt")
+    page.select_option("#debt [name=kind]", "card")
+    page.fill("#debt [name=name]", "Meine Karte")
+    page.fill("#debt [name=opening]", "0")
+    submit("debt")
+    page.locator("#debts .row").filter(has_text="Meine Karte").click()
+    click(page, "cardPurchase")
+    page.fill("#cardPurchase [name=name]", "Bäckerei")
+    page.fill("#cardPurchase [name=amount]", "21,50")
+    submit("cardPurchase")
+    assert "21,50" in page.locator("#debts").inner_text()
+    click(page, "balances")
+    assert "Nettovermögen" in page.locator("#dialog").inner_text()
+    fit("balances-with-loan")
+    page.locator(".balanceList .row").filter(has_text="Autokredit").click()
+    assert "9.700" in page.locator("#dialog").inner_text()
+    click(page, "close")
+    page.goto(url + "two-accounts/")
+    click(page, "go", "forecast")
+    page.wait_for_selector("#accountRows .negative")
+    capture(page, "single-account")
+    page.locator("#accountRows .row").filter(has_text="Zweites Girokonto").click()
+    assert "Vermieter" in page.locator("#dialog").inner_text()
+    fit("single-account-detail")
+    click(page, "close")
+
+
 if __name__ == "__main__":
     with (
         tempfile.TemporaryDirectory() as folder,
@@ -2612,6 +2777,8 @@ if __name__ == "__main__":
             NotFound(),
             {
                 "/demo": create_app(folder, True, True),
+                "/tools": create_app(folder, True, True),
+                "/two-accounts": household_demo(folder),
                 "/savings": savings_demo(folder),
                 "/saving-plan": savings_demo(folder),
                 "/budget": create_app(folder, True, True),
@@ -2628,6 +2795,7 @@ if __name__ == "__main__":
                 "/watches": create_app(folder, True, True),
                 "/payday": payday_demo(folder),
                 "/drop": payday_demo(folder, dip=True),
+                "/forecast-model": create_app(folder, True, True),
                 "/pending": payday_demo(folder, pending=True),
                 "/logos": logo_demo(folder),
                 "/payees": payee_demo(folder),
@@ -2654,6 +2822,7 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_planning_tools(page, url)
             test_budget_history(page, url)
             test_savings(page, url)
             test_savings_in_budget(page, url)
@@ -2670,6 +2839,7 @@ if __name__ == "__main__":
             test_missing_logos(page, url)
             test_payee_export(page, url)
             test_views(page, url)
+            test_forecast_model(page, url)
             test_forecast_minus(page, url)
             test_forecast_days(page, url)
             test_payday(page, url)

@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.5.30
+
+- Unter **Budget → Restbudget** bleibt übriges Geld standardmäßig frei auf dem Konto. Je Kategorie kannst du es auch übertragen, einer anderen Kategorie zuweisen oder virtuell sparen. Einmalige Verschiebungen gelten nur für den laufenden Zeitraum.
+- Mit **Kauf durchrechnen** siehst du vorab, wie sich eine Ausgabe auf Kontostand, Kategorienlimit, Tagesbudget und Prognose auswirkt. Bei mehreren Haushaltskonten zeigt die **Kontoprognose** auch den Tiefstand je Konto.
+- Die Prognose kombiniert den Monatsplan mit bis zu 90 Tagen Buchungshistorie und zeigt drei Szenarien. Du kannst Sonderausgaben aus der Schätzung ausnehmen und frühere Prognosen mit den tatsächlichen Kontoständen vergleichen.
+- Unter **Kontostand → Vermögen & Kredite** siehst du den Verlauf des Nettovermögens. Ordne Abbuchungen einem Kredit zu und prüfe Zinsen, Tilgung und Restschuld. Kartenkäufe zählen am Kauftag, die zugeordnete Abrechnung als Umbuchung.
+- Unter **Umsätze** kannst du Einkäufe auf mehrere Kategorien aufteilen und eigene Auswertungen nach Zeitraum und Kategorie speichern.
+- Anleitung, Bildschirmbilder und der Vergleich mit YNAB, Zerosum und Actual Budget wurden aktualisiert.
+
 ## 0.5.29
 
 - Der **FinTS-Abruf** ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat. Der Schalter und der Abrufzeitraum entfallen in Home Assistant. Auch eine frühere Aktivierung bleibt wirkungslos.

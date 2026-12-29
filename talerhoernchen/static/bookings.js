@@ -1,3 +1,5 @@
+import './reports.js'
+import { partsOf } from './splits.js'
 import {
   h,
   $,
@@ -87,9 +89,9 @@ function booking(r, edit = 'bookingEdit') {
   return btn(
     edit,
     h`${logo(r)}<div class="grow"><b>${watchMark(r)}${r.shop}</b>
-    <small>${long(r.date)} · ${r.periodCost && periodName(r.period) + ' · '}${r.purpose || r.name}</small>${notePreview(r.note)}</div>
+    <small>${long(r.date)} · ${r.oneOff && 'Sonderausgabe · '}${r.card && 'Kartenkauf · '}${r.debt && d.debts.find((item) => item.id === r.debt).name + ' · '}${r.periodCost && periodName(r.period) + ' · '}${r.purpose || r.name}</small>${notePreview(r.note)}</div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
-    <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
+    <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.parts ? r.parts.length + ' Teile' : r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon(edit === 'editMatch' ? 'pencil' : 'chevron-right', 16)}`,
     'row booking',
     r.id,
@@ -154,6 +156,7 @@ pages.entries = () => {
     h`${title('Umsätze', h`${range === 'month' && monthPicker()}${btn('csv', h`${icon('file-up', 18)}CSV importieren`, 'secondary')}${btn('newBooking', h`${icon('plus', 18)}Buchung`, 'primary')}`)}
   ${watchBanner()}
   <article>
+    ${btn('go', h`${icon('chart-line', 17)} Eigene Auswertungen`, 'textbtn', 'reports')}
     <div class="filter"><input type="search" id="query" placeholder="Händler, Buchungstext oder Notiz" value="${term}">
       ${select(
         'range',
@@ -173,6 +176,7 @@ pages.entries = () => {
         [
           ['', 'Alle Umsätze'],
           ['expense', 'Ausgaben'],
+          ['oneOff', 'Sonderausgaben'],
           ['income', 'Einnahmen'],
           ['fixed', 'Fixkosten'],
           ['salary', 'Gehalt'],
@@ -216,15 +220,16 @@ pages.entries = () => {
         (bucket && r.bucket !== bucket)
       )
         return false
-      if (filter === 'open' && (r.category || r.goal || !r.household || r.cents >= 0)) return false
+      if (filter === 'open' && (r.parts || r.category || r.goal || !r.household || r.cents >= 0)) return false
       if (filter === 'fixed' && !isFixedExpense(r)) return false
+      if (filter === 'oneOff' && !r.oneOff) return false
       if (filter === 'saving' && !r.goal) return false
       if (filter === 'noted' && !r.note) return false
       if (filter === 'unnoted' && r.note) return false
       if (filter === 'watched' && !r.watchIds) return false
       if (filter === 'alerts' && !r.watchAlert) return false
       if (filter === 'salary' && r.incomeType !== 'salary') return false
-      if (filter === 'expense' && (r.cents >= 0 || r.goal || r.category === 'Umbuchung')) return false
+      if (filter === 'expense' && (r.cents >= 0 || r.goal || (!r.parts && r.category === 'Umbuchung'))) return false
       if (
         filter === 'income' &&
         (r.cents <= 0 || r.category === 'Umbuchung' || ['transfer', 'excluded'].includes(r.incomeGroup))
@@ -238,7 +243,8 @@ pages.entries = () => {
           .includes(query)
       )
     }
-    const rows = periodRows().filter(matches)
+    const source = periodRows()
+    const rows = (category || bucket || filter === 'fixed' ? source.flatMap(partsOf) : source).filter(matches)
     $('#bookings').innerHTML =
       h`<div class="spread smalltitle wrap"><span>${bookingSummary(rows, range === 'all' || range === 'custom')}</span><span>Summe ${euro(sum(rows, (x) => x.cents))}</span></div>
       ${rows.map((r) => booking(r))}
@@ -336,7 +342,7 @@ function bindAssignments(f, row) {
   }
   function update() {
     if (row) $('#newCat').hidden = cat.value !== '+'
-    const category = updateScope('categoryScope', cat.value && cat.value !== '*')
+    const category = updateScope('categoryScope', !row?.parts && !row?.settlement && cat.value && cat.value !== '*')
     const note = updateScope('noteScope', fields.note.value.trim() && !fields.autoNote?.checked)
     filter.hidden = filter.disabled = !category && !note
     preview.replaceChildren()
@@ -369,6 +375,28 @@ function bindAssignments(f, row) {
   update()
 }
 
+function oneOffField(row) {
+  return h`<div class="oneOff">
+    ${check('oneOff', 'Einmalige Sonderausgabe', row?.oneOff)}
+    <small>Der volle Betrag zählt im Budget. Die Kontoprognose lässt ${row?.parts ? 'alle Teile dieser Buchung' : 'diese Buchung'} bei der Schätzung künftiger Ausgaben aus.</small>
+  </div>`
+}
+
+function bindOneOff(f) {
+  const fields = f.elements
+  if (!fields.oneOff) return
+  const update = () => {
+    const hide = fields.direction?.value === 'in' ||
+      (fields.account && !d.accounts.some((a) => a.id === fields.account.value && a.role === 'budget')) ||
+      (fields.cat || fields.category).value === 'Umbuchung' ||
+      !['', 'no'].includes(fields.period?.value || '') ||
+      !['', '*'].includes(fields.goal?.value || '')
+    fields.oneOff.disabled = f.querySelector('.oneOff').hidden = hide
+  }
+  f.addEventListener('change', update)
+  update()
+}
+
 actions.newBooking = () => {
   const manual = d.accounts.filter((a) => !a.iban)
   if (!manual.length) return actions.account('')
@@ -385,21 +413,23 @@ actions.newBooking = () => {
     ${field('date', 'Buchungstag', d.today, 'date', h`required max="${d.today}"`)}
     ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...categoryOptions()])}
     ${assignments()}
+    ${oneOffField()}
     ${submit('Buchung speichern')}</form>`,
   )
   const f = form('new', async (v) => {
     const previous = d.sequence
-    await save('booking', { ...v, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, '')
+    await save('booking', { ...v, oneOff: !!v.oneOff, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, '')
     announceBookings(previous, 'Buchung erfasst')
   })
   bindAssignments(f)
+  bindOneOff(f)
 }
 actions.bookingEdit = (id) => editBooking(id, (params) => save('edit', params))
 export function editBooking(id, saveEdit) {
   const r = entry(id)
   const series = d.series.find((g) => g.id === r.series)
   const account = d.accounts.find((a) => a.id === r.account)
-  const canSave = r.cents < 0 && r.household
+  const canSave = r.cents < 0 && r.household && !r.parts && !r.card && !r.debt
   const recurring = r.status === 'confirmed'
   const chosen = r.manual ? r.category : '*'
   const choices = [
@@ -414,8 +444,16 @@ export function editBooking(id, saveEdit) {
     <div class="row">${logo(r)}<div class="grow"><h3>${r.shop}</h3><small>${long(r.date)} · ${account.name}</small></div><b>${euro(r.cents)}</b></div>
     <div class="wrap">${r.name !== r.shop && h`<b>${r.name}</b>`}<small>${r.purpose} ${r.peer}</small></div>
     ${watchFields(r)}
+    ${r.debtConflict && note('Mehrere Kredite passen zu dieser Abbuchung. Bitte einzeln zuordnen.', 'amber')}
+    ${r.cents < 0 && r.household && !r.goal && !r.parts && !r.card &&
+      btn('debtPayment', h`${icon('credit-card', 17)} ${r.debt ? 'Zugeordnet · ' + d.debts.find((item) => item.id === r.debt).name : 'Kredit oder Karte zuordnen'}`, 'textbtn', id)}
+    ${r.card && note('Kartenkauf · ' + d.debts.find((item) => item.id === r.card).name)}
     ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
-    ${select('cat', 'Kategorie', choices, chosen)}
+    ${r.cents < 0 && r.household && !recurring && !r.goal && !r.debt && (r.parts || r.category !== 'Umbuchung') && h`<div>
+      ${r.parts?.map((part) => h`<div class="spread wrap">${part.category}<b>${euro(-part.cents)}</b></div>`)}
+      ${btn('splitExpense', r.parts ? 'Aufteilung ändern' : 'Buchung aufteilen', 'textbtn', id)}
+    </div>`}
+    <div ${(r.parts || r.settlement) && 'hidden'}>${select('cat', 'Kategorie', choices, chosen)}</div>
     <div id="newCat" hidden>${field('custom', 'Neue Kategorie', '', 'text', h`maxlength="40"`)}</div>
     ${assignments(r)}
     ${r.incomeType && select('incomeKind', 'Art des Eingangs', [['', 'Automatisch' + (r.incomeKind ? '' : ' · ' + d.income.types[r.incomeType])], ...alphabetical(Object.entries(d.income.types))], r.incomeKind || '')}
@@ -429,8 +467,9 @@ export function editBooking(id, saveEdit) {
     ${r.incomeType && h`<small>Die Art des Eingangs gilt nur für diese Buchung. Sonderzahlungen und Erstattungen bleiben außerhalb der monatlichen Planung.</small>`}
     ${btn(r.rule ? 'merchantRule' : 'merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.rule || r.shop)}
     ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...namedOptions(d.goals)], r.goal ?? '*')}
-    ${select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
+    ${!r.parts && !r.card && !r.settlement && select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
     ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. Nächster Termin ' + long(series.due))}
+    ${(r.oneOff || (r.cents < 0 && r.household && !recurring && !r.goal && !r.card && !r.settlement && !r.costKey && !r.monthlyCost)) && oneOffField(r)}
     ${submit('Speichern')}
     ${r.local && btn('deleteBooking', 'Buchung löschen', 'danger', id)}
     </form>`,
@@ -446,7 +485,9 @@ export function editBooking(id, saveEdit) {
       watch: watchChanges(f),
       reviewAlert: !!v.reviewAlert,
     }
+    if (r.parts || r.settlement) delete params.category
     if (v.cat === '+' && !params.category) throw Error('Bitte eine Kategorie angeben.')
+    if (!!v.oneOff !== !!r.oneOff) params.oneOff = !!v.oneOff
     // Saving a note must not turn a matched savings goal into a manual assignment.
     if (canSave && v.goal !== (r.goal ?? '*')) params.goal = v.goal === '*' ? null : v.goal
     if (r.incomeType && v.incomeKind !== (r.incomeKind || '')) params.incomeKind = v.incomeKind || null
@@ -474,6 +515,7 @@ export function editBooking(id, saveEdit) {
     await saveEdit(params)
   })
   bindAssignments(f, r)
+  bindOneOff(f)
   if (r.incomeType) {
     const sync = () => {
       const kind = f.elements.incomeKind.value || (!r.incomeKind && r.incomeType)
@@ -493,7 +535,7 @@ export function editBooking(id, saveEdit) {
   }
 }
 actions.deleteBooking = (id) =>
-  confirmAction('Diese manuelle Buchung löschen und den Kontostand korrigieren?', () =>
+  confirmAction(entry(id).card ? 'Diesen Kartenkauf löschen?' : 'Diese manuelle Buchung löschen und den Kontostand korrigieren?', () =>
     save('delete-booking', { id }, 'Buchung gelöscht'),
   )
 actions.approveSeries = (id) =>
