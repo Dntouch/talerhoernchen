@@ -68,7 +68,7 @@ Probiere in den Autofill-Einstellungen von Bitwarden die Anzeige als **Pop-up**.
 2. Wähle ein eigenes Tresorpasswort mit mindestens zwölf Zeichen. Verwende dafür auf keinen Fall die Banking-PIN. Sichere das Passwort getrennt vom Gerät.
 3. Wähle **CSV importieren** oder lege ein manuelles Konto mit dem Saldo **vor** der ersten eingegebenen Buchung an. Für CSV brauchst du vorher kein Konto anzulegen.
 4. Wähle die Rolle **Haushaltsbudget** für Girokonten, aus denen sich dein Budget zusammensetzt. Separate Rücklagen- und Kinderkonten bleiben außerhalb des verfügbaren Guthabens. Über **Umsätze → Buchung** kannst du auf manuellen Konten Einnahmen und Ausgaben erfassen. Der Kontostand ändert sich um den eingegebenen Betrag.
-5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Ein gespeicherter Monatsplan gilt ab dem ausgewählten Monat bis zum nächsten Plan.
+5. Prüfe Wiederholungen und Zuordnungen. Öffne anschließend **Budget → Vorschlag ansehen** und passe die Beträge an. Mit **Budget übernehmen** speicherst du den Plan für den ausgewählten Monat. Im nächsten Monat kannst du die Grundbeträge als Entwurf weiterverwenden.
 
 ## Umsätze per CSV
 
@@ -265,7 +265,7 @@ Wählst du in der Kontoprognose einen Stichtag über das Ende des Gehaltszeitrau
 
 Talerhörnchen sucht je Gehaltsserie mindestens drei ähnlich hohe Zahlungen gefolgt von mindestens drei höheren, ebenfalls stabilen Monatszahlungen ohne Lücke. Als stabil gilt eine Abweichung vom jeweiligen Median von höchstens 0,5 % oder 1 €, je nachdem, was größer ist. Die Erhöhung muss mindestens 1 % und mindestens 10 € betragen. Der letzte Gehaltseingang darf höchstens 45 Tage zurückliegen. Das sind Erkennungsregeln, keine Bestätigung der Ursache.
 
-Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget ab dem angezeigten Monat bis zum nächsten bereits gespeicherten Plan. Ist das zuletzt gebuchte Gehalt für den Folgemonat bestimmt, gilt die Änderung ab diesem Folgemonat, sonst ab dem laufenden Monat. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
+Mit **Budget anpassen** prüfst du den neuen Haushaltsbetrag. Erst **Änderung übernehmen** bestätigt die Gehaltsserie und speichert das Budget für den angezeigten Monat. Ist das zuletzt gebuchte Gehalt für den Folgemonat bestimmt, gilt die Änderung für diesen Folgemonat, sonst für den laufenden Monat. Ausgabenlimits und Sparziele bleiben bestehen. **Ignorieren** blendet diesen Vorschlag aus und belässt den bisherigen Planwert. Der Jahresbetrag im Vorschlag ist die monatliche Differenz mal zwölf.
 
 ### Gehalt und Sonderzahlung in einer Überweisung
 
@@ -285,6 +285,22 @@ Nach zwei ähnlich hohen, zugeordneten Sonderzahlungen im gleichen Monat aufeina
 
 ## Budget und Prognose lesen
 
+### Plan und Ist vergleichen
+
+Öffne **Übersicht → Monatsplan → Plan & Ist** oder **Budget → Plan & Ist**. Wähle sechs oder zwölf Zeiträume und tippe auf ein Balkenpaar. Blau zeigt den Plan, Grün den Ist-Wert und Rot den Anteil über Plan. Die Abweichung ist **Ist minus Plan**. Im laufenden Zeitraum zählen Buchungen bis heute. Die Statistik endet beim ausgewählten Zeitraum, spätestens beim laufenden. Über die Pfeile im Monatsplan kannst du weiter zurückgehen.
+
+- **Gesamtbudget** umfasst Wohnen, Fixkosten, Kategorienlimits und geplante Sparraten einschließlich Rücklagen. Zum Ist zählen die zugeordneten Ausgaben der Haushaltskonten und Einzahlungen einschließlich virtueller Sparraten. Entnahmen und reine Umbuchungen zählen nicht mit.
+- **Ausgaben gesamt** zeigt nur die Ausgaben. Die Balken neben den Kategorien zeigen die Abweichung nach links für weniger und nach rechts für mehr als geplant. Tippe auf eine Kategorie, um ihren Verlauf und die einzelnen Buchungen zu sehen.
+- **Einzelne Buchungen** lassen sich für Konto, Verwendungszweck und Notiz aufklappen. Bei einer Überschreitung markiert die App den Teil der letzten Ausgaben, der über das Budget hinausging. Automatisch zusätzlich eingeplante Beiträge bleiben dabei außen vor. Eine Markierung sagt nichts darüber aus, ob der Kauf beabsichtigt war.
+
+Bei einer Überschreitung zeigt die App auch, bei welchem Händler die Summe der Einzelkäufe am stärksten gestiegen ist. Grundlage ist der Durchschnitt der drei vorherigen vergleichbaren Zeiträume mit Buchungen und einem Plan für diese Kategorie. Serien bleiben dabei außen vor. Im November der Demo liegen die Ausgaben für **Lebensmittel & Drogerie** mit 862 € um 12 € über Plan. Bei Lidl allein sind es 40 € mehr als im Durchschnitt. Andere Einkäufe können einen Teil davon ausgleichen.
+
+**Monatsplan speichern.** Die App übernimmt die Grundbeträge des Vormonats als bearbeitbaren Entwurf. Bei Lücken siehst du, aus welchem gespeicherten Monat die Beträge stammen. Ohne früheren Plan erstellt die App einen Vorschlag aus deinen Buchungen. Übersicht und Prognose nutzen den Entwurf zur Orientierung. Prüfe ihn unter **Budget** und wähle **Budget übernehmen**, auch wenn die Grundbeträge gleich bleiben. Ein später separat gespeicherter Monat behält seine eigenen Beträge.
+
+Die Statistik vergleicht nur Monate mit einem eigenen gespeicherten Plan. Fehlt der Plan, siehst du die Ist-Werte ohne Abweichung. Ein ausdrücklich gesetztes Limit von 0 € ist dagegen ein Planwert. Ein Strich beim Ist bedeutet, dass es im Zeitraum keine erfassten Buchungen gibt. Unvollständige Importe können den Vergleich verzerren.
+
+Die Auswertung verwendet die heutigen Zuordnungen und bestätigten Serien mit den Limits des jeweiligen Monats. Korrekturen und nachträglich bestätigte Serien können frühere Auswertungen verändern. Bei kurzen Gehaltszeiträumen zählt der Tagesanteil der Monatsbeträge, bei einem Monatswechsel müssen beide Pläne gespeichert sein. Fällige Zahlungen zählen vollständig im betreffenden Zeitraum. Die App speichert die Sparraten beim Übernehmen eines Budgets mit. Bei älteren Plänen ohne gespeicherte Sparraten kennzeichnet sie Schätzungen.
+
 ### Kategorien zuordnen
 
 Öffne **Budget → Kategorien zuordnen** oder **Einstellungen → Kategorien zuordnen**. Wähle eine Ausgabenkategorie und lege getrennt fest, wohin Einzelbuchungen und wiederkehrende Zahlungen zählen. Mit **Zuordnung speichern** gilt die Wahl für alle Monate und Haushaltskonten. Unter **Eigene Zuordnungen** kannst du sie ändern oder mit **Auto** zurücksetzen.
@@ -297,7 +313,7 @@ Bei **Auto** sucht Talerhörnchen für bestätigte Serien zuerst ein gleichnamig
 
 Wenn du für wöchentliche oder monatliche Serien einen bestimmten Budgetposten festlegst, verschiebt **Zuordnung speichern** den Monatsbetrag im Plan. Bei mehreren Serien zählt die Summe ihrer Monatsbeträge. Manuelle Zuordnungen bleiben bestehen. Mit **Auto** wechselst du zurück zur Berechnung nach den tatsächlichen Terminen im passenden Kategorienlimit. Für Einzelbuchungen ändert sich nur die Auswertung.
 
-Vor dem Speichern siehst du den Betrag und den Budgetmonat, ab dem die Änderung bis zum nächsten separat gespeicherten Plan gilt. Die Zuordnung der Buchungen gilt auch für frühere Zeiträume. Fehlt das Ziellimit im Plan, legt die App es beim Verschieben an. Reicht der bisherige Planbetrag nicht aus, weist die App darauf hin und überträgt höchstens den vorhandenen Betrag.
+Vor dem Speichern siehst du den Betrag und den Budgetmonat, für den die App den Plan anpasst. Separat gespeicherte Pläne anderer Monate bleiben erhalten. Die Zuordnung der Buchungen gilt auch für frühere Zeiträume. Fehlt das Ziellimit im Plan, legt die App es beim Verschieben an. Reicht der bisherige Planbetrag nicht aus, weist die App darauf hin und überträgt höchstens den vorhandenen Betrag.
 
 Ein geöffneter Budgetentwurf wird ebenfalls angepasst. Mit **Budget übernehmen** speicherst du weitere Änderungen im Entwurf. Die App verschiebt den Betrag dabei kein zweites Mal. Gibt es noch keinen gespeicherten Plan, aktualisiert sich der Budgetvorschlag.
 
@@ -338,6 +354,8 @@ Eine bestätigte Zahlung erhöht den Monatsplan um den vollen Betrag in dem Zeit
 Bei 200 € für Mobilität und einem fälligen Jahresbeitrag von 300 € zeigt der Monatsplan **500 € für Mobilität**. Davon sind 300 € für den Beitrag eingeplant. Für weitere Ausgaben bleiben bei ausreichendem Kontostand 200 €. Sobald die Abbuchung zur Serie passt, ersetzt der gebuchte Betrag den offenen Posten. Eine mit einer Rücklage verknüpfte Rechnung ist bereits über die Rücklage eingeplant.
 
 Unter **Budget** steht neben dem regulären Monatsbetrag, welche Zahlungen in diesem Zeitraum hinzukommen. **Budget übernehmen** speichert im Beispiel die 200 €. Im nächsten Zeitraum ohne fälligen Beitrag gelten wieder 200 €.
+
+**Beispiel mit zwei Kfz-Versicherungen.** Bestätige beide Verträge mit ihrem jeweiligen Intervall und ordne sie **Mobilität** zu. Bei 200 € Grundbetrag und Beiträgen von 450 € und 350 € stehen im Fälligkeitsmonat 1.000 € im Plan. Lass im Eingabefeld die 200 € stehen, damit die Beiträge nur einmal zählen. Bei einer Werkstattrechnung über 220 € zeigt **Plan & Ist** nach beiden Abbuchungen 1.020 € Ist und markiert 20 € bei der Werkstatt. Im Folgemonat ohne Versicherungsbeitrag startet der Entwurf wieder mit 200 €.
 
 ### Budgetzeitraum und Alltagsbudget
 

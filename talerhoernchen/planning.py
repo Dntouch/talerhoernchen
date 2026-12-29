@@ -127,7 +127,7 @@ def move_monthly_amount(data, view, source, target, monthly):
         return None
     month = view["budgetPeriod"]["month"]
     transfer = dict(month=month, source=source, target=target, monthly=monthly, amount=monthly)
-    saved = saved_plan(data, month, None)
+    saved = working_plan(data, month, None)
     if saved is None:
         # The unsaved proposal already follows the series. Do not freeze it.
         return transfer
@@ -142,6 +142,7 @@ def move_monthly_amount(data, view, source, target, monthly):
         if len(plan["limits"]) > 60:
             raise ValueError("Für dieses Monatslimit ist kein Platz mehr. Bitte zuerst ein Limit entfernen.")
         data["budgets"][month] = plan
+        data.setdefault("budgetSavings", {}).setdefault(month, saving_rates(view["goals"]))
     return transfer
 
 
@@ -299,9 +300,17 @@ def bucket(row, keys):
     return next((k for k in bucket_choices(row["category"]) if k in keys), "Sonstiges")
 
 
-def saved_plan(data, month, fallback):
-    prior = max((key for key in data["budgets"] if key <= month), default=None)
-    return data["budgets"][prior] if prior else fallback
+def plan_source(data, month):
+    return max((key for key in data["budgets"] if key <= month), default=None)
+
+
+def working_plan(data, month, fallback):
+    """Carry the previous working month's base amounts forward only as a draft.
+
+    Across a gap, the last saved base is also the previous month's draft.
+    Historical comparisons use only the explicit plan for the requested month.
+    """
+    return data["budgets"].get(plan_source(data, month), fallback)
 
 
 def savings_room(plan):
@@ -360,7 +369,7 @@ def virtual_payments(data, rows, moves, current, bill_totals):
         month = month_of(cursor)
         saved.update(activity[month])
         paid = deposits[month]
-        plan = saved_plan(data, month, None)
+        plan = working_plan(data, month, None)
         room = savings_room(plan) - bill_totals[month] if plan else None
         unpaid = {"goal": {}, "reserve": {}}
         terms = {}
@@ -642,7 +651,7 @@ def period_bills(data, rows, series, current, end, proposed=None):
     for day, row, _, _ in bills:
         month = day[:7]
         if month not in months:
-            plan = saved_plan(data, month, proposed)
+            plan = working_plan(data, month, proposed)
             rates = automatic_rates(series, plan["limits"] if plan else DEFAULTS)
             months[month] = rates
             if plan:
@@ -650,6 +659,11 @@ def period_bills(data, rows, series, current, end, proposed=None):
         if not row.get("monthlyCost") or row["series"] in months[month]:
             totals[month] -= row["cents"]
     return bills, totals
+
+
+def bill_assignment(row, limits, rates):
+    target = row.get("billTarget") or default_bill(row["billCategory"], limits)
+    return target, not row.get("monthlyCost") or row["series"] in rates
 
 
 def assign_bills(rows, series, limits):
@@ -663,8 +677,7 @@ def assign_bills(rows, series, limits):
     for row in rows:
         if "billCategory" not in row:
             continue
-        target = row.get("billTarget") or default_bill(row["billCategory"], limits)
-        row["periodCost"] = not row.get("monthlyCost") or row["series"] in rates
+        target, row["periodCost"] = bill_assignment(row, limits, rates)
         if target in COST_KEYS:
             row["costKey"] = target
             row.pop("assignedBucket", None)
@@ -674,16 +687,16 @@ def assign_bills(rows, series, limits):
     return rates
 
 
-def period_costs(bills, period):
+def period_costs(bills, period, limits, rates):
     end = period["end"] or period["through"]
-    items = [
-        dict(
-            date=day, entry=row["id"], key=row.get("costKey") or row["assignedBucket"],
-            amount=-row["cents"], booked=booked, overdue=late,
-        )
-        for day, row, booked, late in bills
-        if row.get("periodCost") and period["start"] <= day <= end
-    ]
+    items = []
+    for day, row, booked, late in bills:
+        if period["start"] <= day <= end:
+            target, extra = bill_assignment(row, limits, rates)
+            if extra:
+                items.append(dict(
+                    date=day, entry=row["id"], key=target, amount=-row["cents"], booked=booked, overdue=late,
+                ))
     return sorted(items, key=lambda item: item["date"])
 
 
@@ -694,6 +707,18 @@ def with_bills(limits, costs):
         if key not in COST_KEYS:
             result[key] = result.get(key, 0) + item["amount"]
     return result
+
+
+def fixed_budget(base, costs):
+    fixed = base.copy()
+    for item in costs:
+        if item["key"] in COST_KEYS:
+            fixed[item["key"]] += item["amount"]
+    return fixed
+
+
+def fixed_base(plan, included):
+    return {key: plan[key] - included[key] for key in COST_KEYS}
 
 
 def virtual_reservations(data, goals, current, end, bills, events, bill_totals):
@@ -721,7 +746,7 @@ def virtual_reservations(data, goals, current, end, bills, events, bill_totals):
                 before = sum(amount for when, k, amount in charges if k == key and when < day)
                 group = "reserve" if g["kind"] == "reserve" else "goal"
                 unpaid[group][key] = monthly_rate(g, max(0, held[key] - before), day)
-            plan = saved_plan(data, month, None)
+            plan = working_plan(data, month, None)
             room = savings_room(plan) - committed[month] if plan else None
             for key, amount in cover_rates(room, unpaid).items():
                 day = rate_day(virtual[key], cursor)
@@ -802,7 +827,7 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
     return calendar_days, events, reserved, releases, salaries
 
 
-def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals):
+def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, bill_totals, proposed):
     end = current + timedelta(days=365)
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
@@ -824,7 +849,8 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
     def discretionary(month):
         # A weekly series may have four or five due dates. An overrun in one
         # category must not consume the forecast for another category.
-        return sum(max(0, v - scheduled[month][k]) for k, v in plan["limits"].items())
+        budget = plan if month == month_of(current) else working_plan(data, month, proposed)
+        return sum(max(0, v - scheduled[month][k]) for k, v in budget["limits"].items())
 
     # Recent spending sets the near-term pace. Later months use the planned limits.
     last_week = current - timedelta(days=7)
@@ -1004,24 +1030,96 @@ def budget_period(rows, current, month, offset, payday, salaries, dates, monthly
     )
 
 
+def month_parts(period):
+    """Calendar month and inclusive day boundaries for a short pay period."""
+    start = date.fromisoformat(period["start"])
+    end = date.fromisoformat(period["end"] or period["through"])
+    while start <= end:
+        following = shift(start.replace(day=1), "month")
+        last = min(end, following - timedelta(days=1))
+        yield month_of(start), start.day - 1, last.day, (following - timedelta(days=1)).day
+        start = following
+
+
+def prorate(amounts, period):
+    # Subtract cumulative cent amounts at each boundary. Adjacent periods
+    # then add up to the exact monthly limit, even across a plan change.
+    limits = Counter()
+    for month, before, last, days in month_parts(period):
+        for key, amount in amounts(month).items():
+            limits[key] += amount * last // days - amount * before // days
+    return dict(limits)
+
+
 def period_limits(data, plan, proposed, period):
     if not period["prorated"]:
         return plan["limits"]
-    # Subtract cumulative cent amounts at each boundary. Adjacent periods
-    # then add up to the exact monthly limit, even across a plan change.
-    start = date.fromisoformat(period["start"])
-    end = date.fromisoformat(period["end"] or period["through"])
-    limits = Counter()
-    while start <= end:
-        month = start.replace(day=1)
-        following = shift(month, "month")
-        days = (following - month).days
-        last = min(end, following - timedelta(days=1))
-        monthly = saved_plan(data, month_of(month), proposed)
-        for key, amount in monthly["limits"].items():
-            limits[key] += amount * last.day // days - amount * (start.day - 1) // days
-        start = following
-    return dict(limits)
+    return prorate(lambda month: working_plan(data, month, proposed)["limits"], period)
+
+
+def saving_rates(goals):
+    amounts = Counter()
+    for goal in goals:
+        amounts[goal["kind"]] += goal["monthly"]
+    return dict(amounts)
+
+
+def budget_history(data, periods, rows, series, bills, moves, goals, proposed):
+    """Rebuild each period using its own limits, without reassigning the open view."""
+    history = []
+    rates_by_month = data.get("budgetSavings", {})
+
+    def fixed(month):
+        plan = data["budgets"][month]
+        rates = automatic_rates(series, plan["limits"])
+        return fixed_base(plan, included_rates(plan, series, rates))
+
+    for period in periods:
+        month = period["month"]
+        base = working_plan(data, month, proposed)
+        regular_limits = period_limits(data, base, proposed, period)
+        rates = automatic_rates(series, regular_limits)
+        costs = period_costs(bills, period, regular_limits, rates)
+        limits = with_bills(regular_limits, costs)
+        months = [m for m, *_ in month_parts(period)] if period["prorated"] else [month]
+        plan = savings = None
+        estimated = False
+        if all(m in data["budgets"] for m in months):
+            def deposits(m):
+                if m in rates_by_month:
+                    return rates_by_month[m]
+                return saving_rates(g for g in goals if not period["offset"] or g["start"][:7] <= m)
+
+            amounts = prorate(fixed, period) if period["prorated"] else fixed(month)
+            plan = fixed_budget(amounts, costs) | limits
+            savings = prorate(deposits, period) if period["prorated"] else deposits(month)
+            estimated = bool(period["offset"] and goals and any(m not in rates_by_month for m in months))
+
+        spent, saved = Counter(), Counter()
+        bookings = defaultdict(list)
+        has_data = False
+        for row in rows:
+            if not row["household"] or not period["start"] <= row["date"] <= period["through"]:
+                continue
+            has_data = True
+            if "billCategory" in row:
+                key, _ = bill_assignment(row, regular_limits, rates)
+            elif row.get("costKey"):
+                key = row["costKey"]
+            elif row.get("assignedBucket") or variable(row):
+                key = bucket(row, limits)
+            else:
+                continue
+            spent[key] -= row["cents"]
+            bookings[key].append(row["seq"])
+        for move in moves:
+            if period["start"] <= move["date"] <= period["through"] and move["cents"] > 0:
+                saved[data["goals"][move["goal"]]["kind"]] += move["cents"]
+        history.append(dict(
+            **period, plan=plan, savingPlan=savings, estimatedSavings=estimated,
+            spent=spent, saved=saved, bookings=bookings, costs=costs, hasData=has_data or bool(saved),
+        ))
+    return history
 
 
 def allowance(limits, spending, projection, balance, current, period, payday):
@@ -1071,20 +1169,20 @@ def report(data, rows, series, current, month, budget_offset):
     payday = payday_dates(current, salaries, dates, choice)
     period = budget_period(rows, current, month, budget_offset, payday, salaries, dates, monthly)
 
-    plan = saved_plan(data, period["month"], proposed)
+    plan = working_plan(data, period["month"], proposed)
     # Forecasts always start today, even when opened from a different budget.
     active = period
     limits = period_limits(data, plan, proposed, period)
     active_plan, active_limits = plan, limits
     if period["offset"]:
         active = budget_period(rows, current, current, 0, payday, salaries, dates, monthly)
-        active_plan = saved_plan(data, active["month"], proposed)
+        active_plan = working_plan(data, active["month"], proposed)
         active_limits = period_limits(data, active_plan, proposed, active)
     horizon = max(shift(current, "month", 14), date.fromisoformat(period["end"] or period["through"]))
     bills, bill_totals = period_bills(data, rows, series, current, horizon, proposed)
     rates = assign_bills(rows, series, active_limits)
     active_included = included_rates(active_plan, series, rates)
-    active_costs = period_costs(bills, active)
+    active_costs = period_costs(bills, active, active_limits, rates)
     active_limits = with_bills(active_limits, active_costs)
     moves = payments(data, rows, current)
     virtual, terms = virtual_payments(data, rows, moves, current, bill_totals)
@@ -1093,10 +1191,11 @@ def report(data, rows, series, current, month, budget_offset):
         moves.sort(key=lambda x: x["date"], reverse=True)
     goals = goals_at(data, rows, moves, current, terms)
     payday = until_payday(data, rows, series, goals, current, balance, payday, bill_totals)
-    earnings_view["budget"] = saved_plan(data, month_of(current), proposed)["income"]
-    earnings_view["nextBudget"] = saved_plan(data, month_of(shift(current, "month")), proposed)["income"]
+    earnings_view["budget"] = working_plan(data, month_of(current), proposed)["income"]
+    earnings_view["nextBudget"] = working_plan(data, month_of(shift(current, "month")), proposed)["income"]
     projection = forecast(
-        data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals
+        data, rows, series, goals, current, balance, active_plan, earnings_view["salaryHeld"], payday, bill_totals,
+        proposed,
     )
     budget_left = sum(active_limits.values())
     for row in rows:
@@ -1116,24 +1215,22 @@ def report(data, rows, series, current, month, budget_offset):
                 following = budget_period(
                     rows, current, current, len(ends), payday, salaries, dates, monthly, future=future
                 )
-                next_plan = saved_plan(data, following["month"], proposed)
+                next_plan = working_plan(data, following["month"], proposed)
                 next_limits = period_limits(data, next_plan, proposed, following)
-                budget_left = sum(with_bills(next_limits, period_costs(bills, following)).values())
+                next_costs = period_costs(bills, following, next_limits, automatic_rates(series, next_limits))
+                budget_left = sum(with_bills(next_limits, next_costs).values())
                 ends.append(following["end"])
             budget_left += point["variable"] + point.get("recurring", 0)
             point["budgetLeft"] = budget_left
     costs = active_costs
     if period["offset"]:
         rates = assign_bills(rows, series, limits)
-        costs = period_costs(bills, period)
+        costs = period_costs(bills, period, limits, rates)
         limits = with_bills(limits, costs)
     else:
         limits = active_limits
     included = included_rates(plan, series, rates)
-    fixed = {key: plan[key] - included[key] for key in COST_KEYS}
-    for item in costs:
-        if item["key"] in COST_KEYS:
-            fixed[item["key"]] += item["amount"]
+    fixed = fixed_budget(fixed_base(plan, included), costs)
     spending = Counter()
     choices = {}
     for row in rows:
@@ -1171,13 +1268,27 @@ def report(data, rows, series, current, month, budget_offset):
         )
 
     def savings_budget(month):
-        budget = saved_plan(data, month, proposed)
+        budget = working_plan(data, month, proposed)
         if budget is proposed and not budget["income"]:
             return None
         return savings_room(budget) - bill_totals[month]
 
+    periods = []
+    last = min(0, period["offset"])
+    offset = last
+    while len(periods) < 12:
+        earlier = budget_period(rows, current, current, offset, payday, salaries, dates, monthly)
+        # A calendar fallback at the start of salary history can overlap
+        # the first real salary period. Never show the same debit twice.
+        if not periods or earlier["end"] < periods[-1]["start"]:
+            periods.append(earlier)
+        offset -= 1
+
     return dict(
         plan=plan,
+        planSaved=period["month"] in data["budgets"],
+        planSource=plan_source(data, period["month"]),
+        budgetHistory=budget_history(data, reversed(periods), rows, series, bills, moves, goals, proposed),
         savingsBudget=dict(
             current=savings_budget(month_of(current)),
             next=savings_budget(month_of(shift(current, "month"))),

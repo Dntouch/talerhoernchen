@@ -164,11 +164,19 @@ def example():
                 conditions=[dict(field="name", value=s) for s in aliases],
             ),
         )
-    data["budgets"]["2025-12"] = dict(
-        income=550000,
-        housing=160000,
-        fixed=65000,
-        limits={FOOD: 85000, "Mobilität": 45000, DAILY: 50000},
-    )
+    data["budgetSavings"] = {}
+    for back in range(12, -1, -1):
+        month = shift(DAY, "month", -back).isoformat()[:7]
+        data["budgets"][month] = dict(
+            income=550000,
+            housing=160000,
+            fixed=65000,
+            limits={FOOD: 80000 if 5 < back < 12 else 85000, "Mobilität": 45000, DAILY: 50000},
+        )
+        data["budgetSavings"][month] = dict(
+            reserve=35000 if not back else 12000 if back == 1 else 6000 if back <= 5 else 0,
+            goal=50000 if back <= 5 else 0,
+            plan=20000 if back < 12 else 0,
+        )
     data["setup"] = True
     return data

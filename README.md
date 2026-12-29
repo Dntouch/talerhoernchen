@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.23 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.24 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -31,6 +31,7 @@ Die ersten Images enthalten keine gemeinsame Produkt-ID. Für den [optionalen Fi
 - **[Bis zum nächsten Gehalt](talerhoernchen/DOCS.md#bis-zum-nächsten-gehalt)** zeigt in der Demo 770 € für fünf Tage. Die App zieht die offene Internetrechnung und die Sparrate ab. Tippe auf den Betrag, um die Rechnung zu sehen.
 - Der [Budgetzeitraum](talerhoernchen/DOCS.md#budgetzeitraum-und-alltagsbudget) folgt deiner Auswahl unter **Einstellungen → Zeitraum für Ausgaben**. Unter **Umsätze → Ausgabenzeitraum** siehst du die Buchungen vom Beginn dieses Zeitraums bis heute.
 - Tippe auf **Kontostand**, um [die einzelnen Konten und ihren Stand](docs/kontostaende.png) zu sehen. Fürs Budget zählt das Girokonto. Mit Tagesgeld und Kinderkonten liegen die Salden zusammen bei 8.475 €. Aktualisierungen erfolgen manuell.
+- **Monatsplan → [Plan & Ist](talerhoernchen/DOCS.md#plan-und-ist-vergleichen)** zeigt [das Gesamtbudget](docs/plan-ist.png) und [einzelne Kategorien](docs/plan-ist-mobil.png) über sechs oder zwölf Zeiträume. Tippe auf November und dann auf **Lebensmittel & Drogerie**, um die 12 € über Plan nachzuvollziehen. [Beispiel mit zwei Kfz-Versicherungen](docs/plan-ist-versicherung.png)
 - **Fixkosten** schlägt einen vierteljährlichen Beitrag vor. Bestätige den Sportverein und wähle **Rücklage bilden**. In der 90-Tage-Prognose erscheint die Rechnung einmal.
 - **Top-Zahlungsempfänger** fasst unterschiedliche Buchungstexte zusammen. Blende Fixkosten aus, wähle den Zeitraum oder öffne die zugrunde liegenden Umsätze.
 - Unter **Umsätze** kannst du [Kategorie und Notiz](talerhoernchen/DOCS.md#kategorien-und-notizen) getrennt auf weitere Buchungen anwenden. Mit **Verwendungszweck enthält** unterscheidest du mehrere Verträge beim selben Zahlungspartner.

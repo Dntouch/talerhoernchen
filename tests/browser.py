@@ -1041,6 +1041,96 @@ def test_payday(page, url):
     assert "Gehalt für Januar" not in page.locator(".day").inner_text()
 
 
+def test_budget_history(page, url):
+    page.goto(url + "demo/")
+    page.set_viewport_size({"width": 1380, "height": 990})
+    click(page, "budgetHistory")
+    root = page.locator("#budgetHistory")
+    figures = root.locator(".historyFigures strong")
+    assert figures.all_inner_texts() == ["5.100 €", "4.590 €", "-510 €"]
+    assert root.locator(".historyColumn").count() == 6
+    root.locator('[data-count="12"]').click()
+    assert root.locator(".historyColumn").count() == 12
+    root.locator('[data-offset="-2"]').click()
+    assert figures.all_inner_texts() == ["4.810 €", "4.873 €", "+63 €"]
+    capture(page, "budget-history")
+    root.locator('[data-offset="-1"]').click()
+    root.locator('[data-scope="expense:Lebensmittel & Drogerie"]').click()
+    assert figures.all_inner_texts() == ["850 €", "862 €", "+12 €"]
+    assert "Lidl" in root.locator(".historyIncrease").inner_text()
+    last = root.locator(".historyBooking").first
+    assert "Lidl" in last.inner_text() and "Davon 12 € über Plan" in last.inner_text()
+    last.locator("summary").click()
+    assert "Kartenzahlung" in last.inner_text()
+    for width in (320, 390, 1380):
+        page.set_viewport_size({"width": width, "height": 844})
+        root.locator('[data-count="6"]').click()
+        assert root.locator('[aria-pressed=true].historyColumn').get_attribute("data-offset") == "-1"
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+        capture(page, f"budget-category-{width}")
+        root.locator('[data-count="12"]').click()
+    root.locator("select").select_option("expenses")
+    assert figures.all_inner_texts() == ["4.050 €", "4.037 €", "-13 €"]
+    root.locator("select").select_option("saving:plan")
+    assert "Kinderkonto" in root.inner_text()
+    click(page, "close")
+    click(page, "go", "budget")
+    page.fill("#budget [name=income]", "5510")
+    click(page, "costDetails", "housing")
+    page.locator("#dialog [data-act=budgetHistory]").click()
+    assert root.locator("select").input_value() == "expense:housing"
+    click(page, "close")
+    assert page.locator("#budget [name=income]").input_value() == "5510"
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".draftHint")
+    assert "Grundbeträge aus Dezember 2026" in page.locator(".draftHint").inner_text()
+    click(page, "budgetHistory")
+    assert "27.12.2026" in root.locator(".historySummary").inner_text()
+    click(page, "close")
+
+    page.goto(url + "insurance/")
+    page.set_viewport_size({"width": 390, "height": 900})
+    click(page, "budgetHistory")
+    root.locator('[data-scope="expense:Mobilität"]').click()
+    assert figures.all_inner_texts() == ["1.000 €", "1.020 €", "+20 €"]
+    assert "200 € Grundbetrag + 800 €" in root.inner_text()
+    assert root.locator(".historyBooking .negative").count() == 1
+    assert "Davon 20 € über Plan" in root.locator('.historyBooking:has-text("Werkstatt")').inner_text()
+    assert root.locator('.historyBooking:has-text("automatisch eingeplant")').count() == 2
+    capture(page, "budget-insurance")
+    root.locator('[data-offset="-1"]').click()
+    assert figures.all_inner_texts() == ["–", "90 €", "–"]
+    assert "fehlt ein gespeicherter Monatsplan" in root.inner_text()
+    assert not root.locator(".historyBooking .negative").count()
+    click(page, "close")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".draftHint")
+    assert "200 €" in page.locator('.plan [data-key="Mobilität"]').inner_text()
+    assert "Kfz" not in page.locator(".plan").inner_text()
+
+
+def insurance_demo(folder):
+    app = create_app(folder, True, True)
+    data = ledger.empty()
+    account = ledger.add_account(data, "Giro", "budget", 300000)
+    for day, name, amount, period in (
+        ("2026-11-18", "Tankstelle", -9000, ""),
+        ("2026-12-05", "Kfz-Versicherung A", -45000, "year"),
+        ("2026-12-10", "Werkstatt", -22000, ""),
+        ("2026-12-18", "Kfz-Versicherung B", -35000, "quarter"),
+    ):
+        ledger.ingest(data, account, 300000, [(day, name, "", amount, "")])
+        fields = dict(category="Mobilität")
+        if period:
+            fields["period"] = period
+        ledger.edit(data, next(reversed(data["entries"])), fields)
+    ledger.change(data, "budget", dict(
+        month="2026-12", income=300000, housing=0, fixed=0, limits={"Mobilität": 20000},
+    ), NOW)
+    app.extensions["active"].vault.data = data
+    return app
+
+
 def test_budget_colors(page, url):
     page.goto(url + "colors/")
     page.wait_for_selector(".day .meter")
@@ -1142,7 +1232,8 @@ def old_budget_app(folder):
             row["category"] = "Mobilität"
         elif row["name"] == "Wasserverband":
             row["costGroup"] = "Freizeit & Alltag"
-    data["budgets"]["2025-12"]["housing"] = 168000
+    data["budgets"] = {"2025-12": dict(data["budgets"]["2025-12"], housing=168000)}
+    del data["budgetSavings"]
     Vault(root / "konto.vault").open(OLD, data)
     return create_app(root, False, True)
 
@@ -2321,6 +2412,7 @@ if __name__ == "__main__":
                 "/savings": savings_demo(folder),
                 "/saving-plan": savings_demo(folder),
                 "/budget": create_app(folder, True, True),
+                "/insurance": insurance_demo(folder),
                 "/mobility": create_app(folder, True, True),
                 "/annual": annual_demo(folder),
                 "/rates": automatic_rates_demo(folder),
@@ -2357,6 +2449,7 @@ if __name__ == "__main__":
         )
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         try:
+            test_budget_history(page, url)
             test_savings(page, url)
             test_savings_in_budget(page, url)
             test_budget_update(page, url)

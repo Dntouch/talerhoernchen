@@ -100,7 +100,7 @@ actions.bonusReview = (id) => {
       source &&
       h`<div id="bonusRaise" class="stack" hidden>
       ${note('Du bestätigst ' + euro(r.cents) + ' als neues Monatsgehalt für die Prognose.')}
-      ${cash('income', 'Gesamteinkommen ab ' + monthName(source.budgetFrom || current()) + ' in €', adjustedPlan(source, r.cents))}
+      ${cash('income', 'Gesamteinkommen für ' + monthName(source.budgetFrom || current()) + ' in €', adjustedPlan(source, r.cents))}
     </div>`
     }
     <small id="bonusNotice"></small>
@@ -203,8 +203,8 @@ actions.raiseReview = (id) => {
     <p>${o.name} · ${monthName(o.since)} bis heute</p>
     <div class="row spread">Gehalt für die Prognose<b>${euro(o.new)}</b></div>
     <div class="row spread">Bisheriges Monatsbudget<b>${euro(plan)}</b></div>
-    ${cash('income', 'Gesamteinkommen ab ' + monthName(s.budgetFrom || current()) + ' in €', updated)}
-    ${note('Du bestätigst die monatliche Gehaltsserie. Der neue Gesamtbetrag gilt bis zum nächsten gespeicherten Budget. Ausgaben und Sparziele bleiben unverändert.')}
+    ${cash('income', 'Gesamteinkommen für ' + monthName(s.budgetFrom || current()) + ' in €', updated)}
+    ${note('Du bestätigst die monatliche Gehaltsserie. Der neue Gesamtbetrag wird für diesen Budgetmonat gespeichert. Ausgaben und Sparziele bleiben unverändert.')}
     ${submit('Änderung übernehmen')}</form>`,
   )
   form('raiseReview', (v) =>

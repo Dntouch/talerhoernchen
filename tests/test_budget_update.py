@@ -16,8 +16,16 @@ import ledger
 from vault import Vault
 
 
-def old_household():
+def legacy_demo():
     data = demo.example()
+    # This version of the demo had one inherited plan and no saved monthly rates.
+    data["budgets"] = {"2025-12": data["budgets"]["2025-12"]}
+    del data["budgetSavings"]
+    return data
+
+
+def old_household():
+    data = legacy_demo()
     data["categoryAssignments"] = {"Telefon & Internet": {"recurring": "Mobilität"}}
     return data
 
@@ -58,7 +66,7 @@ class BudgetUpdateTests(unittest.TestCase):
     def test_existing_transfers_and_custom_history_are_not_repeated(self):
         for custom in (False, True):
             with self.subTest(custom=custom):
-                data = demo.example()
+                data = legacy_demo()
                 if custom:
                     data["budgets"]["2025-12"]["fixed"] = 87321
                     data["budgets"]["2025-12"]["limits"]["Mobilität"] = 42100
@@ -127,7 +135,7 @@ class BudgetUpdateTests(unittest.TestCase):
         self.assertEqual(updated["budgets"]["2026-12"], expected)
 
     def test_single_payments_and_default_assignment_need_no_transfer(self):
-        data = demo.example()
+        data = legacy_demo()
         data["categoryAssignments"] = {"Telefon & Internet": {"single": "Mobilität"}}
         self.assertIsNone(budget_update.prepare(data, demo.DAY))
         data["categoryAssignments"]["Telefon & Internet"]["recurring"] = "fixed"
@@ -136,7 +144,7 @@ class BudgetUpdateTests(unittest.TestCase):
         self.assertFalse(updated["budgetUpdate"])
 
     def test_custom_transfer_without_history_is_never_automatically_repeated(self):
-        data = demo.example()
+        data = legacy_demo()
         plan = data["budgets"].pop("2025-12")
         data["budgets"]["2026-12"] = dict(plan, fixed=96234, limits={"Mobilität": 21633})
         ledger.change(data, "assign-category", dict(

@@ -49,17 +49,15 @@ import {
   render,
 } from './core.js'
 import { balanceTile, household } from './balances.js'
+import { budgetName, costNames, historyButton, savingNames } from './budget-history.js'
 import { paydayCard } from './payday.js'
 import { goalWarning } from './savings.js'
 import { editBooking, isFixedExpense } from './bookings.js'
 import { shopWatch, watchBanner } from './watches.js'
 
 const getMain = () => $('#main')
-const costNames = { housing: 'Wohnen & Nebenkosten', fixed: 'Sonstige Fixkosten' }
-const budgetName = (key) => (Object.hasOwn(costNames, key) ? costNames[key] : key)
 const limitNames = () =>
   alphabetical(new Set([...Object.keys(d.suggested.limits), ...Object.keys(d.plan.limits)]))
-const savingNames = { reserve: 'Rücklagen', plan: 'Sparpläne', goal: 'Sparziele' }
 const costSeries = (key) => d.series.filter((s) => s.budgetKey === key)
 const inBudget = (r) => r.date >= d.budgetPeriod.start && r.date <= d.budgetPeriod.through
 const budgetRows = () => d.entries.filter(inBudget)
@@ -542,6 +540,12 @@ function budgetCard() {
     ${!bonuses.length && !raises.length && btn('go', h`${icon('banknote', 18)}<span class="grow">Einnahmen prüfen</span>${icon('chevron-right', 16)}`, 'row callout', 'income')}
   </article>`
 }
+function draftHint() {
+  if (d.planSaved) return ''
+  const source = d.planSource ? 'Grundbeträge aus ' + monthName(d.planSource) : 'Automatischer Vorschlag'
+  return h`<small class="draftHint">Entwurf für ${monthName(d.budgetPeriod.month)} · ${source}
+    ${ui.page === 'home' && btn('go', 'Budget prüfen', 'textbtn', 'budget')}</small>`
+}
 function budgetUpdateBanner() {
   const report = d.budgetUpdate
   if (!report) return ''
@@ -563,7 +567,7 @@ actions.budgetUpdate = () => {
   show(
     'Frühere Zuordnungen',
     h`<form id="budgetUpdate" class="stack">
-      <b>Monatsplan ab ${monthName(month)}</b>
+      <b>Monatsplan für ${monthName(month)}</b>
       ${pending && h`<small>Bei „Noch zu prüfen“ ist unklar, ob der Betrag schon im Plan enthalten ist. Setze dort nur dann ein Häkchen, wenn er noch verschoben werden soll.</small>`}
       ${applied && h`<small>Die App hat die markierten Beträge bereits verschoben. Entferne das Häkchen, um eine Verschiebung rückgängig zu machen.</small>`}
       <div>${items.map((item) => h`<label class="row">
@@ -631,7 +635,7 @@ pages.home = () => {
           ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
           : forecastCard(points)
       }
-      <article class="plan">${tiles('Monatsplan', 'budget')}${d.budgetPeriod.prorated && h`<small>Kategorienlimits anteilig für diesen Zeitraum</small>`}${planRows()}</article>
+      <article class="plan">${header('Monatsplan', h`<div class="line">${historyButton()}${ib('go', 'chevron-right', 'Details zu Monatsplan', 'budget')}</div>`)}${draftHint()}${d.budgetPeriod.prorated && h`<small>Kategorienlimits anteilig für diesen Zeitraum</small>`}${planRows()}</article>
       ${allDay(available)}
       <div class="side">${past ? h`<article>${header('Fixkosten')}${totals.fixed.map((x) => btn('bookingEdit', h`${logo(x)}<b class="grow">${x.shop}</b>${euro(-x.cents)}`, 'row', x.id))}</article>` : h`${fixedCard(totals.paid)}${savingsCard()}`}</div>
     </div>
@@ -790,7 +794,7 @@ function transferHint(select, source, target, monthly) {
   const amount = Math.min(monthly, planned)
   const when = monthName(d.budgetPeriod.month)
   let hint = amount
-    ? 'Ab ' + when + ' verschiebt die App ' + euro(amount) + ' von „' + budgetName(source) + '“ nach „' + budgetName(target) + '“.'
+    ? 'Für ' + when + ' verschiebt die App ' + euro(amount) + ' von „' + budgetName(source) + '“ nach „' + budgetName(target) + '“.'
     : 'Für „' + budgetName(source) + '“ sind 0 € eingeplant. Die Planbeträge bleiben gleich.'
   if (amount && amount < monthly)
     hint += ' Für den vollen Monatsbetrag von ' + euro(monthly) + ' reicht der bisherige Planbetrag nicht aus.'
@@ -1066,6 +1070,7 @@ actions.costDetails = (key) => {
       ${singles.map((r) => btn('editSingleCost', h`${logo(r)}<span class="grow"><b>${r.shop}</b><small>${long(r.date)} · ${r.category}</small></span><b>${euro(-r.cents)}</b>${icon('chevron-right', 16)}`, 'row', r.id))}
       <small>Einzelbuchungen erhöhen die laufenden Monatskosten nicht.</small>`
     }
+    ${historyButton(key)}
     ${!field && btn('go', 'Monatsbudget öffnen', 'secondary full', 'budget')}`,
     true,
   )
@@ -1097,6 +1102,7 @@ actions.limitDetails = (key) => {
       ${automatic.length > 0 && h`<h3 class="smalltitle">Automatisch im Zeitraum eingeplant</h3>
       ${automatic.map(costItem)}`}
       ${billDetails(open)}
+      ${historyButton(key)}
       ${(groups.length > 0 || automatic.length > 0 || open.length > 0) && h`<h3 class="smalltitle">Gebucht im Zeitraum</h3>`}
       <div class="costSummary spread wrap"><b>${budgetDates()}</b><strong>${euro(sum(rows, (r) => -r.cents))}</strong></div>`,
     async (params) => {
@@ -1113,11 +1119,13 @@ pages.budget = (limitKeys) => {
   const limits = limitKeys ? Object.fromEntries(limitKeys.map((k) => [k, p.limits[k] ?? 0])) : { ...p.limits }
   getMain().innerHTML = h`${title(proposed ? 'Dein Budgetvorschlag' : 'Monatsbudget', budgetPicker(), ui.setup ? '' : 'home')}
     <form id="budget" class="grid planGrid"><article>${header('Monatsplan', !ui.setup && btn('suggest', 'Vorschlag ansehen', 'secondary'))}
+    ${!proposed && draftHint()}
     <div class="${over ? 'alert' : 'callout'} spread wrap budgetPeriod">
       <span><b>${budgetDates()}</b>
         ${!proposed && h`<small>Alltag · ${euro(sum(Object.values(d.spending)))} von ${euro(sum(Object.values(d.budgetLimits)))} ausgegeben</small>`}
         ${over && h`<b class="negative">${euro(-d.allowance.left)} über Plan</b>`}
       </span>
+      ${!ui.setup && historyButton()}
       ${!ui.setup && (!d.budgetPeriod.offset
         ? btn('showEntries', 'Umsätze ansehen', 'textbtn', 'budget')
         : btn('today', 'Zum aktuellen Zeitraum', 'textbtn'))}
@@ -1140,7 +1148,7 @@ pages.budget = (limitKeys) => {
     <p>Für Einzelbuchungen im Monatslimit werten wir bis zu zwölf abgeschlossene ${d.suggested.salaryPeriods ? 'Gehaltszeiträume' : 'Monate'} aus und runden den Median auf die nächsten 50 € auf. Dazu kommen die regelmäßigen Zahlungen.</p>
     ${note(d.suggested.samples ? d.suggested.samples + ' vollständige Zeiträume in der Auswertung.' : 'Zu wenig Historie. Bitte die vorläufigen Werte prüfen.', 'amber')}
     <p>Unter „Kategorien zuordnen“ wählst du den Budgetposten. Bei automatischer Zuordnung haben eigene Limits Vorrang. Übrige variable Ausgaben zählen zu „Freizeit & Alltag“ oder „Sonstiges“.</p>
-    ${submit('Budget übernehmen')}<small>Gilt ab ${monthName(d.budgetPeriod.month)} bis zum nächsten gespeicherten Plan.</small>
+    ${submit('Budget übernehmen')}<small>Speichert nur den Plan für ${monthName(d.budgetPeriod.month)}. Der nächste Entwurf übernimmt die Grundbeträge. Fällige Zahlungen kommen je Zeitraum hinzu.</small>
     ${ui.setup ? btn('step', 'Zurück', 'textbtn', '4') : proposed && btn('go', 'Änderungen verwerfen', 'textbtn', 'budget')}</article></div></form>`
   const readLimits = () =>
     Object.fromEntries(

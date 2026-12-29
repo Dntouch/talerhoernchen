@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.24
+
+- **Monatsplan → Plan & Ist** vergleicht Gesamtbudget, Ausgaben und einzelne Kategorien über sechs oder zwölf Zeiträume. Tippe auf einen Balken und eine Kategorie, um die zugehörigen Buchungen zu sehen.
+- Bei einer Überschreitung zeigt die App, welcher Anteil der letzten Buchungen über dem Budget lag. Sind drei vergleichbare Zeiträume vorhanden, siehst du auch, bei welchem Händler die Einzelkäufe am stärksten gestiegen sind.
+- Der Monatsplan kennzeichnet übernommene Grundbeträge als Entwurf. Mit **Budget übernehmen** speicherst du den Monat separat einschließlich der geplanten Sparraten. Bestätigte Quartals- und Jahresbeiträge zählen nur im fälligen Zeitraum. Für Monate ohne eigenen Plan zeigt die Statistik die Ist-Werte ohne Abweichung.
+
 ## 0.5.23
 
 - 131 neue Händlerlogos erweitern die lokale Sammlung auf 400 individuelle Motive. Talerhörnchen erkennt weitere Filialen, abgekürzte Buchungstexte und Händler hinter PayPal. Auch frühere Buchungen erhalten die Logos ohne erneuten Import.

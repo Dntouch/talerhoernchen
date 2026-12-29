@@ -2714,3 +2714,220 @@ main > .watchBanner {
 .watchHit .row {
   padding-bottom: 2px;
 }
+
+/* Monthly plan and actual spending */
+.draftHint {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #eaf3ff;
+  color: #204e79;
+}
+.draftHint .textbtn {
+  margin-left: 6px;
+  min-height: 28px;
+}
+.historyLink {
+  white-space: nowrap;
+  gap: 5px;
+}
+.historyControls {
+  display: flex;
+  gap: 10px;
+}
+.historyControls select {
+  flex: 1;
+  font-weight: 650;
+}
+.historyControls .seg {
+  flex-wrap: nowrap;
+}
+.historyLegend {
+  font-size: 0.87rem;
+  color: var(--sub);
+  justify-content: center;
+  margin-bottom: 8px;
+  gap: 18px;
+}
+.historyLegend i {
+  display: inline-block;
+  margin-right: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+#historyPlot .planned {
+  background: #8eb6eb;
+}
+#historyPlot .actual {
+  background: #008665;
+}
+#historyPlot .above {
+  background: #d34b37;
+}
+.historyChart {
+  display: flex;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--sub);
+}
+.historyScale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  padding-bottom: 22px;
+  max-width: 24%;
+}
+.historyBars {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  overflow-x: auto;
+  background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 25%) 0 8px / 100% 132px no-repeat;
+}
+.historyColumn {
+  border-radius: 9px;
+  flex: 1 0 44px;
+  padding: 8px 3px 4px;
+  flex-direction: column;
+  gap: 4px;
+  outline-offset: -3px;
+}
+.historyColumn:hover {
+  background-color: #eaf1f77a;
+}
+.historyColumn[aria-pressed=true] {
+  background-color: #cfeee693;
+  box-shadow: inset 0 0 0 1px #78bfac;
+}
+.historyColumn[aria-pressed=true] small {
+  color: var(--teal);
+  font-weight: 750;
+}
+.historyColumn small {
+  white-space: nowrap;
+  font-size: 0.83rem;
+}
+.historyPair {
+  display: flex;
+  width: min(94%, 46px);
+  height: 132px;
+  gap: 3px;
+}
+.historyPair span {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: end;
+  align-items: center;
+}
+.historyPair i {
+  width: 100%;
+}
+.historyPair .above {
+  min-height: 3px;
+}
+.historyPair i:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.historySummary {
+  padding: 14px;
+  border-radius: 13px;
+  background: #f0f5fa;
+}
+.historyFigures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.historyFigures strong {
+  display: block;
+  font-size: clamp(1.05rem, 3.8vw, 1.43rem);
+  margin-top: 2px;
+}
+#historyDetails > small,
+#historyDetails > .note {
+  margin-top: 10px;
+}
+#historyDetails .smalltitle {
+  margin: 15px 0 4px;
+}
+.historyCategory > b {
+  min-width: 6rem;
+  text-align: right;
+}
+.historyDeviation {
+  position: relative;
+  width: 32%;
+  height: 22px;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+}
+.historyDeviation i {
+  position: absolute;
+  top: 6px;
+  height: 10px;
+  background: var(--fill);
+  border-radius: 3px;
+}
+.historyIncrease {
+  margin-top: 12px;
+  border-left: 3px solid #8eb6eb;
+  padding-left: 12px;
+}
+.historyIncrease .spread {
+  margin: 4px 0;
+}
+.historyBooking + .historyBooking {
+  border-top: 1px solid var(--line);
+}
+.historyBooking summary {
+  cursor: pointer;
+  list-style: none;
+}
+.historyBooking summary::-webkit-details-marker {
+  display: none;
+}
+.historyBooking[open] summary > .icon {
+  transform: rotate(90deg);
+}
+.historyBooking > div {
+  padding: 0 6px 12px 54px;
+}
+@media (max-width: 580px) {
+  .historyControls {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .historyControls .seg button {
+    flex: 1;
+  }
+  .historyColumn {
+    flex-basis: 39px;
+  }
+  .historySummary {
+    padding: 11px 9px;
+  }
+  #historyDetails .row {
+    gap: 7px;
+  }
+  .historyDeviation {
+    width: 19%;
+  }
+  .historyCategory > b {
+    min-width: 4rem;
+  }
+  .historyBooking .brand,
+  #historyDetails .dot {
+    width: 32px;
+    height: 32px;
+  }
+  .historyBooking > div {
+    padding-left: 39px;
+  }
+  .plan .section .line {
+    gap: 3px;
+  }
+}

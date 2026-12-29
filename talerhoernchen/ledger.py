@@ -591,7 +591,7 @@ def save_choices(data, row, fields):
 
 
 def change(data, action, fields, current):
-    from planning import assign_category, assign_cost, save_goal, set_payday
+    from planning import assign_category, assign_cost, save_goal, saving_rates, set_payday
 
     key = fields.get("id", "")
     if not isinstance(key, str):
@@ -709,6 +709,8 @@ def change(data, action, fields, current):
             housing=number(fields["housing"]),
             limits=limits,
         )
+        goals = overview(data, current)["goals"] if data["goals"] else []
+        data.setdefault("budgetSavings", {})[month] = saving_rates(goals)
         data["setup"] = True
     elif action == "goal":
         save_goal(data, fields, current)
@@ -742,3 +744,7 @@ def change(data, action, fields, current):
         data["setup"] = True
     else:
         raise ValueError("Aktion nicht verfügbar.")
+    if action in ("goal", "delete-goal") and data["budgets"]:
+        view = overview(data, current)
+        if view["planSaved"]:
+            data.setdefault("budgetSavings", {})[view["budgetPeriod"]["month"]] = saving_rates(view["goals"])
