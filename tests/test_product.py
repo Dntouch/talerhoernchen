@@ -1,4 +1,4 @@
-"""Simulate a complete bank round trip with and without a built-in ID."""
+"""Check the FinTS lock and simulate bank access for a future release."""
 
 import sys
 import tempfile
@@ -39,6 +39,31 @@ class Product(unittest.TestCase):
         self.assertEqual(product.bundled_id(), BUNDLED)
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o400)
 
+    def test_legacy_opt_in_cannot_start_or_continue_a_bank_dialog(self):
+        with patch.object(app, "bundled_id", return_value=BUNDLED) as read:
+            server = app.create_app(self.root, demo=False, fints=True)
+            read.assert_not_called()
+        client = server.test_client()
+        client.environ_base["REMOTE_ADDR"] = "172.30.32.2"
+        info = client.get("/api/info").json
+        self.assertFalse(info["fints"])
+        self.assertFalse(info["bundledProduct"])
+
+        headers = {"X-Talerhoernchen": "1"}
+        unlock = client.post("/api/unlock", json={"password": PASSWORD, "create": True}, headers=headers)
+        headers["X-Vault"] = unlock.json["token"]
+        session = server.extensions["active"]
+        session.save(dict(session.vault.data, product="previous"))
+        with patch.object(session, "start") as start, patch.object(session, "select") as select:
+            fields = {"login": "user", "pin": "test", "product": "manually-set"}
+            self.assertEqual(client.post("/api/sync", json=fields, headers=headers).status_code, 403)
+            self.assertEqual(client.post("/api/select", json={}, headers=headers).status_code, 403)
+            start.assert_not_called()
+            select.assert_not_called()
+        self.assertNotIn("product", client.post("/api/state", json={}, headers=headers).json)
+        self.assertEqual(session.vault.data["product"], "previous")
+
+    @patch.object(app, "FINTS_AVAILABLE", True)
     def test_disabled_modes_ignore_the_image_id(self):
         with patch.object(app, "bundled_id") as read:
             for demo, local, enabled in ((True, False, True), (False, True, True), (False, False, False)):
@@ -60,6 +85,7 @@ class Product(unittest.TestCase):
         self.target.write_text(BUNDLED)
         self.round_trip(BUNDLED, {}, "")
 
+    @patch.object(app, "FINTS_AVAILABLE", True)
     def round_trip(self, image_id, fields, saved):
         server = app.create_app(self.root, demo=False, fints=True)
         client = server.test_client()

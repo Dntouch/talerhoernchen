@@ -1,5 +1,5 @@
 name: Talerhörnchen
-version: "0.5.28"
+version: "0.5.29"
 slug: talerhoernchen
 image: ghcr.io/dntouch/talerhoernchen
 url: https://github.com/Dntouch/talerhoernchen
@@ -18,9 +18,5 @@ panel_title: Talerhörnchen
 panel_admin: true
 options:
   demo: true
-  fints: false
-  history_days: 90
 schema:
   demo: bool
-  fints: bool
-  history_days: int(1,730)

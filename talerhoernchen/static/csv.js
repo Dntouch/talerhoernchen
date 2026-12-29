@@ -45,7 +45,7 @@ actions.csv = (target = '') => {
       'CSV importieren',
       h`<div class="stack">
       ${note('Echte Umsätze gehören in deinen persönlichen Tresor. Der Import ist in der geteilten Demo gesperrt.')}
-      <p>Schalte in Home Assistant den Demomodus aus und lass FinTS ausgeschaltet. Starte die App neu und öffne den Tresor. Lokal kannst du den Startmodus --offline verwenden.</p>
+      <p>Schalte in Home Assistant den Demomodus aus. Starte die App neu und öffne den Tresor. Lokal kannst du den Startmodus --offline verwenden.</p>
       ${btn('close', 'Verstanden', 'primary')}</div>`,
     )
     return

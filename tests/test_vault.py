@@ -52,7 +52,7 @@ class Startup(unittest.TestCase):
         self.assertTrue(info["exists"])
         self.assertTrue(info["keyfile"])
         self.assertFalse(info["fints"])
-        self.assertTrue(self.info(demo=False)["fints"])
+        self.assertFalse(self.info(demo=False)["fints"])
         self.assertEqual(self.path.read_bytes(), original)
 
     def test_invalid_vault_is_not_hidden_by_demo_or_setup(self):

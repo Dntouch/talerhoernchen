@@ -4,7 +4,7 @@ Talerhörnchen enthält die DKB und zehn weitere Profile für deutsche Privatkon
 
 ## Was die Profile abdecken
 
-Die CSV-Spalte nennt Beispiele für die lokale Erkennung. Die letzte Spalte führt zu Hinweisen zur Einrichtung der optionalen FinTS-Verbindung. Gleiche CSV-Strukturen werden gemeinsam verarbeitet. Der Import prüft den Aufbau, er kann die Herkunft der Datei nicht bestätigen.
+Die CSV-Spalte nennt Beispiele für die lokale Erkennung. Die letzte Spalte dokumentiert die Quellen für die vorbereitete FinTS-Anbindung. Der [FinTS-Abruf ist vorerst gesperrt](DOCS.md#fints-abruf). Gleiche CSV-Strukturen werden gemeinsam verarbeitet. Der Import prüft den Aufbau, er kann die Herkunft der Datei nicht bestätigen.
 
 | Bank oder Gruppe | Beispiel für unterstützte CSV-Spalten | FinTS und Quellen |
 | --- | --- | --- |
@@ -32,6 +32,6 @@ Die Testfälle in [test_banks.py](../tests/test_banks.py) und [test_dkb_csv.py](
 
 Für Sparkassen sind [Berlin](https://subsembly.com/download/BankingVEU.Handbuch.pdf#page=43), [Frankfurt am Main](https://www.datev-community.de/t5/Betriebliches-Rechnungswesen/Zahlungsverkehr-und-1822direkt-Frankfurter-Sparkasse/m-p/58878/highlight/true) und [Pforzheim Calw](https://github.com/raphaelm/python-fints/issues/165) hinterlegt. Auch bei anderen Sparkassen lässt sich das CSV-Profil verwenden. Die [Bankenliste der Deutschen Kreditwirtschaft](https://www.fints.org/de/hersteller/bankenliste) ist nicht enthalten.
 
-Einige Serverangaben stammen aus älteren Veröffentlichungen. Prüfe die angezeigte Adresse vor dem Anmelden immer anhand aktueller Informationen deines Instituts. Wenn sie abweicht, brich den Abruf ab. Der Server akzeptiert nur die fest hinterlegten Ziele in [banks.py](banks.py). Er probiert keine alternativen Adressen aus.
+Einige Serverangaben stammen aus älteren Veröffentlichungen. Die vorbereitete Anbindung akzeptiert nur die fest hinterlegten Ziele in [banks.py](banks.py). Sie probiert keine alternativen Adressen aus.
 
-Die App nutzt FinTS mit PIN/TAN. Sie unterstützt App-Bestätigungen, manuelle TANs und von der Bibliothek gelieferte PNG- oder JPEG-Challenges. Chipkarten, Schlüsseldateien für den Bankzugang und optische Flickercodes sind nicht implementiert. Die optionale Talerhörnchen-Schlüsseldatei betrifft ausschließlich den lokalen Tresor. Bankseitige Freischaltung, unterstützte Geschäftsvorfälle und verfügbare Umsatzzeiträume können abweichen. CSV funktioniert unabhängig davon.
+Die vorbereitete FinTS-Anbindung nutzt PIN/TAN. Sie unterstützt App-Bestätigungen, manuelle TANs und von der Bibliothek gelieferte PNG- oder JPEG-Challenges. Chipkarten, Schlüsseldateien für den Bankzugang und optische Flickercodes sind nicht implementiert. Die optionale Talerhörnchen-Schlüsseldatei betrifft ausschließlich den lokalen Tresor. Bankseitige Freischaltung, unterstützte Geschäftsvorfälle und verfügbare Umsatzzeiträume können abweichen. CSV funktioniert unabhängig davon.

@@ -93,7 +93,8 @@ jobs:
           assert bool(value) == (sys.argv[1] == "1")
           server = app.create_app("/tmp", demo=False, fints=True)
           response = server.test_client().get("/api/info", environ_base={"REMOTE_ADDR": "172.30.32.2"})
-          assert response.status_code == 200 and response.json["bundledProduct"] == bool(value)
+          assert response.status_code == 200
+          assert response.json["fints"] is False and response.json["bundledProduct"] is False
           assert not value or value.encode() not in response.data
           PY
       - name: Getestetes Image in GHCR bereitstellen

@@ -176,7 +176,7 @@ function showWatches(newCount = 0, message = '') {
         </div>`,
         )}
         ${!d.watches.length && h`<p>Öffne eine Buchung und wähle „Bei neuen Umsätzen warnen“.</p>`}
-        ${note('Talerhörnchen prüft neue Buchungen beim Import, beim Bankabruf und bei manueller Eingabe. Warnungen erscheinen nur hier in der App.')}
+        ${note('Talerhörnchen prüft neue Buchungen beim CSV-Import und bei manueller Eingabe. Warnungen erscheinen nur hier in der App.')}
       </section>
       ${btn('close', 'Schließen', 'primary')}
     </div>`,

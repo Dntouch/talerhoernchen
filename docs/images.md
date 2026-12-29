@@ -2,13 +2,15 @@
 
 Home Assistant lädt `ghcr.io/dntouch/talerhoernchen` mit der Versionsnummer aus [config.yaml](../talerhoernchen/config.yaml) als Tag. Das gemeinsame Manifest verweist auf `linux/amd64` und `linux/arm64` (in Home Assistant `aarch64`). Der Slug und der Tresor unter `/data/konto.vault` bleiben beim Umstieg gleich.
 
-## FinTS nach der Bestätigung aktivieren
+## FinTS-Produkt-ID für einen späteren Build
+
+Der [FinTS-Abruf](../talerhoernchen/DOCS.md#fints-abruf) ist in der App gesperrt. Das Einbetten einer Produkt-ID allein hebt die Sperre nicht auf. Für eine spätere Freigabe müssen wir `FINTS_AVAILABLE` in [app.py](../talerhoernchen/app.py), die Home-Assistant-Optionen und die Tests gemeinsam anpassen.
 
 Sobald die FinTS-Leitstelle die gemeinsame Verwendung schriftlich bestätigt und die ID zugeteilt hat, in [Settings → Secrets and variables → Actions](https://github.com/Dntouch/talerhoernchen/settings/secrets/actions) **New repository secret** wählen. Als Namen `FINTS_PRODUCT_ID` und als Wert ausschließlich die zugeteilte Produkt-ID eintragen.
 
-Der nächste Build **einer neuen App-Version** verwendet das Secret automatisch. Das Speichern eines Secrets löst keinen Build aus. Bereits veröffentlichte Versionen behalten ihre bisherige ID oder die manuelle Eingabe. Das gilt auch bei einem späteren Austausch oder Entfernen des Secrets. Die App startet weiterhin mit ausgeschaltetem FinTS. [Anleitung zum Bankabruf](../talerhoernchen/DOCS.md#optionaler-fints-abruf)
+Der nächste Build **einer neuen App-Version** verwendet das Secret automatisch. Das Speichern eines Secrets löst keinen Build aus. Bereits veröffentlichte Images bleiben unverändert.
 
-- Ohne Secret baut der Workflow das Standard-Image. Für den optionalen Bankabruf bleibt das Feld für eine eigene Produkt-ID sichtbar.
+- Ohne Secret baut der Workflow das Standard-Image.
 - Mit Secret übergibt der Workflow den Wert als [BuildKit-Secret](https://docs.docker.com/build/building/secrets/) an die Stufe `registered`. Diese Stufe wird ohne Cache gebaut. Die App liest die Datei außerhalb des Webverzeichnisses nur bei aktiviertem FinTS. Ein normales `docker build talerhoernchen` verwendet die unabhängige Stufe `standalone`.
 - **Die Produkt-ID ist aus dem ausgelieferten Image auslesbar.** Das Secret schützt die Übermittlung beim Build. Die ID gehört weder in den öffentlichen Quellcode noch in eine Build-Variable, eine Beispieldatei oder ein Issue. Antragsunterlagen, Kontaktdaten und Bankzugangsdaten gehören auch nicht ins Secret. Der Build-Kontext ist auf `talerhoernchen/` begrenzt.
 

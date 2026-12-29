@@ -4,7 +4,7 @@
 
 **Haushaltsplanung für Home Assistant** auf dem Handy und am Rechner. Was bleibt bis Monatsende? Welche Zahlungen kommen noch? Und reicht das Geld für die nächste Jahresrechnung?
 
-**Version 0.5.28 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
+**Version 0.5.29 · experimentell.** Du kannst deinen Haushalt dauerhaft per CSV mit [elf Bankprofilen](talerhoernchen/BANKEN.md) führen. Dafür brauchst du weder Banking-PIN noch FinTS-Produkt-ID. Bei der Erstinstallation startet die App mit einem fiktiven Haushalt. Findet sie in Home Assistant einen Tresor, erscheint auch nach Updates direkt **Tresor öffnen**. Ein echter FinTS-Abruf und eine Installation auf Home Assistant OS stehen noch aus.
 
 [**Repository in Home Assistant hinzufügen**](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FDntouch%2Ftalerhoernchen) · [Anleitung](talerhoernchen/DOCS.md) · [Handy-Ansicht](docs/mobil.png) · [Händlerregeln](docs/haendler.png)
 
@@ -19,11 +19,11 @@
    ```
 
 2. Wähle **Talerhörnchen** aus und installiere die App. Der Supervisor lädt das vorgefertigte Image für dein Gerät aus der GitHub Container Registry. Dafür braucht er Internetzugriff.
-3. Lass den Demomodus aktiviert und FinTS ausgeschaltet. Wähle **Starten** und **Weboberfläche öffnen**. Die App nutzt Ingress ohne freigegebenen Host-Port.
+3. Lass den Demomodus aktiviert. Wähle **Starten** und **Weboberfläche öffnen**. Die App nutzt Ingress ohne freigegebenen Host-Port.
 
 Die Schritte folgen der [Home-Assistant-Anleitung für App-Repositories](https://contributors.home-assistant.io/apps/guides/repository/). Unterstützt werden `amd64` und `aarch64`. Für eine [lokale Installation aus dem Quellcode](https://contributors.home-assistant.io/apps/first-app/) den Unterordner `talerhoernchen` nach `local_apps/talerhoernchen` kopieren und in der kopierten `config.yaml` die Zeile `image:` entfernen. Danach im App-Store nach Updates suchen. Eigene Builds enthalten keine FinTS-Produkt-ID.
 
-Die ersten Images enthalten keine gemeinsame Produkt-ID. Für den [optionalen FinTS-Abruf](talerhoernchen/DOCS.md#optionaler-fints-abruf) bleibt das Eingabefeld für eine eigene ID sichtbar. [Hinweise zur Veröffentlichung der Images](docs/images.md)
+Der [FinTS-Abruf](talerhoernchen/DOCS.md#fints-abruf) ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat. [Hinweise zur Veröffentlichung der Images](docs/images.md)
 
 ## In der Demo ausprobieren
 
@@ -53,7 +53,7 @@ Im Dezember steht im Verwendungszweck der Überweisung über 5.932 € nur „Ge
 
 ## Eigener Haushalt ohne Bankabruf
 
-Setze `demo` und `fints` auf `false` und starte die App neu. Richte den Tresor ein und wähle unter **CSV importieren** die Bank deiner Umsatzliste. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
+Setze `demo` auf `false` und starte die App neu. Richte den Tresor ein und wähle unter **CSV importieren** die Bank deiner Umsatzliste. Prüfe Konto, Zeitraum, neue Buchungen und Saldo. Bestätige erst dann den Import. Alternativ kannst du ein manuelles Konto mit dem Saldo vor der ersten Buchung anlegen.
 
 Für den nächsten Export öffnest du **Umsätze aktualisieren** über das Pfeilsymbol in der Kopfzeile und wählst das Konto. Überlappende Zeiträume sind möglich. Die App zeigt den letzten Import und den Stichtag des Saldos getrennt an. Die gleichen Regeln, Budgets und Auswertungen gelten für alle Datenquellen. [Anleitung und unterstützte Formate](talerhoernchen/DOCS.md#umsätze-per-csv)
 

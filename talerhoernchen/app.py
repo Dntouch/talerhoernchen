@@ -25,6 +25,8 @@ from product import bundled_id, valid_id
 from vault import CIPHERS, PROFILES, Vault, VaultError
 
 IDLE = 15 * 60
+# Keep bank access disabled until Talerhörnchen has a registered product ID.
+FINTS_AVAILABLE = False
 
 
 class Session:
@@ -238,8 +240,7 @@ class Session:
 
 def create_app(folder, demo=True, local=False, days=90, fints=False):
     vault_path = Path(folder) / "konto.vault"
-    # FinTS still requires an explicit opt-out of demo in Home Assistant.
-    fints = fints and not demo and not local
+    fints = FINTS_AVAILABLE and fints and not demo and not local
     image_product = bundled_id() if fints else ""
     # A reset option must not hide an installed vault. Keep local --demo isolated.
     if not local and demo and vault_path.exists():
@@ -317,7 +318,7 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
             updated = active.vault.data
         if updated["budgets"] is not data["budgets"]:
             state = overview(updated)
-        if image_product:
+        if not fints or image_product:
             state.pop("product", None)
         if not demo:
             state["vault"] = active.vault.spec.describe()
@@ -363,6 +364,8 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                     )
                 ):
                     return jsonify(error="Der Tresor ist gesperrt."), 401
+                if action in ("sync", "select") and not fints:
+                    return jsonify(error="Der FinTS-Abruf ist derzeit deaktiviert."), 403
                 if action != "status" and not demo:
                     active.expires = time.monotonic() + IDLE
                 current = sample.DAY if demo else ledger.today()
@@ -456,13 +459,10 @@ def create_app(folder, demo=True, local=False, days=90, fints=False):
                             ), 422
                         active.save(updated)
                         return response
-                elif action in ("sync", "select"):
-                    if not fints:
-                        return jsonify(error="FinTS ist ausgeschaltet."), 403
-                    if action == "sync":
-                        active.start(fields, image_product)
-                    else:
-                        active.select(fields)
+                elif action == "sync":
+                    active.start(fields, image_product)
+                elif action == "select":
+                    active.select(fields)
                 elif action == "cancel":
                     active.cancel()
                 elif action == "status":
@@ -510,13 +510,7 @@ if __name__ == "__main__":
         options = {"demo": args.demo}
     else:
         options = json.loads((folder / "options.json").read_text())
-    application = create_app(
-        folder,
-        options.get("demo", True),
-        local,
-        options.get("history_days", 90),
-        options.get("fints", False),
-    )
+    application = create_app(folder, demo=options.get("demo", True), local=local)
 
     def lock_timer():
         while True:

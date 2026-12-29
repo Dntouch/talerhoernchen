@@ -2204,6 +2204,8 @@ def test_csv(page, url):
         page.click("#csvFile button[type=submit]")
         page.wait_for_selector("#csvReview")
 
+    page.wait_for_selector("[data-act=csv]")
+    assert not page.locator("[data-act=bankSync]").count()
     click(page, "csv")
     select_file(ORIGINAL)
     assert page.locator(".csvCounts b").all_inner_texts() == ["2", "0", "1"]
@@ -2226,6 +2228,7 @@ def test_csv(page, url):
     click(page, "close")
     click(page, "sync")
     page.wait_for_selector("#dialog:has-text('Letzter CSV-Import')")
+    assert not page.locator("[data-act=bankSync]").count()
     capture(page, "csv-update")
     page.locator("#dialog .row[data-act=csv]").first.click()
     assert page.locator("#csvFile [name=target]").input_value()
@@ -2260,6 +2263,7 @@ def test_csv(page, url):
     assert page.locator('button.booking:has-text("Abschluss")').count() == 1
     click(page, "go", "settings")
     page.wait_for_selector('button.row:has-text("1.999,01")')
+    assert not page.locator("[data-act=bankSync]").count()
     click(page, "csv")
     banks = page.locator("#csvFile [name=bank] option").all_text_contents()
     assert len(banks) == 11 and banks == sorted(banks, key=str.casefold)

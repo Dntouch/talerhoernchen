@@ -8,7 +8,7 @@
 
 ## Start mit vorhandenem Tresor
 
-Ab Version 0.5.4 prüft Talerhörnchen beim Start in Home Assistant, ob `/data/konto.vault` vorhanden ist. Dann erscheint **Tresor öffnen**, auch wenn nach einem Update der Demomodus eingeschaltet ist. Gib dein bisheriges Passwort ein und wähle gegebenenfalls die zugehörige Schlüsseldatei. Die App ändert die Einstellung in Home Assistant nicht. Solange der Demomodus dort eingeschaltet ist, bleibt der FinTS-Abruf gesperrt.
+Ab Version 0.5.4 prüft Talerhörnchen beim Start in Home Assistant, ob `/data/konto.vault` vorhanden ist. Dann erscheint **Tresor öffnen**, auch wenn nach einem Update der Demomodus eingeschaltet ist. Gib dein bisheriges Passwort ein und wähle gegebenenfalls die zugehörige Schlüsseldatei. Die App ändert die Einstellung in Home Assistant nicht.
 
 Falls du einen vorhandenen Tresor erwartest und stattdessen **Demo** oder **Tresor einrichten** siehst, prüfe zuerst die installierte Version, die gewählte App-Installation und die Sicherung der App-Daten. Lege bis zur Klärung keinen neuen Tresor an.
 
@@ -57,12 +57,10 @@ Probiere in den Autofill-Einstellungen von Bitwarden die Anzeige als **Pop-up**.
 
 ## Persönlichen Haushalt anlegen
 
-1. Stelle in der App-Konfiguration den Demomodus und den FinTS-Abruf auf aus. Speichere und starte die App neu.
+1. Schalte in der App-Konfiguration den Demomodus aus. Speichere und starte die App neu.
 
    ```yaml
    demo: false
-   fints: false
-   history_days: 90
    ```
 
 2. Wähle ein eigenes Tresorpasswort mit mindestens zwölf Zeichen. Verwende dafür auf keinen Fall die Banking-PIN. Sichere das Passwort getrennt vom Gerät.
@@ -72,7 +70,7 @@ Probiere in den Autofill-Einstellungen von Bitwarden die Anzeige als **Pop-up**.
 
 ## Umsätze per CSV
 
-Du kannst deine Konten dauerhaft per CSV pflegen. Lass `fints` ausgeschaltet. Dafür brauchst du keine Zugangsdaten in Talerhörnchen. Der Zeitraum der Datei ist unabhängig von der Einstellung `history_days`.
+Du kannst deine Konten dauerhaft per CSV pflegen. Dafür brauchst du keine Bankzugangsdaten in Talerhörnchen.
 
 1. Öffne im Webbanking die Umsatzübersicht des Kontos. Wähle den gewünschten Zeitraum ohne zusätzliche Filter und exportiere die Umsätze als CSV. Verwende möglichst die unveränderte Datei. Für den Budgetvorschlag helfen mehrere vollständige Monate.
 2. Wähle in der Einrichtung **CSV importieren** oder später **Umsätze → CSV importieren**. Wähle deine Bank und die Datei. Pro Datei sind ein Konto, bis zu 4 MiB und 10.000 Zeilen mit Umsätzen möglich. Teile größere Exporte in Zeiträume auf.
@@ -112,7 +110,7 @@ Bei einem leeren Monat öffnet **Alle Monate anzeigen** die passenden Buchungen 
 
 Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag, Zahlungspartner, Verwendungszweck, Gegenkonto und Kundenreferenz. Kommen zwei identische Buchungen in derselben Datei vor, zählen beide. Individuelle Kategorien und Notizen bleiben bei einem erneuten Import erhalten. Geänderte Buchungstexte, Referenzen oder unvollständige Tagesexporte können zu Abweichungen führen.
 
-Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen. Ein optionaler späterer FinTS-Abruf nutzt dieselbe IBAN. Prüfe in diesem Fall Überschneidungen, weil sich die Buchungstexte beider Quellen unterscheiden können.
+Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen.
 
 ### Unterstützte Dateien
 
@@ -135,7 +133,7 @@ Unterstützt werden deutsche DKB-Girokonto- und Tagesgeldexporte in Euro mit Buc
 
 Jede Markierung gilt für sich. Möchtest du nur einen bestimmten Anbieter hinter PayPal beobachten, gib allein dessen Namen aus dem Verwendungszweck ein. Ein Häkchen bei PayPal selbst kann auch Zahlungen an andere Händler erfassen. Bei Namen und Buchungstexten gleicht die App Groß- und Kleinschreibung, Satzzeichen und Abstände an.
 
-Talerhörnchen prüft Ein- und Ausgänge aller Konten beim bestätigten CSV-Import, beim FinTS-Abruf und bei manueller Eingabe. Auch nachträglich eingelesene ältere Buchungen können neu sein. Bereits gespeicherte Umsätze, erkannte Dubletten, vorgemerkte Zahlungen und Zeilen über 0,00 € lösen keine Warnung aus. Bei mehreren Treffern für dieselbe Buchung erscheint eine einzige Warnung.
+Talerhörnchen prüft Ein- und Ausgänge aller Konten beim bestätigten CSV-Import und bei manueller Eingabe. Auch nachträglich eingelesene ältere Buchungen können neu sein. Bereits gespeicherte Umsätze, erkannte Dubletten, vorgemerkte Zahlungen und Zeilen über 0,00 € lösen keine Warnung aus. Bei mehreren Treffern für dieselbe Buchung erscheint eine einzige Warnung.
 
 Bei einem Treffer öffnet sich das Fenster **Umsatzwarnungen**. Tippe auf die Buchung, um die Details zu prüfen. **Als geprüft markieren** schließt die Warnung für diesen Umsatz. Die nächste passende Zahlung wird wieder gemeldet.
 
@@ -472,14 +470,8 @@ Die Statistik zeigt Einzahlungen abzüglich Entnahmen aus Sparzielen und Sparpl�
 
 Der Download ist eine Kopie der Tresordatei. Es gibt keinen Importknopf für Sicherungen. Für eine manuelle Wiederherstellung muss die App gestoppt sein. Bewahre die bisherige Datei separat auf. Lege die Sicherung unter dem Dateinamen `konto.vault` im Datenverzeichnis einer kompatiblen Version ab. Lokal ist das `.local`, im App-Container `/data`. Sichere in Home Assistant vor einem Update oder einer Deinstallation zusätzlich die App-Daten.
 
-## Optionaler FinTS-Abruf
+## FinTS-Abruf
 
-**Dieser Teil ist experimentell und wurde nur mit einem simulierten Bankclient geprüft.** Lass `fints` für die erste Erprobung ausgeschaltet. Weder Demo noch lokale Entwicklungsstarts erlauben einen Abruf.
+**Der FinTS-Abruf ist vorerst gesperrt.** Talerhörnchen hat noch keine [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung). Deshalb entfallen der Schalter und der Abrufzeitraum in Home Assistant. Auch eine frühere Einstellung `fints: true` oder eine eigene Produkt-ID schaltet den Abruf nicht frei.
 
-Für eine reale Abfrage sind `demo: false`, `fints: true` und eine passende [registrierte FinTS-Produkt-ID](https://www.fints.org/de/hersteller/produktregistrierung) erforderlich. `history_days` erlaubt 1 bis 730 Tage pro Abruf, voreingestellt sind 90. Der tatsächlich verfügbare Zeitraum hängt von der Bank ab.
-
-Enthält das offizielle Image bereits eine Produkt-ID, verwendet die App sie automatisch. Dann entfällt das Eingabefeld. Die eingebettete ID gelangt weder in den Browser noch in den Tresor. Eine früher manuell eingegebene ID bleibt im Tresor erhalten. Bei einem Image ohne eingebettete ID, etwa einem eigenen Build, erscheint das Feld für eine eigene Produkt-ID wieder.
-
-Starte den Abruf manuell über **Umsätze aktualisieren → Per FinTS abrufen**. Wähle die Bank und prüfe BLZ und Server anhand der Informationen deiner Bank. Falls die Bank eine abweichende Kunden-ID oder die Bezeichnung des TAN-Mediums verlangt, trage sie unter **Optionale Angaben der Bank** ein. Gib die PIN bei jedem Abruf neu ein. Wähle gegebenenfalls das Verfahren und anschließend die Konten. Bestätige ausschließlich die selbst angeforderte Abfrage. Brich bei unerwarteten Zahlungs- oder Gerätefreigaben ab.
-
-Die App fordert nur Konten, Salden und gebuchte EUR-Umsätze an. Es gibt keinen Zeitplan und keine Zahlungsaufträge. Nach erfolgreichem Abruf speichert die App eine manuell eingegebene Produkt-ID und auf Wunsch den Anmeldenamen je Bank und BLZ im Tresor. PIN, TAN, Kunden-ID, TAN-Medium und Bankdialog werden nicht zur Wiederverwendung gespeichert. Unter **Einstellungen** kannst du alle gemerkten Anmeldenamen entfernen.
+Bisherige Buchungen bleiben erhalten. Du kannst weiterhin [Umsätze per CSV importieren](#umsätze-per-csv) oder Konten manuell führen. Unter **Einstellungen** kannst du gemerkte Bank-Anmeldenamen entfernen.

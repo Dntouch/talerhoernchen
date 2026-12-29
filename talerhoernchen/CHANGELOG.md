@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.29
+
+- Der **FinTS-Abruf** ist vorerst gesperrt, weil Talerhörnchen noch keine eigene Produkt-ID hat. Der Schalter und der Abrufzeitraum entfallen in Home Assistant. Auch eine frühere Aktivierung bleibt wirkungslos.
+- Vorhandene Buchungen bleiben erhalten. Du kannst weiterhin Umsätze per CSV importieren und Konten manuell führen.
+
 ## 0.5.28
 
 - Sobald du auf **Entsperren** tippst oder die Eingabetaste drückst, zeigt der Button einen Ladekreis und **Tresor wird geöffnet …**. Die Anzeige bleibt sichtbar, bis die Übersicht erscheint. Währenddessen kannst du die Anfrage nicht doppelt absenden.
