@@ -165,35 +165,65 @@ export function setupFields() {
     <div class="stack">${settings()}${fileFields(false)}</div></details>
     ${note('Ohne dieses Passwort kannst du auch eine Sicherung nicht mehr öffnen.', 'amber')}`
 }
+
+function showUnlockProgress(button, message) {
+  const controls = [...button.form.elements].filter((control) => !control.disabled)
+  const label = [...button.childNodes]
+  $('#toast').hidden = true
+  controls.forEach((control) => (control.disabled = true))
+  button.classList.add('unlocking')
+  button.textContent = message
+  return () => {
+    button.replaceChildren(...label)
+    button.classList.remove('unlocking')
+    controls.forEach((control) => (control.disabled = false))
+  }
+}
+
 export function bindUnlock(create) {
+  let passkeyReady = false
   const f = form('unlock', async (v, f) => {
     if (create && v.again !== v.password) throw Error('Die Passwörter stimmen nicht überein.')
-    const keyfile = create ? await getNew(v) : v.keyfile ? await readKey(v.keyfile) : undefined
-    if (!f.isConnected) return
-    f.elements.password.value = ''
-    if (create) f.elements.again.value = ''
-    await unlock(v.password, create, {
-      keyfile,
-      profile: v.profile,
-      cipher: create ? Number(v.cipher) : undefined,
-    })
+    const restore = showUnlockProgress(passwordButton, create ? 'Tresor wird erstellt …' : 'Tresor wird geöffnet …')
+    try {
+      const keyfile = create ? await getNew(v) : v.keyfile ? await readKey(v.keyfile) : undefined
+      if (!f.isConnected) return
+      f.elements.password.value = ''
+      if (create) f.elements.again.value = ''
+      await unlock(v.password, create, {
+        keyfile,
+        profile: v.profile,
+        cipher: create ? Number(v.cipher) : undefined,
+      })
+    } finally {
+      restore()
+      offerPasskey()
+    }
   })
   const getNew = create ? bindKey(f) : null
+  const passwordButton = f.querySelector('[type=submit]')
+  passwordButton.setAttribute('aria-live', 'polite')
   if (create) watch(f.elements.password)
   else {
-    const passwordButton = f.querySelector('[type=submit]')
     if (info.keyfile) passwordButton.insertAdjacentHTML('beforebegin', keyInput('keyfile', 'Schlüsseldatei des Tresors'))
     passwordButton.disabled = false
     const scope = info.passkeyScope
     if (scope && passkeys.binding(scope)) {
       passkeys.available(scope).then((supported) => {
-        if (!supported || !f.isConnected) return
-        passwordButton.className = 'secondary'
-        passwordButton.innerHTML = h`${icon('key-round')} Mit Passwort entsperren`
-        f.insertAdjacentHTML('afterbegin', btn('unlockPasskey', h`${icon('shield-check')} Mit Passkey entsperren`, 'primary'))
-        if (f.elements.keyfile) f.prepend(f.elements.keyfile.closest('label'))
+        passkeyReady = supported
+        // A password manager may have submitted before the capability check finished.
+        if (!passwordButton.disabled) offerPasskey()
       })
     }
+  }
+
+  function offerPasskey() {
+    if (!passkeyReady || !f.isConnected || f.querySelector('[data-act=unlockPasskey]')) return
+    passwordButton.className = 'secondary'
+    passwordButton.innerHTML = h`${icon('key-round')} Mit Passwort entsperren`
+    f.insertAdjacentHTML('afterbegin', btn('unlockPasskey', h`${icon('shield-check')} Mit Passkey entsperren`, 'primary'))
+    f.querySelector('[data-act=unlockPasskey]').setAttribute('aria-live', 'polite')
+    if (f.elements.keyfile) f.prepend(f.elements.keyfile.closest('label'))
   }
 }
 
@@ -203,17 +233,19 @@ actions.unlockPasskey = async (_, button) => {
   const saved = passkeys.binding(scope)
   if (!saved) throw Error('Verknüpfung fehlt. Bitte mit dem Tresorpasswort öffnen.')
   if (ui.busy || (f.elements.keyfile && !f.elements.keyfile.reportValidity())) return
-  const submitButton = f.querySelector('[type=submit]')
-  ui.busy = submitButton.disabled = true
+  const restore = showUnlockProgress(button, 'Passkey bestätigen …')
+  ui.busy = true
   try {
     const file = f.elements.keyfile?.files[0]
     f.elements.password.value = ''
     const deviceKey = await passkeys.deviceKey(scope, saved.id)
+    button.textContent = 'Tresor wird geöffnet …'
     const keyfile = file ? await readKey(file) : undefined
     if (!f.isConnected || passkeys.binding(scope)?.wrapped !== saved.wrapped) return
     await unlock(undefined, false, { keyfile, passkey: { deviceKey, wrapped: saved.wrapped } })
   } finally {
-    ui.busy = submitButton.disabled = false
+    ui.busy = false
+    restore()
   }
 }
 

@@ -1124,6 +1124,28 @@ body:has(dialog[open]) {
 .auth h1 + #unlock {
   margin-top: 16px;
 }
+#unlock .unlocking {
+  opacity: 1;
+}
+#unlock .unlocking::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #unlock .unlocking::before {
+    animation: unlockSpin 0.8s linear infinite;
+  }
+}
+@keyframes unlockSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .auth p {
   margin: 13px 0 20px;
 }

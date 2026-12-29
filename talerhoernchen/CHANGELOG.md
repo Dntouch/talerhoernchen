@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.28
+
+- Sobald du auf **Entsperren** tippst oder die Eingabetaste drückst, zeigt der Button einen Ladekreis und **Tresor wird geöffnet …**. Die Anzeige bleibt sichtbar, bis die Übersicht erscheint. Währenddessen kannst du die Anfrage nicht doppelt absenden.
+- Auch beim Erstellen des Tresors und beim Bestätigen eines Passkeys siehst du den aktuellen Schritt. Bei einem falschen Passwort oder einem abgebrochenen Passkey-Versuch kannst du es erneut versuchen.
+
 ## 0.5.27
 
 - Überfällige Beiträge bleiben im Monatsplan des Zeitraums, in dem sie fällig waren. Sie erhöhen das neue Budget auch dann nicht, wenn die Abbuchung beim Monatswechsel oder Gehaltseingang noch fehlt.

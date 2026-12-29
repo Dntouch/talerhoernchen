@@ -1896,10 +1896,22 @@ def test_offline(page, url):
     assert "EDEKA" not in page.content()
     assert "Gemüse" not in page.content()
     time.sleep(1.05)
-    page.fill("[name=password]", "Falsches Passwort")
-    page.click("#unlock button[type=submit]")
+    field = page.locator("#unlock [name=password]")
+    submit = page.locator("#unlock button[type=submit]")
+    pending = []
+    page.route("**/offline/api/unlock", pending.append, times=1)
+    field.fill("Falsches Passwort")
+    height = submit.bounding_box()["height"]
+    with page.expect_request("**/offline/api/unlock"):
+        field.press("Enter")
+    assert submit.inner_text() == "Tresor wird geöffnet …"
+    assert submit.is_disabled() and field.is_disabled()
+    assert submit.bounding_box()["height"] == height
+    capture(page, "unlock-pending")
+    pending[0].continue_()
     page.wait_for_selector('#toast:has-text("Passwort falsch")')
-    assert not page.locator("#unlock [name=password]").input_value()
+    assert submit.is_enabled() and submit.inner_text() == "Entsperren"
+    assert field.is_editable() and not field.input_value()
     assert not page.locator('[data-act="backup"]').count()
     time.sleep(1.05)
     # Even if the first state request fails, an authenticated session can back up and retry.
@@ -2399,13 +2411,18 @@ def check_embedded_unlock(page, url, keyfile):
     password.press("Enter")
     assert form.locator("[name=keyfile]:invalid").count() == 1
     form.locator("[name=keyfile]").set_input_files(keyfile)
-    with page.expect_request("**/legacy/api/unlock") as request:
+    # Keep showing progress after authentication while the overview loads.
+    pending = []
+    page.route(url + "legacy/api/state", pending.append, times=1)
+    with page.expect_request("**/legacy/api/unlock") as request, page.expect_request("**/legacy/api/state"):
         submit.click()
     assert request.value.post_data_json == {
         "create": False,
         "password": NEW,
         "keyfile": keyfile["buffer"].decode(),
     }
+    assert form.get_by_role("button", name="Tresor wird geöffnet …").is_disabled()
+    pending[0].continue_()
     frame.wait_for_selector('.forecast:has-text("123,45")')
     assert "Stand unbekannt" in frame.locator(".balanceTile").inner_text()
     click(frame, "lock")
@@ -2478,11 +2495,15 @@ def check_passkeys(page, url, keyfile):
         button.click()
         assert frame.locator("#unlock [name=keyfile]:invalid").count() == 1
         frame.set_input_files("#unlock [name=keyfile]", keyfile)
-        frame.evaluate("""() => { navigator.credentials.get = () =>
-            Promise.reject(new DOMException('Cancel', 'NotAllowedError')) }""")
+        frame.evaluate("""() => { navigator.credentials.get = () => new Promise((_, reject) => {
+            window.cancelPasskey = () => reject(new DOMException('Cancel', 'NotAllowedError'))
+        }) }""")
         button.click()
+        assert frame.get_by_role("button", name="Passkey bestätigen …").is_disabled()
+        assert frame.locator("#unlock [type=submit]").is_disabled()
+        frame.evaluate("window.cancelPasskey()")
         frame.wait_for_selector("#toast:has-text('Passkey abgebrochen')")
-        assert frame.locator("#unlock [type=submit]").is_enabled()
+        assert button.is_enabled() and frame.locator("#unlock [type=submit]").is_enabled()
         frame.evaluate("delete navigator.credentials.get")
         page.wait_for_timeout(1050)
         with page.expect_request("**/api/unlock") as unlocked:
