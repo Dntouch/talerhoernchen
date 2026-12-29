@@ -181,6 +181,39 @@ class ForecastTest(unittest.TestCase):
         self.assertEqual(sum(p.get("recurring", 0) for p in f["points"][5:36]), -3100)
         self.assertEqual(ledger.overview(self.data, NOW, budget_offset=1)["forecast"], f)
 
+    def test_future_limit_reclassifies_the_payment_without_a_second_debit(self):
+        key = self.buy(24, 8200, category="Mobilität", shop="Auto-Abo")
+        ledger.edit(self.data, key, dict(period="month"))
+        self.data["budgets"]["2027-01"] = dict(self.plan, limits={"Mobilität": 10000})
+        self.data["budgets"]["2027-02"] = self.plan
+        before = deepcopy(self.data)
+        forecast = self.view()["forecast"]
+        january = ledger.overview(self.data, NOW, budget_offset=1)
+        self.assertEqual(january["forecast"], forecast)
+        self.assertEqual(january["allowance"]["pending"], 8200)
+        self.assertEqual(january["allowance"]["left"], 18200)
+        self.assertEqual(january["allowance"]["payments"], forecast["events"][:1])
+        self.assertEqual(forecast["events"][0]["bucket"], "Mobilität")
+        self.assertEqual(forecast["events"][1]["kind"], "fixed")
+        points = {p["date"]: p for p in forecast["points"]}
+        self.assertEqual(points["2027-01-03"]["recurring"], -8200)
+        self.assertEqual(points["2027-01-31"]["balance"], points["2026-12-31"]["balance"] - 18200)
+        self.assertEqual(points["2027-01-31"]["budgetLeft"], 0)
+        self.assertEqual(points["2027-02-28"]["balance"], points["2027-01-31"]["balance"] - 31000 - 8200)
+        self.assertEqual(self.data, before)
+
+    def test_future_virtual_rate_is_separate_from_cash_and_prior_reservations(self):
+        ledger.change(self.data, "goal", dict(kind="plan", name="Reserve", day=29, rate=12000), NOW)
+        ledger.change(self.data, "goal", dict(kind="plan", name="Depot", account="external", day=29, rate=3000), NOW)
+        view = ledger.overview(self.data, NOW, budget_offset=1)
+        forecast = view["forecast"]
+        goal = next(g["id"] for g in view["goals"] if g["name"] == "Reserve")
+        self.assertEqual(forecast["virtualRates"][0], dict(date="2027-01-29", goal=goal, amount=12000))
+        first, last = forecast["points"][4], forecast["points"][35]
+        self.assertEqual(last["balance"], first["balance"] - 31000 - 3000)
+        self.assertEqual(last["reserved"], first["reserved"] + 12000)
+        self.assertEqual([e["name"] for e in forecast["events"] if first["date"] < e["date"] <= last["date"]], ["Depot"])
+
     def test_spread_uses_weekly_variation_and_never_spends_negative_amounts(self):
         for age in range(1, 91):
             self.buy(age, 1200 if (age - 1) // 7 % 2 else 800)

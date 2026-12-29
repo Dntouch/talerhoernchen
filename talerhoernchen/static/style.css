@@ -282,6 +282,15 @@ nav .active,
   grid-template-columns: 1fr 0.99fr 1.03fr;
   align-items: stretch;
 }
+.switchBack {
+  margin-bottom: 14px;
+}
+.forecastSummary .row {
+  flex-wrap: wrap;
+}
+.forecastSummary .row b {
+  margin-left: auto;
+}
 .savinggrid {
   grid-template-columns: repeat(6, 1fr);
   align-items: stretch;

@@ -796,8 +796,9 @@ def virtual_reservations(goals, current, end, bills, events, savings_window):
     held = {k: max(0, g["saved"] + g["virtualPending"]) for k, g in virtual.items()}
     opening = sum(held.values())
     releases = Counter()
+    allocations = []
     if not virtual:
-        return opening, releases
+        return opening, releases, allocations
     scheduled = [item for items in bills.values() for item in items]
     offset = 0
     while True:
@@ -821,12 +822,13 @@ def virtual_reservations(goals, current, end, bills, events, savings_window):
                 day = window.payment_day(virtual[key])
                 if amount and day <= end:
                     charges.append((day, key, -amount))
+                    allocations.append(dict(date=day.isoformat(), goal=key, amount=amount))
         for day, key, amount in sorted(charges):
             release = min(held[key], amount)
             held[key] -= release
             releases[day] += release
         offset += 1
-    return opening, releases
+    return opening, releases, allocations
 
 
 def planned_payments(data, rows, series, goals, current, end, savings_window, *, estimates=None):
@@ -910,9 +912,9 @@ def planned_payments(data, rows, series, goals, current, end, savings_window, *,
                 remaining -= rate
             event(when, -rate, "saving", goal["name"], goal=goal["id"], account=sources.get(goal["id"]))
 
-    reserved, releases = virtual_reservations(goals, current, end, bills, events, savings_window)
+    reserved, releases, allocations = virtual_reservations(goals, current, end, bills, events, savings_window)
     events.sort(key=lambda x: x["date"])
-    return calendar_days, events, reserved, releases, salaries
+    return calendar_days, events, reserved, releases, salaries, allocations
 
 
 def forecast(data, rows, series, goals, current, balance, plan, salary_held, payday, savings_window, proposed,
@@ -921,7 +923,7 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
     # Include the whole last month when splitting a limit between scheduled
     # debits and daily estimates, even if the chart ends part-way through it.
     month_end = shift(end.replace(day=1), "month", 2) - timedelta(days=1)
-    calendar_days, events, reserved, releases, salaries = planned_payments(
+    calendar_days, events, reserved, releases, salaries, allocations = planned_payments(
         data, rows, series, goals, current, month_end, savings_window
     )
     scheduled = Counter()
@@ -994,6 +996,8 @@ def forecast(data, rows, series, goals, current, balance, plan, salary_held, pay
         pace=pace,
         model=forecasting.describe(history, estimates),
         openingReserved=opening_reserved,
+        # Virtual savings change the earmark only. Keep them out of cash events.
+        virtualRates=[item for item in allocations if item["date"] <= end.isoformat()],
     )
 
 
@@ -1039,7 +1043,7 @@ def until_payday(data, rows, series, goals, current, balance, result, savings_wi
         return result
     days = result["days"]
     due = date.fromisoformat(result["date"])
-    flows, events, reserved, releases, _ = planned_payments(
+    flows, events, reserved, releases, _, _ = planned_payments(
         data, rows, series, goals, current, due - timedelta(days=1), savings_window,
         estimates="salary" if result["source"] else "month",
     )
@@ -1359,11 +1363,31 @@ def remaining_plan(start, end, limits, spent, debits):
     return dict(start=start, end=end, groups=groups, amount=amount)
 
 
+def assign_future_bills(events, points, targets):
+    """A later plan can move a debit between fixed costs and a category limit."""
+    for event in events:
+        key = targets.get((event["date"], event.get("series")))
+        if not key:
+            continue
+        kind = "fixed" if key in COST_KEYS else "recurring"
+        if kind == "fixed":
+            event.pop("bucket", None)
+        else:
+            event["bucket"] = key
+        previous = event["kind"]
+        if previous != kind:
+            event["kind"] = kind
+            point = points.get(event["date"])
+            if point:
+                # Only the breakdown changes. The cash debit is already in both balances.
+                point[previous] -= event["cents"]
+                point[kind] = point.get(kind, 0) + event["cents"]
+
+
 def budget_projection(projection, periods, spent):
     """Keep the original estimate and its uncertainty separate from the budget line."""
     points = projection["points"]
     events = projection["events"]
-    projection["events"] = [e for e in events if e["date"] <= points[-1]["date"]]
     plans = projection["budgetPlans"] = []
     projection["budgetEnds"] = []
     difference = index = 0
@@ -1399,12 +1423,22 @@ def budget_projection(projection, periods, spent):
         if index == len(points):
             break
         spent = Counter()
+    projection["events"] = [e for e in events if e["date"] <= points[-1]["date"]]
 
 
 def allowance(limits, spending, projection, balance, current, period, payday):
     left = sum(limits.values()) - sum(spending.values())
-    if period["offset"]:
+    if period["offset"] < 0:
         return dict(left=left)
+    if period["offset"] > 0:
+        # A future limit is a plan, not cash already available for purchases.
+        result = dict(left=left)
+        if period["end"] in projection["budgetEnds"] and period["end"] <= projection["points"][-1]["date"]:
+            payments = [e for e in projection["events"] if e["kind"] == "recurring"
+                        and period["start"] <= e["date"] <= period["end"]]
+            if payments:
+                result.update(payments=payments, pending=-sum(e["cents"] for e in payments))
+        return result
     if payday and payday["days"] <= 0:
         # No new budget until a salary is actually booked.
         return dict(left=left, days=0)
@@ -1536,10 +1570,16 @@ def report(data, rows, series, current, month, budget_offset, *, learning=None):
 
     def forecast_periods():
         yield active, active_limits, active_plan is not proposed
+        by_date = {point["date"]: point for point in projection["points"]}
+        series_by_entry = {r["id"]: r.get("series") for r in rows if "billCategory" in r}
         # A partial period at the chart's edge still uses its full plan and debits.
         offset = 1
         while True:
             following, next_plan, upcoming = period_plan(offset)
+            targets = {(item["date"], series_by_entry[item["entry"]]): item["key"]
+                       for item in upcoming.costs if not item["booked"]}
+            if targets:
+                assign_future_bills(projection["events"], by_date, targets)
             yield following, upcoming.limits, next_plan is not proposed
             offset += 1
 

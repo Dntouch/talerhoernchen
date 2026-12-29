@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.38
+
+- Blättere in der **Übersicht** vor oder wähle in der **Kontoprognose** die Option **Nächster Zeitraum**. Für vollständige Budgetzeiträume innerhalb der nächsten 365 Tage siehst du den prognostizierten Startsaldo, den niedrigsten Tagesendstand und den Betrag nach Reservierungen.
+- Budget und Schätzung laufen mit ihrem jeweiligen Stand vom Vortag weiter. Die Tagesdetails, Einzelkonten und geplanten Kontobewegungen zeigen nur die ausgewählten Tage. Ein Hinweis macht auf unbestätigtes Gehalt aufmerksam, das in der Prognose fehlt.
+- Die Vorschau berücksichtigt fällige Zahlungen im jeweiligen Kategorienlimit und zeigt die erwarteten Sparraten. Virtuelle Reservierungen bleiben von Überweisungen auf separate Sparkonten getrennt.
+
 ## 0.5.37
 
 - Die **Kontoprognose** zeigt mit einer violetten Linie, wie viel nach virtuellen Reservierungen und bereits für den Folgemonat zurückgelegtem Gehalt bleibt. Über **Nach Reservierungen** kannst du die Linie in der Übersicht und der Kontoprognose ein- und ausblenden.

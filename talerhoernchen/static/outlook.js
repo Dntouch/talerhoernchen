@@ -8,19 +8,24 @@ import { household } from './balances.js'
 // assumption for amounts without an account, keeping the household sum exact.
 function accountsAt(points, everyday) {
   const events = d.forecast.events.filter((e) => e.date <= points.at(-1).date)
+  const first = points[0].date
+  const prior = d.forecast.points.filter((p) => p.date < first)
   return household().map((account) => {
-    const charges = events.filter((e) => (e.account || everyday) === account.id)
+    const assigned = events.filter((e) => (e.account || everyday) === account.id)
+    const charges = assigned.filter((e) => e.date >= first)
     const byDate = new Map()
     for (const e of charges) byDate.set(e.date, (byDate.get(e.date) || 0) + e.cents)
-    let balance = account.balance
+    const opening = account.balance + sum(assigned.filter((e) => e.date < first), (e) => e.cents) +
+      (everyday === account.id ? sum(prior, (p) => p.variable) : 0)
+    let balance = opening
     const values = points.map((point) => {
       const variable = everyday === account.id ? point.variable : 0
       balance += variable + (byDate.get(point.date) || 0)
       return { date: point.date, value: balance, variable }
     })
-    const start = { date: d.today, value: account.balance }
+    const start = prior.length ? values[0] : { date: d.today, value: account.balance }
     const low = values.reduce((a, b) => a.value <= b.value ? a : b, start)
-    return { account, values, charges, low }
+    return { account, opening, values, charges, low }
   })
 }
 
@@ -64,7 +69,8 @@ export function accountPanel(points) {
 export function bindAccounts(points) {
   const picker = $('#individual select')
   if (!picker) return
-  picker.dataset.count = points.length
+  picker.dataset.start = points[0].date
+  picker.dataset.end = points.at(-1).date
   picker.onchange = () => {
     const results = accountsAt(points, picker.value)
     $('#accountRows').innerHTML = h`${results.map(({ account, values, low }) =>
@@ -77,10 +83,12 @@ export function bindAccounts(points) {
 
 actions.accountPath = (key) => {
   const picker = $('#individual select')
-  const rows = accountsAt(d.forecast.points.slice(0, +picker.dataset.count), picker.value)
-  const { account, low, values, charges } = rows.find((r) => r.account.id === key)
+  const { start, end } = picker.dataset
+  const points = d.forecast.points.filter((p) => p.date >= start && p.date <= end)
+  const rows = accountsAt(points, picker.value)
+  const { account, opening, low, values, charges } = rows.find((r) => r.account.id === key)
   show(account.name, h`<div class="stack">
-    <div class="spread">Letzter Saldo<b>${euro(account.balance)}</b></div>
+    <div class="spread">${values[0].date === d.today ? 'Letzter Saldo' : 'Prognostizierter Startsaldo'}<b>${euro(opening)}</b></div>
     ${trend(values.map((p) => ({...p, label: short(p.date)})), account.name)}
     <div class="spread wrap ${low.value < 0 ? 'alert' : 'callout'}">Tiefstand am ${long(low.date)}<b>${euro(low.value)}</b></div>
     <div class="spread wrap">Variable Ausgaben der Hauptlinie<b>${euro(sum(values, (p) => p.variable))}</b></div>

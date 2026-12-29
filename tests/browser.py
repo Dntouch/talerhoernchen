@@ -1060,6 +1060,89 @@ def test_forecast_minus(page, url):
     assert page.locator(".forecastBudget b").inner_text() == "-400 €"
 
 
+def test_future_forecast(page, url):
+    page.goto(url + "drop/")
+    page.wait_for_selector(".forecast .last")
+    plot = page.locator(".forecast .plot")
+    closing = plot.locator(".last").inner_text()
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".forecastSummary")
+    assert "Monatsvergleich" not in page.locator("#main").inner_text()
+    assert plot.locator(".first").inner_text() == closing == "1.075 €"
+    assert plot.locator(".last").inner_text() == "2.325 €"
+    assert "675 €" in page.locator(".forecastSummary").inner_text()
+    assert "27.1.2027 – 25.2.2027" in page.locator(".forecast").inner_text()
+    assert "24.02." in page.locator(".budgetWarning").inner_text()
+    assert "-32,48 €" in page.locator(".forecastBudget").inner_text()
+    assert "4.200 €" in page.locator(".legend").inner_text()
+    assert page.locator(".plannedEvents .row").count() == 3
+    for width in (320, 980, 1380):
+        page.set_viewport_size({"width": width, "height": 900})
+        capture(page, f"next-period-{width}")
+    plot.press("Home")
+    assert "27.1.2027" in plot.get_attribute("aria-valuetext")
+    assert page.locator(".dayAmounts strong").all_inner_texts() == ["4.055 €", "580 €"]
+    assert "Studio" in page.locator("#forecastDay").inner_text()
+    plot.press("End")
+    assert "25.2.2027" in plot.get_attribute("aria-valuetext")
+    assert page.locator(".nextDay").is_disabled()
+    plot.press("Escape")
+    click(page, "go", "forecast")
+    assert page.locator(".seg .chosen").get_attribute("data-key") == "preview"
+    assert page.locator(".forecastGrid .big").inner_text() == "2.325 €"
+    assert page.locator(".plannedEvents .row").count() == 3
+    assert "für heute" not in page.locator("#forecastModel > p").first.inner_text()
+    page.locator(".legend .variableLink").click()
+    assert "600 €" in page.locator(".variableDetails .costSummary").inner_text()
+    click(page, "close")
+    click(page, "horizon", "period")
+    assert plot.locator(".last").inner_text() == closing
+    click(page, "go", "home")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector('.forecast .first:has-text("2.325")')
+    click(page, "today")
+    page.wait_for_selector(".metrics")
+    assert plot.locator(".last").inner_text() == closing
+    click(page, "budgetStep", "-1")
+    page.wait_for_selector('.forecast:has-text("Monatsvergleich")')
+    assert not plot.count()
+
+    page.goto(url + "savings-period/")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".forecastSummary")
+    assert "Unbestätigtes Gehalt" in page.locator(".forecast").inner_text()
+    assert "450 €" in page.locator(".plan").inner_text()
+    assert "9,99 € reserviert" in page.locator(".day").inner_text()
+    assert page.locator(".availableToggle b").inner_text() == "1.870,03 €"
+
+    page.goto(url + "two-accounts/")
+    click(page, "go", "forecast")
+    click(page, "horizon", "preview")
+    assert plot.locator(".last").inner_text() == "550 €"
+    page.locator("#accountRows .row").filter(has_text="Zweites Girokonto").click()
+    detail = page.locator("#dialog")
+    assert "-70 €" in detail.inner_text() and "-190 €" in detail.inner_text()
+    assert detail.inner_text().count("Vermieter") == 1
+    click(page, "close")
+
+    page.goto(url + "reservations/")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector(".forecastSummary")
+    assert plot.locator(".first").inner_text() == "500 €"
+    assert plot.locator(".last").inner_text() == "450 €"
+    assert page.locator(".availableToggle b").inner_text() == "150 €"
+    for _ in range(11):
+        with page.expect_response("**/api/state"):
+            click(page, "budgetStep", "1")
+    page.wait_for_selector('.forecast:has-text("reicht bis zum 27.12.2027")')
+    assert not plot.count()
+
+    page.goto(url + "pending/")
+    click(page, "budgetStep", "1")
+    page.wait_for_selector('.forecast:has-text("Gehalt steht noch aus")')
+    assert not plot.count()
+
+
 def test_forecast_days(page, url):
     page.goto(url + "drop/")
     page.set_viewport_size({"width": 390, "height": 840})
@@ -3166,6 +3249,7 @@ if __name__ == "__main__":
             test_forecast_reservations(page, url)
             test_forecast_minus(page, url)
             test_forecast_days(page, url)
+            test_future_forecast(page, url)
             test_payday(page, url)
             test_category_scope(page, url)
             test_assignment_purpose(page, url)

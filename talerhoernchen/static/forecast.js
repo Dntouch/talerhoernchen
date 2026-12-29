@@ -1,6 +1,6 @@
 import { $, actions, btn, d, dialog, euro, h, icon, long, monthMove, monthName, select, short, show, sum } from './core.js'
 
-export function scenarios(point, points) {
+export function scenarios(point, points, opening = d.balance) {
   const planned = points ? points.some((p) => p.planned) : point.planned
   const values = [
     ...(planned ? [['balance', 'Nach Budget']] : []),
@@ -15,7 +15,7 @@ export function scenarios(point, points) {
       <small>${name}</small><b class="${point[key] < 0 ? 'negative' : ''}">${euro(point[key])}</b>
     </div>`)}
     ${shortfall && h`<small class="scenarioRisk">Am ${short(shortfall.date)} droht ein Minus. Die Schätzung ergibt ${euro(shortfall.estimateBalance)}, der Budgetplan ${euro(shortfall.balance)}.</small>`}
-    ${!shortfall && risk && !points.some((p) => p.balance < 0) && d.balance >= 0 &&
+    ${!shortfall && risk && !points.some((p) => p.balance < 0) && opening >= 0 &&
       h`<small class="scenarioRisk">Bei hohen Ausgaben könnte das Konto am ${short(risk.date)} ins Minus rutschen.</small>`}
   </div>`
 }
@@ -365,7 +365,7 @@ export function forecastDetails(points) {
       ${btn('variableDetails', h`Bis ${short(points.at(-1).date)} aufschlüsseln ${icon('chevron-right', 16)}`, 'textbtn', points[0].date + '/' + points.at(-1).date)}
     </div>
     <p>${points.some((p) => p.planned) && h`Die durchgezogene Linie folgt deinem Budget. Bis ${long(points.at(-1).date)} sind ${euro(-sum(points, (p) => p.variable))} für weitere Einkäufe eingeplant. `}
-      Die Schätzung für diesen Zeitraum beträgt ${euro(-sum(points, (p) => p.estimateVariable))}, davon ${euro(-points[0].estimateVariable)} für heute.</p>
+      Die Schätzung für diesen Zeitraum beträgt ${euro(-sum(points, (p) => p.estimateVariable))}, davon ${euro(-points[0].estimateVariable)} für ${points[0].date === d.today ? 'heute' : 'den ' + long(points[0].date)}.</p>
     ${learningStatus(model)}
     ${household(model)}
     <details>

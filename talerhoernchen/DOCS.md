@@ -436,6 +436,16 @@ Die Kontoprognose beginnt beim aktuellen Kontostand. Ein Startminus ist darin be
 
 Tippe auf die Kachel, um in der **Kontoprognose** zwischen **Zeitraumende**, **Monatsende**, **30 Tage**, **90 Tage** und **1 Jahr** zu wechseln. Bei **Vom 1. bis zum 1.** oder ohne bekannten Gehaltstermin öffnet sich die Prognose zum Monatsende.
 
+### Wie sieht der nächste Budgetzeitraum aus?
+
+Blättere in der **Übersicht** mit dem Pfeil nach rechts oder tippe in der **Kontoprognose** auf **Nächster Zeitraum**. Öffnest du die Prognose nach dem Vorblättern, bleibt der ausgewählte Zeitraum sichtbar. Mit **Zum aktuellen Zeitraum** kommst du in der Übersicht zurück.
+
+Beginnt der Zeitraum am 28. Januar, ist der prognostizierte Kontostand vom Abend des 27. Januar dein Startsaldo. Das bestätigte Gehalt am 28. Januar zählt einmal als Einnahme. Ein unbestätigtes Gehalt kann schon die Zeiträume festlegen. Damit es auch als Geldeingang zählt, bestätige die Serie unter **Einnahmen**.
+
+Budgetlinie und Schätzung laufen jeweils mit ihrem eigenen Stand vom Vortag weiter. Die Beträge unter der Kurve und die geplanten Kontobewegungen beziehen sich auf die ausgewählten Tage. Der niedrigste Tagesendstand hilft dir, einen Engpass vor der nächsten Zahlung zu erkennen. **Nach Reservierungen** zeigt, was am letzten Tag nach Abzug der zurückgelegten Beträge bleibt.
+
+Die Vorschau umfasst vollständige Budgetzeiträume innerhalb der nächsten 365 Tage. Ist das aktuelle Gehalt überfällig und noch nicht gebucht, wartet die App auf den Eingang, bevor sie den nächsten Zeitraum anzeigt.
+
 ### Wie entsteht die Kontoprognose?
 
 Die **Kontoprognose** zeigt den vollständigen Kontostand. Sie startet beim zuletzt erfassten Saldo der Haushaltskonten und berücksichtigt bestätigte Termine und offene externe Sparraten. Bestätigte Serien im Monatslimit belasten den Kontostand und das Restbudget am Zahlungstag.

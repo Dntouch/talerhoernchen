@@ -157,26 +157,35 @@ const stamp = () =>
         new Date(d.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
       : 'Manuell geführt'
 
-function savingsRows() {
+function savingsRows(preview) {
+  const rates = new Map()
+  if (preview) {
+    const add = (key, value) => rates.set(key, (rates.get(key) || 0) + value)
+    for (const e of preview.events) if (e.kind === 'saving') add(e.goal, -e.cents)
+    for (const r of d.forecast.virtualRates) {
+      if (r.date >= preview.points[0].date && r.date <= preview.points.at(-1).date) add(r.goal, r.amount)
+    }
+  }
+  const amount = (g) => preview ? rates.get(g.id) || 0 : g.monthly
   return Object.entries(savingNames).map(([kind, name]) => {
     const items = d.goals.filter((g) => g.kind === kind)
     return btn(
       'budgetGoal',
       h`${glyph(name)}
-        <span class="spread"><b>${name}</b><b>${euro(sum(items, (g) => g.monthly))}</b></span>
+        <span class="spread"><b>${name}</b><b>${euro(sum(items, amount))}</b></span>
         ${icon('chevron-right', 16)}
-        ${items.map((g) => h`<small class="spread"><span>${g.name}</span><span>${euro(g.monthly)}</span></small>`)}`,
+        ${items.map((g) => h`<small class="spread"><span>${g.name}${preview && !g.account && ' · virtuell'}</span><span>${euro(amount(g))}</span></small>`)}`,
       'row savingsRow',
       kind,
     )
   })
 }
-function planRows() {
+function planRows(preview) {
   const row = (action, key, name, value) => {
     const bills = periodCosts(key)
     const regular = regularCosts(key)
     return btn(
-      action === 'bucket' && (bills.length || regularSeries(key).length) ? 'limitDetails' : action,
+      action === 'bucket' && (d.budgetPeriod.offset > 0 || bills.length || regularSeries(key).length) ? 'limitDetails' : action,
       h`${glyph(name)}<span class="grow">
         <span class="spread"><span>${name}</span><b>${euro(value)}</b></span>
         ${adjustment(key)}
@@ -191,7 +200,7 @@ function planRows() {
   return [
     Object.entries(costNames).map(([k, name]) => row('costDetails', k, name, d.budgetFixed[k])),
     Object.entries(d.budgetLimits).map(([k, value]) => row('bucket', k, k, value)),
-    savingsRows(),
+    (preview || d.budgetPeriod.offset <= 0) && savingsRows(preview),
   ]
 }
 function ledgerTotals() {
@@ -228,15 +237,29 @@ function balanceLines(values, coords, x, zero) {
 // Only subtract funds that remain in the household accounts but are earmarked.
 const afterReservations = (point) => point.balance - point.reserved
 let showAvailable = true
-function forecastChart(points) {
-  const balances = [
-    { balance: d.balance, reserved: d.forecast.openingReserved, budgetLeft: d.forecast.budgetLeft },
-    ...points,
-  ]
+function forecastChart(points, opening) {
+  const balances = [opening || {
+    balance: d.balance, reserved: d.forecast.openingReserved, budgetLeft: d.forecast.budgetLeft,
+  }, ...points]
   const hasReservations = balances.some((p) => p.reserved > 0)
   const firstMinus = balances.findIndex((p) => p.balance < 0)
-  const overBudget = balances.findIndex((p, i) => (!i || p.date <= d.forecast.budgetEnds[0]) && (p.estimateLeft ?? p.budgetLeft) < 0)
-  return { points, balances, hasReservations, firstMinus, overBudget }
+  // The opening point of a preview still has the preceding period's budget.
+  const budgetEnd = opening ? points.at(-1).date : d.forecast.budgetEnds[0]
+  const overBudget = balances.findIndex((p, i) =>
+    (i ? p.date <= budgetEnd : !opening) && (p.estimateLeft ?? p.budgetLeft) < 0)
+  const events = d.forecast.events.filter((e) => e.date >= points[0]?.date && e.date <= points.at(-1)?.date)
+  return { points, balances, opening, events, hasReservations, firstMinus, overBudget, budgetEnd }
+}
+function futureChart() {
+  const { offset, start, end } = d.budgetPeriod
+  const { points, budgetEnds } = d.forecast
+  const index = Math.max(1, offset)
+  const before = points.findIndex((p) => p.date === budgetEnds[index - 1])
+  const last = points.findIndex((p) => p.date === budgetEnds[index])
+  // Never label a partial horizon or a calendar fallback as a full pay period.
+  if (before < 0 || last <= before) return null
+  if (offset > 0 && (points[before + 1].date !== start || points[last].date !== end)) return null
+  return forecastChart(points.slice(before + 1, last + 1), points[before])
 }
 function plotScale({ balances, hasReservations }) {
   const last = balances.length - 1
@@ -245,7 +268,7 @@ function plotScale({ balances, hasReservations }) {
   const high = Math.max(0, ...balances.flatMap((p) => [p.balance, p.frugal ?? p.balance]))
   const x = (i) => 18 + (664 * i) / last
   const y = (v) => (high === low ? 70 : 118 - ((v - low) / (high - low)) * 88)
-  // The leftmost point is the booked balance. Day 1 is today's closing estimate.
+  // Day 1 is the first closing estimate after the opening balance.
   const day = (fraction) => Math.round(((fraction * 700 - 18) * last) / 664)
   return { low, x, y, day, available }
 }
@@ -281,7 +304,7 @@ function plotContent({ balances, firstMinus, overBudget }, scale) {
     ${Array.from(markers, (i) => h`<i class="${values[i] < 0 ? 'red' : ''} ${i === firstMinus ? 'firstMinus' : ''}" data-day="${i}" style="left:${x(i) / 7}%;top:${y(values[i]) / 1.4}%"></i>`)}
     <span class="dayCursor" hidden><i></i><i class="availablePoint" hidden></i></span>`
 }
-function timeline({ balances, firstMinus, overBudget, hasReservations }) {
+function timeline({ balances, firstMinus, overBudget, hasReservations, opening }) {
   const last = balances.length - 1
   // Give the first negative date priority over nearby ticks on small screens.
   const ticks = last <= 5 ? balances.map((_, i) => i) : [1, 2, 3].map((f) => Math.round((f * last) / 4))
@@ -293,7 +316,7 @@ function timeline({ balances, firstMinus, overBudget, hasReservations }) {
   return h`<div class="plot" tabindex="0" role="slider"
       aria-label="Tag der Kontoprognose" aria-controls="forecastDay" aria-valuemin="1" aria-valuemax="${last}"
       aria-valuenow="1" aria-valuetext="${long(balances[1].date)}">
-  </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" data-day="${i}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : 'Saldo'}</span>`)}</div>
+  </div><div class="axis">${indices.map((i) => h`<span class="${i === firstMinus ? 'negative' : ''}" data-day="${i}" style="--at:${(i / last) * 100}%">${i ? short(balances[i].date) : opening ? 'Start' : 'Saldo'}</span>`)}</div>
   ${hasReservations && h`<label class="availableToggle">
     <input type="checkbox" aria-label="Linie nach Reservierungen anzeigen" ${checked(showAvailable)}>
     <span>Nach Reservierungen</span><b></b>
@@ -480,7 +503,7 @@ function minusDetails(point, previous) {
   </div>`
 }
 function forecastCard(chart) {
-  const { points, balances, firstMinus } = chart
+  const { points, balances, firstMinus, opening } = chart
   const last = points.at(-1)
   if (!last)
     return h`<article class="forecast">
@@ -488,25 +511,30 @@ function forecastCard(chart) {
       <p>Das erwartete Gehalt steht noch aus. Nach dem Eingang berechnen wir das neue Zeitraumende.</p>
       ${btn('go', 'Prognose bis Monatsende', 'secondary', 'forecast')}
     </article>`
-  const gap = bufferGap(last)
+  const gap = opening ? null : bufferGap(last)
   const sums = Object.keys(flowNames).map((key) => [key, sum(points, (p) => p[key] || 0)])
   const accounts = household()
   const stale = accounts.filter((a) => a.asof !== d.today)
   const subject = accounts.length > 1 ? 'Gesamtsaldo' : 'Konto'
   const warning = firstMinus >= 0
-  const status = warning
+  const status = opening && firstMinus === 0 ? 'Startsaldo im Minus' : warning
     ? subject + (firstMinus ? ' am ' + short(balances[firstMinus].date) + ' erstmals im Minus' : ' bereits im Minus')
-    : gapLabel(gap)
+    : opening ? 'Vorschau bis ' + short(last.date) : gapLabel(gap)
+  const missingSalary = opening && d.income.sources.some((s) => s.kind === 'salary' && s.status === 'suggested' &&
+    s.due <= last.date && (!s.endDate || s.endDate >= points[0].date))
+  const caution = missingSalary || gap < 0
   return h`<article class="forecast">
     ${header(
       'Kontoprognose',
-      h`<div class="line"><span class="pill ${warning ? 'red' : gap < 0 ? 'orange' : 'green'}">
-      ${icon(warning || gap < 0 ? 'triangle-alert' : 'check', 17)}${status}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
+      h`<div class="line"><span class="pill ${warning ? 'red' : caution ? 'orange' : 'green'}">
+      ${icon(warning || caution ? 'triangle-alert' : 'check', 17)}${status}</span>${ui.page === 'home' && ib('go', 'chevron-right', 'Prognose öffnen', 'forecast')}</div>`,
     )}
+    ${opening && h`<small>${long(points[0].date)} – ${long(last.date)} · Start mit der Prognose vom ${short(opening.date)}</small>`}
+    ${missingSalary && btn('go', 'Unbestätigtes Gehalt fehlt in der Prognose · Einnahmen prüfen', 'row alert', 'income')}
     ${timeline(chart)}
-    ${scenarios(last, points)}
+    ${scenarios(last, points, balances[0].balance)}
     ${ui.page === 'forecast' && firstMinus > 0 && minusDetails(balances[firstMinus], balances[firstMinus - 1])}
-    <div class="legend">${sums.filter(([k, v]) => v || !['income', 'recurring'].includes(k)).map(([k, v]) => {
+    <div class="legend">${sums.filter(([k, v]) => v || k === 'variable' || k === 'fixed' || (k === 'saving' && !opening)).map(([k, v]) => {
       const label = h`${dot(flowIcons[k])}<span>${flowNames[k]} <b>${euro(v)}</b>
         ${k === 'variable' && points.some((p) => p.planned) && h`<small>Schätzung ${euro(sum(points, (p) => p.estimateVariable))}</small>`}</span>`
       return k === 'variable'
@@ -588,27 +616,29 @@ actions.allowanceDetails = () => {
 function allDay({ left, payments = [], days, usable, daily }) {
   const limits = d.budgetLimits
   const active = !d.budgetPeriod.offset
+  const future = d.budgetPeriod.offset > 0
+  const amount = future ? left - (d.allowance.pending || 0) : left
   const first = new Set([...Object.keys(limits), ...Object.keys(d.spending), ...payments.map((e) => e.bucket)])
   return h`<article class="day">
     ${tiles('Alltagsbudget', 'budget')}${periodLabel()}
     ${active && days > 0 && h`<b>Für weitere Einkäufe</b>`}
-    <div class="line allowance"><strong class="${left < 0 ? 'negative' : ''}">${active && days > 0 ? euro(usable) + ' verfügbar' : left < 0 ? euro(-left) + ' über Plan' : euro(left) + ' im Plan übrig'}</strong></div>
-    ${active && days > 0 ? allowanceSteps(d.allowance) : h`<small>von ${euro(sum(Object.values(limits)))}</small>`}
+    <div class="line allowance"><strong class="${amount < 0 ? 'negative' : ''}">${active && days > 0 ? euro(usable) + ' verfügbar' : amount < 0 ? euro(-amount) + ' über Plan' : euro(amount) + (future ? ' für Einkäufe geplant' : ' im Plan übrig')}</strong></div>
+    ${active && days > 0 ? allowanceSteps(d.allowance) : h`<small>von ${euro(sum(Object.values(limits)))}${future && payments.length > 0 && ' · ' + euro(d.allowance.pending) + ' für fällige Zahlungen abgezogen'}</small>`}
     ${active && h`<div class="line wrap">${btn('allowanceDetails', 'Berechnung anzeigen', 'textbtn')}${scenarioButton()}</div>`}
-    ${first.size > 0 && h`<b class="allowanceHeading">Frei je Kategorie</b>`}
+    ${first.size > 0 && h`<b class="allowanceHeading">${future ? 'Geplant je Kategorie' : 'Frei je Kategorie'}</b>`}
     ${Array.from(first).map((k) => {
       const { full, spent, open, remain } = categoryBalance(k)
       const tone = remain < 0 ? 'red' : remain === 0 ? 'muted' : percent(remain, full) <= 20 ? 'orange' : 'green'
-      const label = remain < 0 ? euro(-remain) + ' über Plan' : euro(remain) + ' frei'
+      const label = remain < 0 ? euro(-remain) + ' über Plan' : euro(remain) + (future ? ' geplant' : ' frei')
       return btn(
-        open ? 'limitDetails' : 'bucket',
+        open || future ? 'limitDetails' : 'bucket',
         h`${glyph(k, tone)}<span class="grow">
           <span class="spread wrap"><b>${k}</b><b class="remaining ${tone}">${label}</b></span>
           <span class="bar ${tone}" aria-hidden="true">
             <span style="width:${percent(remain, full)}%"></span>
             ${open > 0 && h`<i style="width:${percent(Math.min(open, full - spent), full)}%"></i>`}
           </span>
-          <small class="meterAmounts"><span>${euro(spent)} gebucht</span>
+          <small class="meterAmounts"><span>${future ? euro(full) + ' Budget' : euro(spent) + ' gebucht'}</span>
             ${open > 0 && h`<span>${euro(open)} reserviert</span>`}
           </small>
         </span>`,
@@ -762,8 +792,37 @@ actions.budgetUpdate = () => {
   f.onchange()
 }
 
+function planCard(preview) {
+  return h`<article class="plan">
+    ${header('Monatsplan', h`<div class="line">${historyButton()}${ib('go', 'chevron-right', 'Details zu Monatsplan', 'budget')}</div>`)}
+    ${draftHint()}
+    ${d.budgetPeriod.prorated && h`<small>Anteiliges Grundbudget und alle fälligen Zahlungen</small>`}
+    ${d.budgetPeriod.offset > 0 && btn('go', h`${glyph('Einkommen')}<span class="grow">Geplantes Einkommen</span><b>${euro(d.plan.income)}</b>${icon('chevron-right', 16)}`, 'row', 'income')}
+    ${planRows(preview)}
+  </article>`
+}
+
+function futureOverview() {
+  const chart = futureChart()
+  getMain().innerHTML = h`
+    ${title('Übersicht', budgetPicker())}
+    <div class="line wrap switchBack">${btn('today', 'Zum aktuellen Zeitraum', 'secondary')}</div>
+    <div class="homegrid">
+      ${chart ? h`${forecastSummary(chart)}${forecastCard(chart)}`
+        : h`<article class="forecast">${header('Kontoprognose')}
+          <p>${!d.activePeriod.end
+            ? 'Dein Gehalt steht noch aus. Sobald der Eingang gebucht ist, lässt sich der nächste Zeitraum bestimmen.'
+            : 'Die Vorschau braucht einen vollständigen Budgetzeitraum. Die Kontoprognose reicht bis zum ' + long(d.forecast.points.at(-1).date) + '.'}</p>
+        </article>`}
+      ${planCard(chart)}
+      ${chart && h`${allDay(d.allowance)}<div class="side">${plannedEvents(chart.events)}</div>`}
+    </div>`
+  if (chart) bindTimeline(chart)
+}
+
 pages.home = () => {
-  const past = !!d.budgetPeriod.offset
+  if (d.budgetPeriod.offset > 0) return futureOverview()
+  const past = d.budgetPeriod.offset < 0
   const chart = forecastChart(forecastPoints())
   const available = d.allowance
   const pending = budgetRows().filter((r) => r.household && r.cents < 0 && !r.category && !r.goal)
@@ -795,7 +854,7 @@ pages.home = () => {
           ].map(([k, v]) => h`<div class="row spread">${k}<b>${euro(v)}</b></div>`)}</article>`
           : forecastCard(chart)
       }
-      <article class="plan">${header('Monatsplan', h`<div class="line">${historyButton()}${ib('go', 'chevron-right', 'Details zu Monatsplan', 'budget')}</div>`)}${draftHint()}${d.budgetPeriod.prorated && h`<small>Anteiliges Grundbudget und alle fälligen Zahlungen</small>`}${planRows()}</article>
+      ${planCard()}
       ${allDay(available)}
       <div class="side">${past ? h`<article>${header('Fixkosten')}${totals.fixed.map((x) => btn('bookingEdit', h`${logo(x)}<b class="grow">${x.shop}</b>${euro(-x.cents)}`, 'row', x.id))}</article>` : h`${fixedCard(totals.paid)}${savingsCard()}`}</div>
     </div>
@@ -817,51 +876,66 @@ actions.budgetStep = async (step) => {
   await reload()
   render()
 }
-function forecastBudget(points) {
-  const end = points.filter((p) => p.date <= d.forecast.budgetEnds[0]).at(-1)
+function forecastBudget({ points, budgetEnd }) {
+  const end = points.filter((p) => p.date <= budgetEnd).at(-1)
   const left = end?.estimateLeft ?? d.forecast.budgetLeft
   return h`<div class="row spread forecastBudget ${left < 0 ? 'orange' : ''}">
     <span>${end ? 'Geschätzter Budgetrest am ' + short(end.date) : 'Aktueller Rest im Alltagsbudget'}</span>
     <b>${euro(left)}</b>
   </div>`
 }
+function plannedEvents(events) {
+  return h`<article class="plannedEvents">${header('Geplante Kontobewegungen', ui.page === 'forecast' && stamp())}
+    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${paymentDate(e)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
+    ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
+}
+function forecastSummary(chart) {
+  const { points, opening } = chart
+  const last = points.at(-1)
+  const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
+  const virtual = last.reserved - last.salaryHeld
+  const buffer = activeBuffer()
+  const after = afterReservations(last)
+  return h`<article class="forecastSummary">${header('Prognose für den ' + long(last.date))}
+      <div class="spread wrap"><strong class="big ${last.balance < 0 ? 'negative' : ''}">${euro(last.balance)}</strong>
+        <small>${household().length > 1 ? 'Kontostand Haushalt' : 'Kontostand'}</small></div>
+      ${opening && h`<div class="row spread">Startsaldo am ${short(points[0].date)}<b class="${opening.balance < 0 ? 'negative' : ''}">${euro(opening.balance)}</b></div>
+        ${opening.estimateBalance !== opening.balance && h`<small>Die blaue Schätzung startet mit ihrem eigenen Vortageswert von ${euro(opening.estimateBalance)}.</small>`}`}
+      <div class="row spread">${opening ? 'Niedrigster Tagesendstand am ' : 'Tiefstand am '}${short(low.date)}<b class="${low.balance < 0 ? 'negative' : ''}">${euro(low.balance)}</b></div>
+      <div class="row spread">Virtuelle Reservierungen <b>${euro(virtual)}</b></div>
+      ${last.salaryHeld > 0 && h`<div class="row spread">${salaryLabel(last.date)} <b>${euro(last.salaryHeld)}</b></div>`}
+      <div class="row spread">Nach Reservierungen <b class="${after < 0 ? 'negative' : ''}">${euro(after)}</b></div>
+      ${!opening && d.activeOpening && h`<div class="row spread">${buffer < 0 ? 'Fehlbetrag im Monatsplan' : 'Puffer aus unverplantem Einkommen'} <b class="${buffer < 0 ? 'negative' : ''}">${euro(buffer)}</b></div>
+        <small>${deficit(d.activeOpening) > 0 && 'Das Minus zu Beginn von ' + euro(deficit(d.activeOpening)) + ' ist im Plan berücksichtigt. '}Die Prognose rechnet ab dem aktuellen Kontostand.</small>`}
+      ${forecastBudget(chart)}
+      ${opening ? h`<small>Der Startsaldo gilt vor den ersten Buchungen. Die Prognose berücksichtigt bestätigte Zahlungstermine und Sparraten.</small>` : scenarioButton()}
+    </article>`
+}
 pages.forecast = () => {
   const period = defaultHorizon() === 'period' && d.payday.days > 0
+  const preview = futureChart()
+  const selected = preview && d.budgetPeriod.offset > 0
   const horizons = [
+    ...(preview ? [['preview', selected ? 'Gewählter Zeitraum' : 'Nächster Zeitraum']] : []),
     ...(period ? [['period', 'Zeitraumende']] : []),
     ['month', 'Monatsende'],
     ['30', '30 Tage'],
     ['90', '90 Tage'],
     ['365', '1 Jahr'],
   ]
-  const horizon = horizons.some(([key]) => key === ui.sub) ? ui.sub : horizons[0][0]
-  const points = forecastPoints(horizon)
-  const chart = forecastChart(points)
+  const initial = selected ? 'preview' : period ? 'period' : 'month'
+  const horizon = horizons.some(([key]) => key === ui.sub) ? ui.sub : initial
+  const chart = horizon === 'preview' ? preview : forecastChart(forecastPoints(horizon))
+  const { points, events } = chart
   const last = points.at(-1)
-  const events = d.forecast.events.filter((e) => e.date <= last.date)
-  const low = points.reduce((a, p) => (a.balance <= p.balance ? a : p))
-  const virtual = last.reserved - last.salaryHeld
-  const buffer = activeBuffer()
-  const after = afterReservations(last)
-  const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date)
+  const separate = d.goals.filter((g) => g.account && g.next && g.next <= last.date &&
+    (!chart.opening || g.next >= points[0].date))
   getMain().innerHTML = h`${title(
     'Kontoprognose',
     h`<div class="seg">${horizons.map(([key, name]) => btn('horizon', name, key === horizon ? 'chosen' : '', key))}</div>`,
     'home',
   )}
-    <div class="grid forecastGrid">${forecastCard(chart)}
-    <article>${header('Prognose für den ' + long(last.date))}
-      <div class="spread wrap"><strong class="big ${last.balance < 0 ? 'negative' : ''}">${euro(last.balance)}</strong>
-        <small>${household().length > 1 ? 'Kontostand Haushalt' : 'Kontostand'}</small></div>
-      <div class="row spread">Tiefstand am ${short(low.date)}<b class="${low.balance < 0 ? 'negative' : ''}">${euro(low.balance)}</b></div>
-      <div class="row spread">Virtuelle Reservierungen <b>${euro(virtual)}</b></div>
-      ${last.salaryHeld > 0 && h`<div class="row spread">${salaryLabel(last.date)} <b>${euro(last.salaryHeld)}</b></div>`}
-      <div class="row spread">Nach Reservierungen <b class="${after < 0 ? 'negative' : ''}">${euro(after)}</b></div>
-      ${d.activeOpening && h`<div class="row spread">${buffer < 0 ? 'Fehlbetrag im Monatsplan' : 'Puffer aus unverplantem Einkommen'} <b class="${buffer < 0 ? 'negative' : ''}">${euro(buffer)}</b></div>
-        <small>${deficit(d.activeOpening) > 0 && 'Das Minus zu Beginn von ' + euro(deficit(d.activeOpening)) + ' ist im Plan berücksichtigt. '}Die Prognose rechnet ab dem aktuellen Kontostand.</small>`}
-      ${forecastBudget(points)}
-      ${scenarioButton()}
-    </article></div>
+    <div class="grid forecastGrid">${forecastCard(chart)}${forecastSummary(chart)}</div>
     ${forecastDetails(points)}
     ${accountPanel(points)}
     ${
@@ -874,9 +948,7 @@ pages.forecast = () => {
     </article>`
     }
     ${separate.map((g) => note(g.name + ' am ' + short(g.next) + ' · ' + euro(g.target) + ' vom separaten Konto rechtzeitig bereitstellen. Rücküberweisungen sind nicht eingerechnet.', 'amber'))}
-    <article>${header('Geplante Kontobewegungen', stamp())}
-    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${paymentDate(e)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
-    ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
+    ${plannedEvents(events)}`
   bindTimeline(chart)
   bindBreakdown()
   bindAccounts(points)
