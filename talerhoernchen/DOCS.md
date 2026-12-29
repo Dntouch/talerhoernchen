@@ -363,6 +363,8 @@ Eine bestätigte Zahlung erhöht den Monatsplan um den vollen Betrag in dem Zeit
 
 Bei 200 € für Mobilität und einem fälligen Jahresbeitrag von 300 € zeigt der Monatsplan **500 € für Mobilität**. Davon sind 300 € für den Beitrag eingeplant. Für weitere Ausgaben bleiben bei ausreichendem Kontostand 200 €. Sobald die Abbuchung zur Serie passt, ersetzt der gebuchte Betrag den offenen Posten. Eine mit einer Rücklage verknüpfte Rechnung ist bereits über die Rücklage eingeplant.
 
+Ist der Beitrag beim Zeitraumwechsel noch offen, bleibt er im ursprünglichen Plan. Im neuen Zeitraum stehen für Mobilität wieder 200 €. Die **Kontoprognose** berücksichtigt die offenen 300 € weiterhin und zeigt das ursprüngliche Fälligkeitsdatum. Erkennt die App die verspätete Abbuchung, zählt sie unter **Plan & Ist** am tatsächlichen Buchungstag.
+
 Unter **Budget** bearbeitest du rechts den Gesamtbetrag von 500 €. Links siehst du die darin enthaltenen Beiträge und den Grundbetrag. Ändere das Feld zum Beispiel auf 550 €. Der Grundbetrag steigt auf 250 €. Beim Speichern trennt die App den Jahresbeitrag vom Grundbetrag. Im nächsten Zeitraum ohne fälligen Beitrag gelten wieder die 250 €. Bei Kategorien mit **Regelmäßig** startet der nächste Entwurf mit der Summe der regelmäßigen Zahlungen.
 
 Du kannst auch weniger einplanen, als im Zeitraum fällig ist. Die App zeigt dir die Differenz an. Die Kontoprognose berücksichtigt weiterhin die vollen Abbuchungen. Unter **Plan & Ist** siehst du nach der Buchung, welcher Anteil das Budget übersteigt.

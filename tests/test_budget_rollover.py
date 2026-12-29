@@ -101,6 +101,69 @@ class BudgetRolloverTests(unittest.TestCase):
         self.assertEqual(rolled["automaticBudgets"], {"2027-01": "2026-12"})
         self.assertNotIn("2027-02", rolled["budgets"])
 
+    def test_open_insurances_stay_in_original_plan_and_reduce_cash_once(self):
+        self.plan("2026-12", 20000)
+        self.book("2026-01-01", "Fahrzeug A", -35000, period="year")
+        self.book("2026-10-02", "Fahrzeug B", -45000, period="quarter")
+        self.data = budget_update.rollover(self.data, date(2027, 1, 15))
+        january = ledger.overview(self.data, date(2027, 1, 15))
+        self.assertEqual(january["budgetLimits"]["Mobilität"], 100000)
+        self.assertEqual(january["allowance"]["pending"], 80000)
+        self.assertEqual([x["date"] for x in january["periodCosts"]], ["2027-01-01", "2027-01-02"])
+
+        day = date(2027, 2, 1)
+        self.data["accounts"][self.account]["balance"] = 100000
+        self.data = budget_update.rollover(self.data, day)
+        for choice in ("auto", "month"):
+            self.data["paydayChoice"] = choice
+            view = ledger.overview(self.data, day)
+            self.assertEqual(view["budgetLimits"]["Mobilität"], 20000)
+            self.assertFalse(view["periodCosts"])
+            self.assertEqual(view["activeBillTotal"], 0)
+            old, new = view["budgetHistory"][-2:]
+            self.assertEqual(old["plan"]["Mobilität"], 100000)
+            self.assertEqual(old["costs"], january["periodCosts"])
+            self.assertEqual(new["plan"]["Mobilität"], 20000)
+            self.assertEqual(view["allowance"]["usable"], 100000 - 80000)
+            self.assertNotIn("pending", view["allowance"])
+            self.assertEqual(view["savingsBudget"]["current"], 300000 - 20000 - 7000 - 80000)
+            forecast = view["forecast"]
+            first = forecast["points"][0]
+            self.assertEqual(first["balance"], 100000 - 80000 + first["variable"])
+            self.assertEqual(first["budgetLeft"], 20000 + 7000 + first["variable"])
+            self.assertEqual(ledger.overview(self.data, day, budget_offset=-1)["forecast"], forecast)
+            april = ledger.overview(self.data, day, budget_offset=2)
+            self.assertEqual(april["budgetLimits"]["Mobilität"], 20000 + 45000)
+
+    def test_late_debit_across_payday_keeps_due_plan_and_actual_booking_date(self):
+        self.plan("2026-12", 20000)
+        for day in ("2026-09-28", "2026-10-28", "2026-11-27", "2026-12-28"):
+            self.book(day, "Werkstatt", 300000, "Gehalt")
+        self.book("2026-07-26", "Fahrzeug A", -35000, period="half")
+        self.book("2026-07-28", "Fahrzeug B", -45000, period="half")
+        self.data = budget_update.rollover(self.data, date(2027, 1, 25))
+        self.book("2027-01-28", "Werkstatt", 300000, "Gehalt")
+        day = date(2027, 1, 29)
+        self.data = budget_update.rollover(self.data, day)
+        view = ledger.overview(self.data, day)
+        self.assertEqual(view["budgetPeriod"]["start"], "2027-01-28")
+        self.assertEqual(view["budgetLimits"]["Mobilität"], 20000 + 45000)
+        self.assertEqual(view["allowance"]["pending"], 45000)
+        self.assertEqual(view["payday"]["total"], 300000 - 80000)
+        self.assertEqual(view["budgetHistory"][-2]["plan"]["Mobilität"], 20000 + 35000)
+
+        self.book("2027-01-29", "Fahrzeug A", -35000)
+        ledger.edit(self.data, next(reversed(self.data["entries"])), dict(category="Mobilität"))
+        self.data["accounts"][self.account]["balance"] -= 35000
+        paid = ledger.overview(self.data, day)
+        self.assertEqual(paid["payday"]["total"], view["payday"]["total"])
+        self.assertEqual(paid["budgetLimits"], view["budgetLimits"])
+        before, after = paid["budgetHistory"][-2:]
+        self.assertEqual(before["plan"]["Mobilität"], 20000 + 35000)
+        self.assertTrue(before["costs"][0]["booked"])
+        self.assertEqual(after["spent"]["Mobilität"], 35000)
+        self.assertEqual(after["plan"]["Mobilität"], 20000 + 45000)
+
     def test_encrypted_rollover_at_midnight_retry_and_restart(self):
         self.plan("2026-12")
         password = "Fiktiver Testhaushalt"

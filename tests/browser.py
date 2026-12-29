@@ -1286,6 +1286,7 @@ def annual_demo(folder, *, inherited=False):
     data = ledger.empty()
     account = ledger.add_account(data, "Giro", "budget", 100000)
     for day, name, category, amount in (
+        ("2025-11-25", "Kfz-Vormonat", "Mobilität", -12500),
         ("2025-12-29", "Kfz-Beitrag", "Mobilität", -30000),
         ("2025-12-31", "Haftpflicht Versicherung Musterstraße 12 bis 16" if inherited else "Haftpflicht",
          "Versicherungen", -4567 if inherited else -5000),
@@ -1345,6 +1346,7 @@ def test_annual_bills(page, url):
     page.wait_for_selector(".plan")
     mobility = page.locator('.plan [data-key="Mobilität"]')
     assert "500 €" in mobility.inner_text() and "Kfz-Beitrag" in mobility.inner_text()
+    assert "Kfz-Vormonat" not in mobility.inner_text()
     assert "offen" in mobility.inner_text()
     assert "gebucht" in page.locator('.plan [data-key="Sport"]').inner_text()
     assert "100 €" in page.locator('.plan [data-key="fixed"]').inner_text()
@@ -1380,6 +1382,12 @@ def test_annual_bills(page, url):
     page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("210")')
     assert "Kfz-Beitrag" not in mobility.inner_text()
     assert "Haftpflicht" not in page.locator(".plan").inner_text()
+    click(page, "budgetStep", "-1")
+    page.wait_for_selector('.plan [data-key="Mobilität"]:has-text("510")')
+    click(page, "go", "forecast")
+    late = page.locator('.row:has-text("Kfz-Vormonat")')
+    assert "Überfällig seit 25.11.2026" in late.inner_text()
+    assert "-125 €" in late.inner_text()
 
 
 def regular_limit_demo(folder):

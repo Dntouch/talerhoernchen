@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.27
+
+- Überfällige Beiträge bleiben im Monatsplan des Zeitraums, in dem sie fällig waren. Sie erhöhen das neue Budget auch dann nicht, wenn die Abbuchung beim Monatswechsel oder Gehaltseingang noch fehlt.
+- Die **Kontoprognose** zeigt das ursprüngliche Fälligkeitsdatum. Offene Beträge mindern das verfügbare Geld weiterhin genau einmal. Erkennt die App eine verspätete Abbuchung, zählt sie unter **Plan & Ist** am tatsächlichen Buchungstag.
+
 ## 0.5.26
 
 - Nach dem ersten gespeicherten Monatsplan übernimmt die App das Budget zu Beginn jedes neuen Zeitraums automatisch. **Plan & Ist** berücksichtigt den neuen Plan samt Sparraten. Über **Budget anpassen** kannst du ihn jederzeit ändern. Bereits gespeicherte Pläne bleiben erhalten.

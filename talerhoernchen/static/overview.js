@@ -50,7 +50,7 @@ import {
 } from './core.js'
 import { balanceTile, household } from './balances.js'
 import { budgetName, costNames, historyButton, savingNames } from './budget-history.js'
-import { paydayCard } from './payday.js'
+import { paydayCard, paymentDate } from './payday.js'
 import { goalWarning } from './savings.js'
 import { editBooking, isFixedExpense } from './bookings.js'
 import { shopWatch, watchBanner } from './watches.js'
@@ -86,7 +86,11 @@ function storedCost(key, amount) {
   if (amount === plan[key] - includedRates()[key]) return plan[key]
   return amount < suggestedCost(key) ? amount : amount + d.suggestedRates[key]
 }
-const billStatus = (item) => item.booked ? 'gebucht' : item.overdue ? 'überfällig' : 'offen'
+function billStatus(item) {
+  if (!item.booked) return item.overdue ? 'überfällig' : 'offen'
+  const date = entry(item.entry).date
+  return date === item.date ? 'gebucht' : 'gebucht am ' + short(date)
+}
 const billLabel = (item) => entry(item.entry).shop + ' · ' + short(item.date) + ' · ' + billStatus(item)
 function budgetDates() {
   const { start, end } = d.budgetPeriod
@@ -267,7 +271,7 @@ function dayDetails(point) {
     </div>
     <b>Geplante Buchungen</b>
     ${events.map((e) => h`<div class="dayFlow">${icon(flowIcons[e.kind], 17)}
-      <span class="grow">${e.name}${e.bucket && ' · ' + e.bucket}${e.overdue && ' · überfällig'}</span>
+      <span class="grow">${e.name}${e.bucket && ' · ' + e.bucket}${e.overdue && ' · ' + paymentDate(e)}</span>
       <b class="${e.cents > 0 ? 'plus' : ''}">${e.cents > 0 ? '+' : ''}${euro(e.cents)}</b></div>`)}
     ${!events.length && h`<small>Für diesen Tag sind keine Buchungen geplant.</small>`}
     <div class="dayFlow dayEstimate">${icon(flowIcons.variable, 17)}<span class="grow">Variable Ausgaben (geschätzt)</span><b>${euro(point.variable)}</b></div>`
@@ -728,7 +732,7 @@ pages.forecast = () => {
     ${separate.map((g) => note(g.name + ' am ' + short(g.next) + ' · ' + euro(g.target) + ' vom separaten Konto rechtzeitig bereitstellen. Rücküberweisungen sind nicht eingerechnet.', 'amber'))}
     ${note('Schätzung ab dem zuletzt erfassten Kontostand. Bestätigte Serien und offene externe Sparraten zählen zum Zahlungsdatum. Bis Monatsende rechnen wir mit ' + euro(d.forecast.pace) + ' pro Tag aus den letzten sieben Tagen (ersatzweise Monatsplan), danach mit dem Alltagsbudget. Nur bestätigte Einnahmen werden fortgeschrieben.')}
     <article>${header('Geplante Kontobewegungen', stamp())}
-    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${e.overdue ? 'Überfällig' : long(e.date)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
+    ${events.map((e) => h`<div class="row">${dot(flowIcons[e.kind])}<div class="grow"><b>${e.name}</b><small>${paymentDate(e)} · ${e.bucket || flowNames[e.kind]}</small></div><b>${euro(e.cents)}</b></div>`)}
     ${!events.length && empty('Noch keine bestätigte Zahlung im Zeitraum.')}</article>`
   bindTimeline(points)
 }

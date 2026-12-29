@@ -553,6 +553,7 @@ def payday_choice(data, rows):
 
 
 def schedule(rows, series, start, end, *, estimates=None):
+    """Return cash date, payment and original due date for overdue payments."""
     by_id = {r["id"]: r for r in rows}
     out = []
     for group in series:
@@ -586,12 +587,12 @@ def schedule(rows, series, start, end, *, estimates=None):
         n = distance(due, anchor, period)
         if due < start:
             # One overdue obligation stays visible until reconciled.
-            out.append((start, row, True))
+            out.append((start, row, due))
             n = max(n + 1, distance(start, anchor, period))
             due = occurrence(n)
         while due <= end:
             if due >= start:
-                out.append((due, row, False))
+                out.append((due, row, None))
             n += 1
             due = occurrence(n)
     return sorted(out, key=lambda x: x[0])
@@ -621,7 +622,7 @@ def included_rates(plan, series, rates):
 
 
 def period_bills(data, rows, series, current, end, proposed=None):
-    """Use the forecast schedule for all bills charged on their actual dates."""
+    """Group planned bills by due date and savings commitments by cash date."""
     linked = {g["bill"] for g in data["goals"].values() if g["bill"]}
     for group in series:
         if group["id"] in linked:
@@ -651,15 +652,22 @@ def period_bills(data, rows, series, current, end, proposed=None):
         if target:
             row["billTarget"] = target
         if row["date"] <= today:
-            bills.append((row["date"], row, True, False))
-    for when, row, late in schedule(rows, groups.values(), current, end):
+            day = row["date"]
+            if day > anchor["date"]:
+                # Matching a late debit must not move its plan across a payday.
+                base = date.fromisoformat(anchor["date"])
+                index = distance(date.fromisoformat(day), base, group["period"])
+                day = min(day, shift(base, group["period"], index).isoformat())
+            bills.append((day, row, True, False))
+    for when, row, overdue_since in schedule(rows, groups.values(), current, end):
         if "billCategory" in row:
-            bills.append((when.isoformat(), row, False, late))
+            bills.append(((overdue_since or when).isoformat(), row, False, bool(overdue_since)))
     # Virtual savings use calendar months, including the full cost of a fifth
     # weekly payment. A saved fixed amount already covers part of that cost.
     months = {}
-    for day, row, _, _ in bills:
-        month = day[:7]
+    for day, row, booked, overdue in bills:
+        cash_date = row["date"] if booked else today if overdue else day
+        month = cash_date[:7]
         if month not in months:
             plan = working_plan(data, month, proposed)
             rates = automatic_rates(series, plan["limits"] if plan else DEFAULTS)
@@ -704,8 +712,9 @@ def period_costs(data, bills, period, limits, rates):
         if period["start"] <= day <= end:
             target, extra = bill_assignment(row, limits, rates)
             if extra:
+                shown = row["date"] if booked and row["date"] <= end else day
                 items.append(dict(
-                    date=day, entry=row["id"], key=target, amount=-row["cents"], booked=booked, overdue=late,
+                    date=shown, entry=row["id"], key=target, amount=-row["cents"], booked=booked, overdue=late,
                 ))
     items.sort(key=lambda item: item["date"])
     # Keep full amounts for the schedule and actual debits. A user can plan
@@ -799,19 +808,21 @@ def planned_payments(data, rows, series, goals, current, end, bill_totals, *, es
                 dict(date=day.isoformat(), cents=amount, kind=kind, name=name, overdue=overdue, **details)
             )
 
-    for when, row, late in schedule(rows, series, current, end, estimates=estimates):
-        if row["cents"] > 0 and late:
+    for when, row, overdue_since in schedule(rows, series, current, end, estimates=estimates):
+        if row["cents"] > 0 and overdue_since:
             continue
         details = {}
         if estimates:
             details = dict(suggested=row["status"] == "suggested", incomeType=row.get("incomeType"))
+        if overdue_since:
+            details["overdueSince"] = overdue_since.isoformat()
         kind = "income" if row["cents"] > 0 else "fixed"
         if row.get("periodCost"):
             details["periodCost"] = True
         if row.get("assignedBucket") and (row.get("monthlyCost") or row.get("periodCost")):
             kind = "recurring"
             details["bucket"] = row["assignedBucket"]
-        event(when, row["cents"], kind, row["shop"], late, **details)
+        event(when, row["cents"], kind, row["shop"], bool(overdue_since), **details)
         if row.get("forNextMonth"):
             salaries[when] += row["cents"]
         linked[row["series"]].append((when, -row["cents"]))
@@ -1147,6 +1158,18 @@ def budget_history(data, periods, rows, series, bills, moves, goals, proposed):
     return history
 
 
+def budget_flows(events, start):
+    """Earlier bills still reduce cash, but are outside the current category limits."""
+    flows = Counter()
+    for event in events:
+        if event["kind"] != "recurring":
+            continue
+        if event.get("periodCost") and event.get("overdueSince", event["date"]) < start:
+            continue
+        flows[event["date"]] += event["cents"]
+    return flows
+
+
 def allowance(limits, spending, projection, balance, current, period, payday):
     left = sum(limits.values()) - sum(spending.values())
     if period["offset"]:
@@ -1155,9 +1178,7 @@ def allowance(limits, spending, projection, balance, current, period, payday):
         # No new budget until a salary is actually booked.
         return dict(left=left, days=0)
     events = payday["events"] if payday else projection["events"]
-    pending = -sum(
-        e["cents"] for e in events if e["kind"] == "recurring" and e["date"] <= period["end"]
-    )
+    pending = -sum(cents for day, cents in budget_flows(events, period["start"]).items() if day <= period["end"])
     # Cash already accounts for scheduled debits. Reserve them only on the
     # budget side of the comparison until they are actually booked.
     if payday:
@@ -1232,6 +1253,7 @@ def report(data, rows, series, current, month, budget_offset):
     ends = projection["budgetEnds"] = []
     if active["end"]:
         ends.append(active["end"])
+        charges = budget_flows(projection["events"], active["start"])
         # Include the payday just beyond the chart so the last prorated
         # period has its full limit, even if only one day of it is visible.
         future = future_paydays(rows, salaries, current, shift(current, "month", 14)) if dates else []
@@ -1245,7 +1267,7 @@ def report(data, rows, series, current, month, budget_offset):
                 next_costs = period_costs(data, bills, following, next_limits, automatic_rates(series, next_limits))
                 budget_left = sum(with_bills(next_limits, next_costs).values())
                 ends.append(following["end"])
-            budget_left += point["variable"] + point.get("recurring", 0)
+            budget_left += point["variable"] + charges[point["date"]]
             point["budgetLeft"] = budget_left
     costs = active_costs
     if period["offset"]:

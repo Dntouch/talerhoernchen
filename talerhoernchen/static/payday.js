@@ -12,6 +12,8 @@ function heading() {
 const gap = (p) => 'Am ' + long(p.lowDate) + ' fehlen ' + euro(p.shortfall)
 const stale = () => household().some((a) => a.asof !== d.today)
 const duration = (p) => p.days === 1 ? 'heute' : p.days + ' Tage'
+export const paymentDate = (event) =>
+  event.overdueSince ? 'Überfällig seit ' + long(event.overdueSince) : long(event.date)
 
 actions.paydaySettings = () => {
   const sources = salaries()
@@ -117,7 +119,7 @@ actions.paydayDetails = () => {
         ${p.events.map((e) => {
           const label = labels[e.incomeType]
           const detail = [
-            e.overdue ? 'Überfällig' : long(e.date),
+            paymentDate(e),
             label ? e.name : e.bucket || names[e.kind],
           ]
           if (e.suggested) detail.push('Automatisch erkannt')
