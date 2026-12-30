@@ -365,7 +365,7 @@ function editor(g) {
   const accountOptions = [
     ['', 'Virtuell im Haushaltsbudget'],
     ['external', 'Externes Konto ohne Abruf'],
-    ...namedOptions(d.accounts.filter((a) => a.role !== 'budget')),
+    ...namedOptions(d.accounts.filter((a) => !['budget', 'loan'].includes(a.role))),
   ]
   const bills = d.series
     .filter((s) => s.status === 'confirmed' && (!s.ended || s.id === g.bill) && entry(s.last).cents < 0)

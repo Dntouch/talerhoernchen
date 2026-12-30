@@ -169,7 +169,9 @@ export const roles = [
   ['child', 'Kinderkonto'],
   ['other', 'Nur beobachten'],
   ['reserve', 'Rücklagen'],
+  ['loan', 'Kreditkonto'],
 ]
+export const loanNote = 'Die Restschuld mindert nur das Nettovermögen. Kontostand und verfügbares Geld im Haushalt bleiben unverändert. Erfasse dasselbe Darlehen nur einmal.'
 export const periods = [
   ['week', 'Wöchentlich'],
   ['month', 'Monatlich'],

@@ -111,7 +111,7 @@ Bei einem leeren Monat öffnet **Alle Monate anzeigen** die passenden Buchungen 
 
 Die App erkennt unveränderte Buchungen pro Konto anhand von Buchungstag, Betrag, Zahlungspartner, Verwendungszweck, Gegenkonto und Kundenreferenz. Kommen zwei identische Buchungen in derselben Datei vor, zählen beide. Individuelle Kategorien und Notizen bleiben bei einem erneuten Import erhalten. Geänderte Buchungstexte, Referenzen oder unvollständige Tagesexporte können zu Abweichungen führen.
 
-Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen.
+Bei fehlender eigener IBAN musst du ab dem zweiten Import das Zielkonto auswählen. Ein Konto mit erkannter IBAN bleibt von einem zuvor manuell angelegten Konto getrennt. Wenn beide dasselbe Girokonto darstellen, stelle das manuelle Konto auf **Nur beobachten**, um den Saldo einmal zu berücksichtigen. Ein [Kreditkonto](#kreditkonto-mit-eigenen-umsätzen) ohne IBAN kannst du beim Import ausdrücklich mit der IBAN der Datei verbinden.
 
 ### Unterstützte Dateien
 
@@ -258,7 +258,7 @@ Der Puffer erzeugt keine Buchung und verändert keine Kategorienlimits. Bei beka
 
 Im laufenden Monat steht der **Kontostand** oben in der Übersicht. Er zeigt die Summe der zuletzt erfassten gebuchten Salden der Haushaltskonten. Bei mehreren Haushaltskonten siehst du den ältesten Stichtag, bei fehlendem Datum „Stand unbekannt“. Der Betrag kann von der Bank-App abweichen, etwa durch neue oder vorgemerkte Umsätze. Der Abruf erfolgt nur auf deinen Wunsch.
 
-Öffne **Kontostand**, um jedes Konto samt Quelle, Stichtag und Aktualisierung zu prüfen. Rücklagen, Kinderkonten und beobachtete Konten erscheinen separat. **Alle Konten** addiert auch diese Salden. Verwendest du dieselbe Bankverbindung mehrfach, zählt jedes angelegte Konto mit. Beim Blättern in andere Monate kommst du über **Letzte Kontostände** zu den zuletzt erfassten Werten.
+Öffne **Kontostand**, um jedes Konto samt Quelle, Stichtag und Aktualisierung zu prüfen. Rücklagen, Kinderkonten und beobachtete Konten erscheinen separat. **Alle Konten** addiert auch diese Salden. Bei einem Kreditkonto heißt die Summe **Konten ohne Kredite**. Die Restschuld steht unter **Kredite & Kreditkarten** und mindert das Nettovermögen. Verwendest du dieselbe Bankverbindung mehrfach, zählt jedes angelegte Konto mit. Beim Blättern in andere Monate kommst du über **Letzte Kontostände** zu den zuletzt erfassten Werten.
 
 | Markierung | Saldo-Stichtag |
 | --- | --- |
@@ -285,11 +285,26 @@ Nach **Trotzdem übernehmen** bleibt der Hinweis unter **Übersicht → Kontosta
 
 ## Vermögen, Kredite und Kreditkarten
 
-Tippe auf **Kontostand → Vermögen & Kredite**. Das Nettovermögen ergibt sich aus allen erfassten Kontoständen einschließlich Rücklagen und Kinderkonten abzüglich offener Schulden. Virtuell zurückgelegtes Geld ist im Kontostand enthalten. Tippe im Verlauf auf einen Monat, um die Beträge einzeln zu sehen. Für frühere Monatsenden rechnet Talerhörnchen von den letzten Salden zurück. Fehlende Buchungen können das Ergebnis verzerren. Kredite und Karten zählen ab dem angegebenen Startdatum.
+Tippe auf **Kontostand → Vermögen & Kredite**. Das Nettovermögen ergibt sich aus den Kontoständen einschließlich Rücklagen und Kinderkonten abzüglich offener Schulden. Virtuell zurückgelegtes Geld ist im Kontostand enthalten. Tippe im Verlauf auf einen Monat, um die Beträge einzeln zu sehen. Für frühere Monatsenden rechnet Talerhörnchen von den letzten Salden zurück. Fehlende Buchungen können das Ergebnis verzerren. Über Raten erfasste Kredite und Karten zählen ab dem angegebenen Startdatum.
+
+### Kreditkonto mit eigenen Umsätzen
+
+Zeigt deine Bank für das Darlehen einen eigenen Saldo, Gutschriften und Zinsen, wähle **Einstellungen → Konten → + Konto → Verwendung → Kreditkonto**. Gib die Restschuld vor der ersten Buchung ein. Aus 10.000 € Restschuld macht die App einen Kontosaldo von −10.000 €. Führe das Darlehen nur einmal. Ein zusätzlicher Kredit unter **Vermögen & Kredite → Neu** würde die Restschuld doppelt zählen.
+
+Öffne das Kreditkonto in den Einstellungen oder unter **Kontostand**. Dort siehst du die Restschuld und für jeden Monat die Gutschriften, Zinsen und weiteren Belastungen. Tippe auf einen Monat für die einzelnen Buchungen.
+
+- **Manuell** kannst du über **Buchung erfassen** die Gutschrift der Rate und die Zinsbelastung getrennt eingeben. Bei 350 € Gutschrift und 50 € Zinsen sinkt die Restschuld von 10.000 € auf 9.700 €. Wird eine Belastung nicht als Zins erkannt, wähle in der Buchung die Kategorie **Zinsen**.
+- Über **CSV importieren** kannst du eine passende Umsatzliste in Euro übernehmen. Prüfe die IBAN und den gebuchten Saldo mit Vorzeichen. Bei 9.700 € Restschuld lautet er −9.700 €. Der Saldo enthält die Buchungen bereits. Bei einem ersten Import mit eigener IBAN kannst du ein manuell angelegtes Kreditkonto als Ziel wählen. Prüfe Überschneidungen mit manuellen Einträgen. Nach der Verknüpfung pflegst du das Konto per Import. Auch beim Anlegen direkt aus einer CSV kannst du in der Vorschau **Kreditkonto** wählen.
+
+Der Saldo und die Umsätze des Kreditkontos bleiben außerhalb des Haushaltsbudgets, des verfügbaren Geldes und der Kontoprognose. Für den Haushalt zählt die Abbuchung auf dem Girokonto.
 
 ### Kreditrate zuordnen
 
-Für das Monatsbudget genügt die volle Rate als Fixkosten. Möchtest du auch die Restschuld verfolgen, öffne unter **Umsätze** eine Abbuchung und wähle **Kredit oder Karte zuordnen**.
+Öffne unter **Umsätze** die Abbuchung auf dem Girokonto und wähle **Kredit oder Karte zuordnen**.
+
+**Mit Kreditkonto** wählst du den Eintrag mit dem Zusatz **Kreditkonto**. Die Abbuchung erscheint dort unter **Zugeordnete Raten vom Girokonto**. Die Zuordnung erzeugt keine Gutschrift und ändert den Kreditsaldo nicht. Du kannst weitere Abbuchungen automatisch zuordnen lassen. Die Restschuld richtet sich ausschließlich nach dem Kreditkonto.
+
+**Ohne eigenen Kontoauszug** kannst du die Restschuld aus den Raten berechnen lassen.
 
 1. Wähle einen bestehenden Kredit oder lege ihn an. Gib die Restschuld **vor der ersten zugeordneten Rate** an. Du kannst auch mitten in der Laufzeit beginnen.
 2. Gib nach Wunsch den jährlichen Sollzins an. Bei festen Monatsraten schätzt Talerhörnchen den Zinsanteil aus der jeweiligen Restschuld mal Sollzins geteilt durch zwölf. Bei 10.000 € und 6 % sind es zuerst 50 €. Von 350 € Rate tilgst du damit 300 €. Im Folgemonat sind es 48,50 € Zinsen und 301,50 € Tilgung.
@@ -631,6 +646,10 @@ Bei mehreren Haushaltskonten zeigt **Kontoprognose → Einzelkonten** den Tiefst
 ### Sparvorschläge
 
 In der aktuellen **Übersicht** siehst du **Sparvorschläge**, sobald mindestens eine Idee zu deinen Daten passt. Du kannst sie für den laufenden Budgetzeitraum ausblenden. Unter **Sparen → Sparvorschläge** erreichst du sie weiterhin. Die Auswertung läuft lokal und ändert weder Limits noch Sparraten.
+
+Mit **Zurückstellen** pausierst du einen einzelnen Vorschlag für **1, 3 oder 6 Monate**. Bei regelmäßigen Kosten gilt die Pause nur für die gewählte Serie. Bei Alltagsausgaben und Restbudget gilt sie nur für den jeweiligen Hinweis zur gewählten Kategorie. Ab dem angezeigten Datum prüft Talerhörnchen wieder, ob der Vorschlag noch passt. Preisänderungen und Kündigungserinnerungen bleiben aktiv.
+
+Unter **Sparen → Sparvorschläge → Zurückgestellt** kannst du jede Pause vorzeitig beenden. Das geht auch, wenn du alle Vorschläge zurückgestellt hast.
 
 - **Alltagsausgaben vergleichen** wertet einzelne Ausgaben für Freizeit, Digitales, Gastronomie und Einkäufe aus. Wenn du in beiden letzten abgeschlossenen Monaten jeweils mindestens 5 € und 10 % über dem Schnitt der beiden vorherigen Monate lagst, siehst du die Kategorie mit der größten Differenz. Bei einem Anstieg von durchschnittlich 70 € auf 100 € könntest du beim früheren Schnitt 30 € im Monat einsparen. Tippe zum Prüfen auf **Buchungen ansehen**. Markierte Sonderausgaben und regelmäßige Zahlungen bleiben außen vor.
 - **Regelmäßige Kosten prüfen** zeigt bis zu drei bestätigte Serien aus Freizeit und Digitales mit mindestens zwei Buchungen. Die Jahreskosten beruhen auf der letzten Rate. Ob du ein Abo noch nutzt, entscheidest du selbst. Tippe auf den Anbieter, um eine Kündigungserinnerung anzulegen. Verträge mit einer offenen Preisänderung, einer Erinnerung oder einem geplanten Ende werden übersprungen.

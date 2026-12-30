@@ -11,7 +11,7 @@ import income
 import ledger
 import reconciliation
 from banks import BANKS
-from merchants import decorate, label, number
+from merchants import interest_label, label, number
 
 MAX_BYTES = 4 * 1024 * 1024
 MAX_ROWS = 10000
@@ -58,6 +58,7 @@ class Statement:
     iban: str = ""
     owner: str = ""
     savings: bool = False
+    loan: bool = False
     balance: int | None = None
     asof: str = ""
     pending: int = 0
@@ -65,6 +66,8 @@ class Statement:
 
     @property
     def title(self):
+        if self.loan:
+            return BANKS[self.bank].name + "-Kreditkonto"
         return BANKS[self.bank].name + ("-Tagesgeld" if self.savings else "-Girokonto")
 
     def own_account(self, value):
@@ -86,6 +89,8 @@ class Statement:
         first = column(cells[0])
         if "tagesgeld" in text.casefold():
             self.savings = True
+        if re.search(r"\b(?:kreditkonto|privatkredit|(?:privat)?darlehe?n(?:skonto)?)\b", text, re.I):
+            self.loan = True
         if match := IBAN.search(text):
             iban = re.sub(r"\s+", "", match.group()).upper()
             if self.iban and self.iban != iban:
@@ -228,9 +233,8 @@ def read_row(statement, mapping, row, current):
     purpose = get("purpose") if "purpose" in mapping else get("text")
     # The bank may put SALA only in the transaction type or a separate booking text.
     # Keep the original purpose intact for duplicate matching with earlier imports.
-    salary_hint = amount > 0 and income.salary_label(
-        get("kind") + " " + (get("text") if "purpose" in mapping else "")
-    )
+    detail = get("kind") + " " + (get("text") if "purpose" in mapping else "")
+    salary_hint = amount > 0 and income.salary_label(detail)
     name = get("sender" if amount > 0 else "receiver") or get("partner")
     if statement.bank == "comdirect" and not name:
         match = re.search(
@@ -253,11 +257,12 @@ def read_row(statement, mapping, row, current):
             "csv|" + peer + "|" + reference,
             peer,
             salary_hint,
+            amount < 0 and interest_label(detail),
         )
     )
 
 
-def parse(raw, current, bank="dkb"):
+def parse(raw, current, bank="dkb", *, loan=False):
     if bank not in BANKS:
         raise ValueError("Unbekanntes Bankprofil.")
     if not raw or len(raw) > MAX_BYTES:
@@ -295,15 +300,16 @@ def parse(raw, current, bank="dkb"):
             continue
         if "purpose" not in mapping and "text" not in mapping:
             continue
+        statement = Statement(bank=bank)
+        for meta in preamble:
+            statement.metadata(meta)
         if (
             "partner" not in mapping
             and not {"sender", "receiver"} <= mapping.keys()
             and not (bank in ("comdirect", "commerzbank", "consors") and "text" in mapping)
+            and not (loan or statement.loan)
         ):
             continue
-        statement = Statement(bank=bank)
-        for meta in preamble:
-            statement.metadata(meta)
         width = len(row)
         while width and not row[width - 1].strip():
             width -= 1
@@ -336,25 +342,25 @@ class Preview:
     """One-use preview scoped to the current session and invalidated by every write."""
 
     def __init__(self, data, raw, target, current, bank="dkb"):
-        statement = parse(raw, current, bank)
+        accounts = data["accounts"]
+        selected = accounts.get(target)
+        statement = parse(raw, current, bank, loan=bool(selected and selected["role"] == "loan"))
         self.token = secrets.token_urlsafe(24)
         self.current = current.isoformat()
         self.statement = statement
-        accounts = data["accounts"]
-        existing = next(
-            (a for a in accounts.values() if a["iban"] and a["iban"] == statement.iban), None
-        )
+        existing = ledger.account_by_iban(data, statement.iban)
         if target == "new":
             if existing:
                 raise ValueError(
                     "Für diese IBAN gibt es bereits ein Konto. Bitte automatische Zuordnung wählen."
                 )
         elif target:
-            selected = accounts.get(target)
-            if not selected or (statement.iban and existing != selected):
+            if not selected or (statement.iban and existing != selected and selected["role"] != "loan"):
                 raise ValueError(
                     "Das gewählte Konto passt nicht zur CSV-IBAN. Bitte automatische Zuordnung wählen."
                 )
+            if statement.iban and existing != selected:
+                ledger.unbound_loan(data, target, statement.iban)
             existing = selected
         elif not statement.iban and accounts:
             raise ValueError(
@@ -371,11 +377,12 @@ class Preview:
                 raise ValueError("Das Bankprofil passt nicht zum Zielkonto.")
             key = existing["id"]
             self.data["accounts"][key] = existing.copy()
+            if statement.iban:
+                self.data["accounts"][key]["iban"] = statement.iban
         else:
             title = statement.title + (" ·· " + statement.iban[-4:] if statement.iban else "")
-            key = ledger.add_account(
-                self.data, title, "reserve" if "Tagesgeld" in title else "budget", 0, statement.iban
-            )
+            role = "loan" if statement.loan else "reserve" if statement.savings else "budget"
+            key = ledger.add_account(self.data, title, role, 0, statement.iban)
         self.account = self.data["accounts"][key]
         self.account["bank"] = bank
         self.added = []
@@ -408,11 +415,10 @@ class Preview:
     def summary(self):
         s = self.statement
         days = [r[0] for r in s.rows]
-        rules = sorted(self.data["rules"].values(), key=lambda rule: rule["priority"], reverse=True)
-        own = {a["iban"] for a in self.data["accounts"].values() if a["iban"]}
+        describe = ledger.merchant_lookup(self.data)
         sample = []
         for r in sorted(self.added, key=lambda r: r["date"], reverse=True)[:5]:
-            classified = decorate(r, [rule for rule in rules if r["seq"] > rule["after"]], own)
+            classified = describe(r)
             sample.append(
                 {key: classified[key] for key in ("date", "shop", "category", "note", "cents", "logo")}
             )
@@ -422,6 +428,7 @@ class Preview:
             existing=bool(self.existing),
             account=self.account["name"],
             role=self.account["role"],
+            linkIban=bool(s.iban and self.existing and not self.existing["iban"]),
             suffix=s.iban[-4:],
             asof=s.asof,
             balance=s.balance,

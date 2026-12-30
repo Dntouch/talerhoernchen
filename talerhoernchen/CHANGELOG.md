@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.43
+
+- Unter **Einstellungen → Konten → + Konto** kannst du ein **Kreditkonto** mit eigenem Saldo anlegen. Erfasse Gutschriften und Zinsen von Hand oder importiere die Umsätze per CSV. Die Monatsübersicht zeigt die Saldoänderung. Die Restschuld mindert das Nettovermögen. Haushaltskontostand, verfügbares Geld und Kontoprognose bleiben davon unberührt.
+- Ordne die Abbuchung auf dem Girokonto einem **Kredit** oder einem **Kreditkonto** zu. Auf Wunsch erkennt die App weitere Raten automatisch. Beim Kreditkonto zählt die Rate einmal im Haushalt. Für die Restschuld gilt der Kontosaldo, damit die Tilgung beim Import nicht doppelt zählt.
+- Einzelne **Sparvorschläge** kannst du für einen, drei oder sechs Monate zurückstellen und unter **Sparen → Sparvorschläge → Zurückgestellt** jederzeit wieder aktivieren.
+
 ## 0.5.42
 
 - Der **Monatsrückblick** in der Übersicht zeigt dir, wie viel auf den Haushaltskonten geblieben ist und wie viel du auf Sparkonten überwiesen hast. Mit dem **Sicherheitspuffer** legst du fest, welcher Betrag auf den Haushaltskonten bleiben soll. Vor dem Speichern siehst du die Auswirkung auf dein Tagesbudget.

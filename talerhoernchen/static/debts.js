@@ -1,10 +1,12 @@
 import {
   $, actions, bar, btn, cash, categoryOptions, cents, check, confirmAction, d, entry, euro,
-  field, form, h, header, icon, inputAmount, long, namedOptions, note, save, select, show, submit,
+  field, form, h, header, icon, info, inputAmount, long, monthName, namedOptions, note, save, select, show, submit, sum,
 } from './core.js'
-import { household } from './balances.js'
+import { checkStatus, reviewButton } from './reconciliation.js'
+import { balanceStatus, household, loanAccounts, loanRow } from './balances.js'
 
 const find = (id) => d.debts.find((item) => item.id === id)
+export const paymentTarget = (id) => find(id) || d.accounts.find((a) => a.role === 'loan' && a.id === id)
 const types = [['loan', 'Kredit'], ['card', 'Kreditkarte']]
 const rateValue = (value) => {
   const text = value.trim().replace(',', '.')
@@ -18,12 +20,81 @@ const remaining = (debt) => debt.remaining < 0 ? euro(-debt.remaining) + ' Gutha
   : (debt.activity.some((v) => v.estimated) ? 'ca. ' : '') + euro(debt.remaining) + ' offen'
 
 actions.debtList = () => {
+  const loans = loanAccounts()
   $('#debts').innerHTML = h`${header('Kredite & Kreditkarten', btn('newDebt', h`${icon('plus', 16)} Neu`, 'secondary'))}
-    ${!d.debts.length && note('Lege eine Restschuld an. Öffne anschließend eine Abbuchung unter „Umsätze“, um die Zahlung zuzuordnen.')}
+    ${!loans.length && !d.debts.length && note('Für ein Darlehen mit eigenen Umsätzen wähle unter „Einstellungen“ ein Kreditkonto. Ohne eigenen Kontoauszug kannst du hier die Restschuld über die Raten verfolgen.')}
+    ${loans.map(loanRow)}
     ${d.debts.map((debt) => btn('debtDetails', h`
       ${icon(debt.kind === 'card' ? 'credit-card' : 'landmark')}
       <span class="grow"><b>${debt.name}</b><small>${remaining(debt)}</small>
         ${debt.kind === 'loan' && bar(debt.repaid, debt.opening)}</span>${icon('chevron-right', 16)}`, 'row', debt.id))}`
+}
+
+function loanMonths(id) {
+  const months = new Map()
+  for (const row of d.entries) {
+    if (row.account !== id) continue
+    const month = row.date.slice(0, 7)
+    if (!months.has(month)) months.set(month, [])
+    months.get(month).push(row)
+  }
+  if (!months.size) return note('Erfasse Gutschriften und Zinsen einzeln oder importiere die Umsätze des Kreditkontos.')
+  return h`<div>${[...months].map(([month, rows]) => {
+    const credits = sum(rows, (r) => Math.max(0, r.cents))
+    const interest = sum(rows, (r) => r.category === 'Zinsen' ? Math.min(0, r.cents) : 0)
+    const change = sum(rows, (r) => r.cents)
+    const other = change - credits - interest
+    return btn('loanMonth', h`<span class="grow">
+      <span class="spread wrap"><b>${monthName(month)}</b><b>${change > 0 ? '+' : ''}${euro(change)}</b></span>
+      <small>Gutschriften ${euro(credits)} · Zinsen ${euro(Math.abs(interest))}${other < 0 && ' · Weitere Belastungen ' + euro(-other)}</small>
+    </span>${icon('chevron-right', 16)}`, 'row', id + ':' + month)
+  })}</div>`
+}
+
+actions.loanMonth = (key) => {
+  const [id, month] = key.split(':')
+  const rows = d.entries.filter((r) => r.account === id && r.date.startsWith(month))
+  actions.matches(rows, monthName(month), btn('loanDetails', 'Zurück zum Kreditkonto', 'textbtn', id))
+}
+
+function ruleInfo({ id, rule }) {
+  if (!rule) return ''
+  return h`<div class="callout">
+    <b>Automatische Zuordnung</b><small>${rule.payee} · ${d.accounts.find((a) => a.id === rule.account).name}
+      ${rule.contains && ' · ' + rule.contains}
+    </small>
+    ${btn('stopDebtRule', 'Automatik beenden', 'textbtn', id)}</div>`
+}
+
+actions.loanDetails = (id) => {
+  const a = d.accounts.find((item) => item.id === id)
+  const payments = d.entries.filter((r) => r.debt === id)
+  show(a.name, h`<div class="stack">
+    <article class="hero"><b>${a.balance > 0 ? 'Guthaben' : 'Restschuld'}</b>
+      <strong class="big">${euro(Math.abs(a.balance))}</strong>
+      <small>Kreditkonto · Außerhalb des Haushaltsbudgets</small>
+    </article>
+    <div>${balanceStatus(a)}${checkStatus(a)}${reviewButton(a)}</div>
+    <div class="line wrap">
+      ${!a.iban && btn('newBooking', 'Buchung erfassen', 'secondary', id)}
+      ${!info.demo && btn('csv', 'CSV importieren', 'secondary', id)}
+      ${info.fints && btn('bankSync', 'Per FinTS abrufen', 'secondary')}
+      ${btn('account', 'Konto bearbeiten', 'textbtn', id)}
+    </div>
+    <div><b>Saldoänderung pro Monat</b>
+      <small>Gutschriften verringern die Restschuld. Zinsen und andere Belastungen erhöhen sie.</small>
+      ${loanMonths(id)}
+    </div>
+    ${ruleInfo(a)}
+    <div><b>Zugeordnete Raten vom Girokonto</b>
+      <small>${payments.length ? 'Diese Zuordnungen ändern die Restschuld nicht.' :
+        'Öffne unter „Umsätze“ eine Abbuchung und wähle „Kredit oder Karte zuordnen“.'}</small>
+      ${payments.map((r) => btn('debtPayment', h`<span class="grow"><b>${r.shop}</b>
+        <small>${long(r.date)} · ${d.accounts.find((account) => account.id === r.account).name}
+          ${r.autoDebt && ' · Automatisch zugeordnet'}</small>
+        </span><b>${euro(r.cents)}</b>${icon('chevron-right', 16)}`, 'row', r.id))}
+    </div>
+  </div>`)
 }
 
 actions.debtDetails = (id) => {
@@ -40,11 +111,7 @@ actions.debtDetails = (id) => {
       <small>Die Prognose rechnet am nächsten ${debt.day}. mit dem vollen offenen Betrag. Ordne die Abbuchung unter „Umsätze“ als Abrechnung zu. Sie senkt den offenen Betrag und zählt als Umbuchung.</small>`}
     ${debt.pending > 0 && note('Noch zu prüfen · ' + debt.pending + ' Zahlung(en) ohne Tilgung. Tippe auf die Rate und trage den Zinsanteil ein.', 'amber')}
     ${!card && debt.rateMilli != null && note('Schätzung mit ' + (debt.rateMilli / 1000).toLocaleString('de-DE') + ' % Sollzins pro Jahr. Tippe auf eine Rate, um die Bankabrechnung zu übernehmen.')}
-    ${debt.rule && h`<div class="callout">
-      <b>Automatische Zuordnung</b><small>${debt.rule.payee} · ${d.accounts.find((a) => a.id === debt.rule.account).name}
-        ${debt.rule.contains && ' · ' + debt.rule.contains}
-        </small>
-      ${btn('stopDebtRule', 'Automatik beenden', 'textbtn', id)}</div>`}
+    ${ruleInfo(debt)}
     <div><b>Bewegungen</b>
       ${!debt.activity.length && h`<small>Öffne eine Abbuchung unter „Umsätze“ und wähle „Kredit oder Karte zuordnen“.</small>`}
       ${[...debt.activity].reverse().map((item) => {
@@ -67,12 +134,13 @@ actions.deleteDebt = (id) => confirmAction('Eintrag und Zuordnungen löschen? Di
 
 function paymentFields(row) {
   return h`<div class="costSummary"><div class="spread wrap"><b>${row.shop}</b><b>${euro(-row.cents)}</b></div>
-    <small>${long(row.date)} · ${row.purpose}</small></div>
+    <small>${long(row.date)}${row.purpose && ' · ' + row.purpose}</small></div>
     <div id="interest">
       ${field('interest', 'Zinsen und Gebühren dieser Rate in €', row.interest == null ? '' : String(row.interest / 100).replace('.', ','), 'text', h`inputmode="decimal" maxlength="15" placeholder="Automatisch schätzen"`)}
       <small id="principal"></small>
     </div>
     <small id="settlement" hidden>Die Abrechnung zählt als Umbuchung. Erfasse die einzelnen Kartenkäufe bei der Kreditkarte.</small>
+    <small id="loanReference" hidden>Die Rate zählt einmal auf dem Girokonto. Die Restschuld ergibt sich aus dem Saldo des Kreditkontos. Dort erfasst oder importierst du Gutschriften und Zinsen.</small>
     ${check('automatic', 'Weitere Abbuchungen automatisch zuordnen')}
     <div id="paymentRule" hidden>
       ${field('contains', 'Verwendungszweck enthält (optional)', '', 'text', h`maxlength="160" placeholder="z. B. Vertragsnummer"`)}
@@ -81,13 +149,14 @@ function paymentFields(row) {
 }
 function bindPayment(f, row, kind) {
   const update = () => {
-    const card = kind() === 'card'
-    $('#interest').hidden = f.elements.interest.disabled = card
-    $('#settlement').hidden = !card
+    const type = kind()
+    $('#interest').hidden = f.elements.interest.disabled = type !== 'loan'
+    $('#settlement').hidden = type !== 'card'
+    $('#loanReference').hidden = type !== 'account'
     $('#paymentRule').hidden = !f.elements.automatic.checked
+    if (type !== 'loan') return
     const debt = f.elements.debt ? find(f.elements.debt.value) : null
     const input = f.elements.interest
-    if (card) return
     const automatic = !input.value.trim()
     let interest = inputAmount(input)
     if (automatic) {
@@ -115,17 +184,21 @@ const params = (v, row) => ({
 })
 actions.debtPayment = (key) => {
   const row = entry(key)
-  const choices = d.debts.filter((debt) => debt.start <= row.date && (!debt.account || debt.account === row.account))
+  const choices = [
+    ...d.debts.filter((debt) => debt.start <= row.date && (!debt.account || debt.account === row.account))
+      .map((debt) => ({ id: debt.id, name: debt.name + (debt.kind === 'card' ? ' · Kreditkarte' : ' · Kredit') })),
+    ...loanAccounts().map((a) => ({ id: a.id, name: a.name + ' · Kreditkonto' })),
+  ]
   if (!choices.length) return editor(null, row)
   show('Zahlung zuordnen', h`<form id="debtPayment" class="stack">
-    ${select('debt', 'Kredit oder Kreditkarte', namedOptions(choices), row.debt)}
+    ${select('debt', 'Kredit, Kreditkonto oder Kreditkarte', namedOptions(choices), row.debt)}
     ${paymentFields(row)}
     ${submit('Zuordnung speichern')}
     ${row.debt && btn('unlinkDebt', 'Zuordnung aufheben', 'textbtn', key)}
     ${btn('newDebt', 'Neuen Kredit oder Karte anlegen', 'textbtn', key)}
   </form>`)
   const f = form('debtPayment', (v) => save('debt-link', {id: v.debt, ...params(v, row)}, 'Zugeordnet'))
-  bindPayment(f, row, () => find(f.elements.debt.value).kind)
+  bindPayment(f, row, () => paymentTarget(f.elements.debt.value).kind || 'account')
 }
 actions.unlinkDebt = (booking) => save('debt-link', { booking, id: '' }, 'Zuordnung aufgehoben')
 actions.editDebt = (id) => editor(find(id))
@@ -137,6 +210,7 @@ function editor(debt, row) {
     ${field('start', 'Erfassen ab', debt?.start || row?.date || d.today, 'date', bounds())}
     ${cash('opening', 'Offener Betrag vor der ersten Zahlung in €', debt?.opening)}
     <div id="loanFields">
+      ${!debt && loanAccounts().length > 0 && note('Ist das Darlehen schon als Kreditkonto erfasst? Ein weiterer Eintrag würde die Schuld doppelt zählen.', 'amber')}
       ${field('rateMilli', 'Sollzins pro Jahr in % (optional)', debt?.rateMilli == null ? '' : String(debt.rateMilli / 1000).replace('.', ','), 'text', h`inputmode="decimal" placeholder="z. B. 3,75"`)}
       <small>Für Monatsraten schätzen wir die Zinsen aus der jeweiligen Restschuld. Gilt für alle Raten ohne eigenen Zinsbetrag.</small>
     </div>

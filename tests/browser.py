@@ -20,7 +20,7 @@ import demo
 import ledger
 import reconciliation
 from merchants import CATEGORIES, LOGOS
-from test_dkb_csv import ORIGINAL, BUY, INCOME, NOW
+from test_dkb_csv import ORIGINAL, BUY, INCOME, LOAN, NOW
 from test_saving_tips import household as tip_household
 import test_ha_calendar as ha_fixture
 from test_vault import legacy, OLD, NEW
@@ -2670,6 +2670,110 @@ def test_watches(page, url):
     click(page, "close")
 
 
+def test_loan_account(page, url):
+    page.goto(url + "loan/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    for field in ("password", "again"):
+        page.fill("#unlock [name=" + field + "]", "Kreditkonto Beispieltresor 2026")
+    page.click("#unlock button[type=submit]")
+    click(page, "account")
+    page.fill("#account [name=balance]", "2000")
+    page.click("#account button[type=submit]")
+    page.wait_for_selector('[data-act=step][data-key="4"]')
+    click(page, "exitSetup")
+    page.wait_for_selector(".balanceTile")
+    metrics = page.locator(".metrics strong").all_text_contents()
+    assert "2.000" in metrics[0]
+    click(page, "go", "settings")
+    click(page, "account", "")
+    page.select_option("#account [name=role]", label="Kreditkonto")
+    assert "Restschuld" in page.locator("#account").inner_text()
+    page.fill("#account [name=balance]", "10.000")
+    page.click("#account button[type=submit]")
+    loan = page.locator("#main [data-act=loanDetails]")
+    loan.wait_for()
+    assert "-10.000" in loan.inner_text()
+    loan.click()
+    for text, direction, amount in (("Rate", "in", "350"), ("Sollzinsen", "out", "50")):
+        page.click("#dialog [data-act=newBooking]")
+        assert page.locator("#new [name=account] option:checked").inner_text() == "Privatdarlehen"
+        page.fill("#new [name=name]", text)
+        page.select_option("#new [name=direction]", direction)
+        page.fill("#new [name=amount]", amount)
+        page.click("#new button[type=submit]")
+        page.wait_for_selector("#dialog [data-act=loanMonth]")
+    assert "9.700" in page.locator("#dialog .hero").inner_text()
+    month = page.locator("#dialog [data-act=loanMonth]").inner_text()
+    assert "Gutschriften 350" in month and "Zinsen 50" in month and "+300" in month
+    for width in (320, 390, 1050):
+        page.set_viewport_size({"width": width, "height": 844})
+        capture(page, f"loan-account-{width}")
+        assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    click(page, "loanMonth")
+    assert page.locator("#dialog .booking").count() == 2
+    page.click("#dialog [data-act=loanDetails]")
+    page.click("#dialog [data-act=csv]")
+    assert page.locator("#csvFile [name=target]").input_value() == loan.get_attribute("data-key")
+    page.set_input_files("#csvFile [type=file]", {"name": "darlehen.csv", "mimeType": "text/csv",
+        "buffer": LOAN.replace(b"24.12.", b"24.11.").replace(b"9.700", b"9.400")})
+    page.click("#csvFile button[type=submit]")
+    page.wait_for_selector("#loanHint")
+    assert "verbunden" in page.locator("#csvReview").inner_text()
+    page.select_option("#csvReview [name=mode]", "file")
+    page.click("#csvReview button[type=submit]")
+    page.wait_for_selector("#bookings")
+    assert page.locator("#bookings .booking").count() == 4
+    page.select_option("[name=type]", "income")
+    assert not page.locator("#bookings .booking").count()
+    page.select_option("[name=type]", "")
+    click(page, "go", "home")
+    assert page.locator(".metrics strong").all_text_contents() == metrics
+    click(page, "balances")
+    assert "2.000" in page.locator(".balanceList .totalAll").first.inner_text()
+    assert "-7.400" in page.locator(".balanceList .negative:has-text('Nettovermögen')").inner_text()
+    click(page, "close")
+    click(page, "go", "settings")
+    click(page, "go", "wealth")
+    page.click("#debts [data-act=loanDetails]")
+    assert page.locator("#dialog [data-act=loanMonth]").count() == 2
+    assert "9.400" in page.locator("#dialog .hero").inner_text()
+    click(page, "close")
+    click(page, "newDebt")
+    page.fill("#debt [name=name]", "Autokredit")
+    page.fill("#debt [name=opening]", "10000")
+    page.click("#debt [type=submit]")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "go", "entries")
+    click(page, "newBooking")
+    page.fill("#new [name=name]", "Testbank")
+    page.fill("#new [name=amount]", "350")
+    page.click("#new [type=submit]")
+    page.locator("#bookings .booking").filter(has_text="Testbank").click()
+    click(page, "debtPayment")
+    target = page.locator("#debtPayment [name=debt]")
+    target.select_option(label="Autokredit · Kredit")
+    assert page.locator("#interest").is_visible()
+    target.select_option(label="Privatdarlehen · Kreditkonto")
+    assert not page.locator("#interest").is_visible()
+    assert page.locator("#loanReference").is_visible()
+    page.check("#debtPayment [name=automatic]")
+    capture(page, "loan-link")
+    page.click("#debtPayment [type=submit]")
+    page.wait_for_selector("#bookings .booking:has-text('Privatdarlehen')")
+    click(page, "go", "home")
+    assert "1.650" in page.locator(".balanceTile").inner_text()
+    click(page, "balances")
+    page.click("#dialog [data-act=loanDetails]")
+    assert "9.400" in page.locator("#dialog .hero").inner_text()
+    assert page.locator("#dialog [data-act=stopDebtRule]").is_visible()
+    assert "350" in page.locator("#dialog [data-act=debtPayment]").inner_text()
+    click(page, "debtPayment")
+    assert "Kreditkonto" in target.locator("option:checked").inner_text()
+    click(page, "unlinkDebt")
+    page.wait_for_selector("#dialog", state="hidden")
+    click(page, "lock")
+
+
 def test_csv(page, url):
     page.goto(url + "csv/")
     page.set_viewport_size({"width": 390, "height": 844})
@@ -3050,6 +3154,15 @@ def test_bank_steps(page, url, bundled=False):
     page.goto(url + "csv/")
     page.fill("#unlock [name=password]", "CSV Test mit Umlauten äöü")
     page.click("#unlock button[type=submit]")
+    selection = "budget"
+    if bundled:
+        click(page, "go", "settings")
+        click(page, "account", "")
+        page.select_option("#account [name=role]", "loan")
+        page.fill("#account [name=balance]", "5000")
+        page.click("#account [type=submit]")
+        selection = "loan:" + page.locator("#main [data-act=loanDetails]").get_attribute("data-key")
+        click(page, "go", "home")
     click(page, "sync")
     click(page, "bankSync")
     page.fill("#sync [name=pin]", "test")
@@ -3071,7 +3184,7 @@ def test_bank_steps(page, url, bundled=False):
     page.fill("#bankStep [name=tan]", "123456")
     assert "<b>Testfreigabe</b>" in page.locator("#bankStep").inner_text()
     page.click("#bankStep button[type=submit]")
-    page.select_option("#selectAccounts select", "budget")
+    page.select_option("#selectAccounts select", selection)
     page.click("#selectAccounts button[type=submit]")
     if bundled:
         page.wait_for_selector("#bankCheck .balanceCheck > b:has-text('50 € Differenz')")
@@ -3082,7 +3195,7 @@ def test_bank_steps(page, url, bundled=False):
         assert "product" not in replies[0]
     else:
         assert replies[0]["product"] == "manual-test"
-    assert replies[1:4] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": "budget"}}]
+    assert replies[1:4] == [{"method": "901"}, {"tan": "123456"}, {"selected": {"DEMO1234": selection}}]
     assert replies[4:] == ([{"token": "abc", "accept": True}] if bundled else [])
     click(page, "lock")
 
@@ -3189,6 +3302,47 @@ def test_saving_tips(page, url):
         page.set_viewport_size({"width": width, "height": 850})
         capture(page, f"saving-tips-{width}")
         assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.set_viewport_size({"width": 390, "height": 844})
+    tips.locator(".tipContract:has-text('Netflix') [data-act=pauseTip]").click()
+    assert "Netflix" in page.locator("#tipPause").inner_text()
+    assert page.locator("#tipPause [data-act=setTipPause]").count() == 3
+    capture(page, "tip-pause")
+    click(page, "setTipPause", "2027-03-27")
+    page.wait_for_selector("#pausedTips:has-text('Zurückgestellt (1)')")
+    assert tips.locator(".tipContract").count() == 1
+    assert "Spotify" in tips.inner_text() and "143,88 € im Jahr" in tips.inner_text()
+    page.reload()
+    page.wait_for_selector(".tipButton")
+    click(page, "savingTips")
+    page.click("#pausedTips summary")
+    assert "27.3.2027" in page.locator("#pausedTips").inner_text()
+    capture(page, "paused-tips")
+    click(page, "resumeTip")
+    page.wait_for_selector("#pausedTips", state="detached")
+    assert tips.locator(".tipContract").count() == 2
+    click(page, "pauseTip", "trend:Gastronomie")
+    page.click("#tipPause [data-act=savingTips]")
+    assert not page.locator("#pausedTips").count()
+    # Even without a dashboard button every pause can be reached from Savings.
+    page.set_viewport_size({"width": 320, "height": 850})
+    for count in range(1, 5):
+        tips.locator("[data-act=pauseTip]").first.click()
+        click(page, "setTipPause", "2027-01-27")
+        page.wait_for_selector(f"#pausedTips:has-text('Zurückgestellt ({count})')")
+    assert not tips.locator(".savingTip").count() and not page.locator(".tipButton").count()
+    click(page, "close")
+    click(page, "go", "saving")
+    click(page, "savingTips")
+    assert page.locator("#pausedTips").evaluate("el => el.open")
+    capture(page, "all-tips-paused")
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    for count in (3, 2, 1, 0):
+        click(page, "resumeTip")
+        page.locator("#pausedTips [data-act=resumeTip]").nth(count).wait_for(state="detached")
+    assert tips.locator(".savingTip").count() == 3
+    click(page, "close")
+    click(page, "go", "home")
+    click(page, "savingTips")
     click(page, "tipBookings")
     assert page.locator("#dialog .booking").count() == 4
     page.locator("#dialog [data-act=savingTips]").click()
@@ -3489,6 +3643,8 @@ if __name__ == "__main__":
     ):
         csv_root = Path(folder) / "csv"
         csv_root.mkdir()
+        loan_root = Path(folder) / "loan"
+        loan_root.mkdir()
         history_root = Path(folder) / "history"
         history_root.mkdir()
         old_root = Path(folder) / "legacy"
@@ -3538,6 +3694,7 @@ if __name__ == "__main__":
                 "/payees": payee_demo(folder),
                 "/offline": create_app(folder, False, True),
                 "/csv": create_app(csv_root, False, True),
+                "/loan": create_app(loan_root, False, True),
                 "/history": create_app(history_root, False, True),
                 "/legacy": ingress,
             },
@@ -3594,6 +3751,7 @@ if __name__ == "__main__":
             test_assignment_purpose(page, url)
             test_notes_and_categories(page, url)
             test_offline(page, url)
+            test_loan_account(page, url)
             test_csv_history(page, url)
             test_csv(page, url)
             test_security(page, url)

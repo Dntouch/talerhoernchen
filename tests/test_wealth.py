@@ -33,6 +33,82 @@ class WealthTests(unittest.TestCase):
         self.change("debt", kind="loan", name="Auto", opening=1000000, start="2026-01-01", **args)
         return next(reversed(self.data["debts"]))
 
+    def test_loan_statement_only_changes_wealth(self):
+        before = self.view()
+        self.change("account", name="Privatdarlehen", role="loan", balance=-1000000)
+        key = next(reversed(self.data["accounts"]))
+        for month in (10, 11, 12):
+            for purpose, cents in (("Gutschrift", 35000), ("Sollzinsen", -5000)):
+                self.change("booking", account=key, name="Bank", purpose=purpose,
+                            date=f"2026-{month}-01", cents=cents)
+        view = self.view()
+        self.assertEqual(self.data["accounts"][key]["balance"], -910000)
+        self.assertEqual([p["debt"] for p in view["wealth"]], [970000, 940000, 910000])
+        self.assertEqual(view["wealth"][-1], dict(month="2026-12", accounts=500000, reserves=50000,
+                                                debt=910000, net=-360000))
+        for field in ("balance", "allowance", "spending", "income", "forecast", "payday", "series",
+                      "monthlyReviews", "savingsBudget", "budgetOpening"):
+            self.assertEqual(view[field], before[field], field)
+        self.assertEqual([r["category"] for r in view["entries"]], ["Zinsen", "Gutschrift"] * 3)
+        self.assertFalse(any(r["household"] or r.get("incomeType") for r in view["entries"]))
+        self.assertFalse(view["debts"])
+        self.change("delete-booking", id=view["entries"][0]["id"])
+        self.assertEqual(self.view()["wealth"][-1]["debt"], 905000)
+        self.change("account", id=key, name="Kredit", role="loan", balance=-900000)
+        self.assertEqual([p["debt"] for p in self.view()["wealth"]], [970000, 940000, 900000])
+
+    def test_loan_account_cannot_hold_savings(self):
+        key = ledger.add_account(self.data, "Darlehen", "loan", -20000)
+        goal = dict(name="Rad", kind="goal", target=10000, due="2027-04-01")
+        with self.assertRaises(ValueError):
+            self.change("goal", **goal, account=key)
+        self.change("goal", **goal, account=self.savings)
+        with self.assertRaises(ValueError):
+            self.change("account", id=self.savings, name="Kredit", role="loan", balance=-20000)
+
+    def test_reference_to_loan_account_never_posts_a_second_repayment(self):
+        account = ledger.add_account(self.data, "Darlehen", "loan", -970000)
+        first = self.pay("2026-10-01")
+        before = self.view()
+        self.change("debt-link", id=account, booking=first, automatic=True, contains="Vertrag A")
+        view = self.view()
+        self.assertEqual(view["entries"][0]["debt"], account)
+        self.assertEqual(view["entries"][0]["category"], "Kreditrate")
+        for field in ("balance", "allowance", "wealth", "monthlyReviews"):
+            self.assertEqual(view[field], before[field], field)
+        for field in ("points", "events"):
+            self.assertEqual(view["forecast"][field], before["forecast"][field], field)
+        self.assertEqual(len(view["entries"]), 1)
+        self.assertFalse(view["debts"])
+        second = self.pay("2026-11-01")
+        self.assertTrue(self.view()["entries"][0]["autoDebt"])
+        with self.assertRaises(ValueError):
+            self.change("account", id=account, role="budget", name="Giro", balance=0)
+        self.change("stop-debt-rule", id=account)
+        self.assertEqual(self.data["entries"][second]["debt"], account)
+        self.pay("2026-12-01")
+        self.assertFalse(self.view()["entries"][0].get("debt"))
+        with self.assertRaises(ValueError):
+            self.change("debt-link", id=self.savings, booking=first)
+        classic = self.loan(booking=first, interest=5000)
+        self.assertEqual(self.view()["debts"][0]["remaining"], 970000)
+        self.change("debt-link", id=account, booking=first)
+        self.assertNotIn("interest", self.data["entries"][first])
+        self.assertEqual(self.view()["debts"][0]["remaining"], 1000000)
+        self.change("debt-link", id="", booking=second)
+        self.change("debt-link", id=classic, booking=first, interest=5000)
+        self.assertEqual(self.view()["wealth"][-1]["debt"], 1940000)
+        self.change("account", id=account, role="other", name="Geändert", balance=0)
+
+    def test_loan_account_and_classic_rule_conflict_needs_manual_choice(self):
+        account = ledger.add_account(self.data, "Darlehen", "loan", -500000)
+        self.loan(booking=self.pay("2026-10-01"), automatic=True, rateMilli=0)
+        self.change("debt-link", id=account, booking=self.pay("2026-11-01"), automatic=True)
+        self.pay("2026-12-01")
+        view = self.view()
+        self.assertTrue(view["entries"][0]["debtConflict"])
+        self.assertEqual(view["wealth"][-1]["debt"], 1465000)
+
     def test_annuity_and_manual_corrections(self):
         first = self.pay("2026-01-01")
         key = self.loan(booking=first, rateMilli=6000, automatic=True, contains="Vertrag A")

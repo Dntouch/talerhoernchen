@@ -158,3 +158,65 @@ class SuggestionTests(unittest.TestCase):
         self.assertFalse(ledger.overview(self.data, NOW, budget_offset=-1)["savingTips"])
         ledger.change(self.data, "saving-tips", dict(hide=False), NOW)
         self.assertFalse(ledger.overview(self.data, NOW)["tipsHidden"])
+
+    def test_pause_follows_only_one_series_and_ends_on_the_shown_date(self):
+        account = next(iter(self.data["accounts"]))
+        for month in (11, 12):
+            ledger.ingest(self.data, account, 220000, [
+                (f"2026-{month}-07", "WESTDEUTSCHER RUNDFUNK WDR", "", -1837, ""),
+            ])
+            anchor = next(reversed(self.data["entries"]))
+            self.data["entries"][anchor]["category"] = "Freizeit"
+        ledger.edit(self.data, anchor, dict(period="month"))
+        start = ledger.overview(self.data, NOW)
+        first, *others = self.tips()["recurring"]["items"]
+        self.assertEqual((first["id"], first["annual"]), (anchor, 22044))
+        end = "2027-01-27"
+        ledger.change(self.data, "tip-pause", dict(id=first["key"], until=end), NOW)
+        paused = ledger.overview(self.data, NOW)
+        self.assertEqual(self.tips()["recurring"]["items"], others)
+        for name in ("balance", "forecast", "allowance", "budgetHistory", "series", "costChanges"):
+            self.assertEqual(paused[name], start[name])
+
+        ledger.ingest(self.data, account, 220000, [
+            ("2027-01-07", "WESTDEUTSCHER RUNDFUNK WDR", "", -1837, ""),
+        ])
+        self.data["entries"][next(reversed(self.data["entries"]))]["category"] = "Freizeit"
+        before = ledger.overview(self.data, date(2027, 1, 26))
+        self.assertEqual(before["tipPauses"], {first["key"]: end})
+        self.assertFalse(any(t["kind"] == "recurring" for t in before["savingTips"]))
+        active = ledger.overview(self.data, date.fromisoformat(end))
+        self.assertEqual(active["tipPauses"], {})
+        self.assertEqual(next(t["items"] for t in active["savingTips"] if t["kind"] == "recurring"), [first])
+
+    def test_independent_pauses_and_early_resume_keep_the_global_setting(self):
+        tips = self.tips()
+        trend = tips["trend"]["key"]
+        rest = tips["leftover"]["key"]
+        ledger.change(self.data, "saving-tips", dict(hide=True, start="2026-12-01"), NOW)
+        ledger.change(self.data, "tip-pause", dict(id=trend, until="2027-03-27"), NOW)
+        ledger.change(self.data, "tip-pause", dict(id=rest, until="2027-06-27"), NOW)
+        self.assertEqual(set(self.tips()), {"recurring"})
+        ledger.change(self.data, "tip-pause", dict(id=trend, resume=True, previous="2027-03-27"), NOW)
+        self.assertEqual(self.tips()["trend"], tips["trend"])
+        state = ledger.overview(self.data, NOW)
+        self.assertTrue(state["tipsHidden"])
+        self.assertEqual(state["tipPauses"], {rest: "2027-06-27"})
+
+    def test_only_current_suggestions_and_finite_dates_are_accepted(self):
+        key = self.tips()["trend"]["key"]
+        for fields in (dict(id=key, until="9999-12-31"), dict(id=key, until=NOW.isoformat()),
+                       dict(id=key, until=None), dict(id="trend:Unbekannt", until="2027-01-27")):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                ledger.change(self.data, "tip-pause", fields, NOW)
+        self.assertNotIn("tipPauses", self.data)
+        ledger.change(self.data, "tip-pause", dict(id=key, until="2027-01-27"), NOW)
+        for fields in (dict(id=key, until="2027-06-27"), dict(id=key, resume=True, previous="2027-03-27")):
+            with self.assertRaises(ValueError):
+                ledger.change(self.data, "tip-pause", fields, NOW)
+        self.assertEqual(self.data["tipPauses"], {key: "2027-01-27"})
+        state = ledger.overview(self.data, date(2027, 1, 31))
+        self.assertEqual([opt["until"] for opt in state["tipPauseOptions"]],
+                         ["2027-02-28", "2027-04-30", "2027-07-31"])
+        self.assertFalse(state["tipPauses"])
+        self.assertNotIn("trend", [t["kind"] for t in state["savingTips"]])

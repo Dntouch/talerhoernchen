@@ -14,6 +14,7 @@ import {
   field,
   cash,
   roles,
+  loanNote,
   submit,
   btn,
   icon,
@@ -60,7 +61,7 @@ actions.csv = (target = '') => {
         ? h`<div><b>${selected.name}</b>${csvStatus(selected)}
       <small>Letzte Datei mit Buchungen vom ${long(selected.csv.first)} bis ${long(selected.csv.last)}</small></div>
       ${note('Der neue Zeitraum darf sich mit dem letzten überschneiden. Bereits erfasste Buchungen werden übersprungen.')}`
-        : h`<p>Wähle die Umsatzliste eines Giro- oder Tagesgeldkontos aus dem Webbanking deiner Bank.</p>`
+        : h`<p>Wähle die Umsatzliste eines Giro-, Tagesgeld- oder Kreditkontos aus dem Webbanking deiner Bank.</p>`
     }
     ${select('bank', 'Bank der Umsatzliste', bankOptions(), selected?.bank || 'dkb')}
     <label class="field">CSV-Datei
@@ -123,6 +124,7 @@ function preview(p) {
     </div>
     ${p.last && p.last.slice(0, 7) < monthMove(current(), -1) && note('Die letzte Buchung in dieser Datei ist vom ' + long(p.last) + '. Prüfe, ob der Export den gewünschten Zeitraum abdeckt.', 'amber')}
     ${!p.suffix && note('Die Datei enthält keine vollständige Konto-IBAN. Prüfe bitte das Zielkonto.', 'amber')}
+    ${p.linkIban && note('Beim Import wird dieses Kreditkonto mit der IBAN ·· ' + p.suffix + ' verbunden. Prüfe das Konto und mögliche Überschneidungen mit manuellen Buchungen. Danach werden neue Umsätze importiert.', 'amber')}
     ${p.added === 0 && note(canSave ? 'Alle gebuchten Umsätze sind bereits vorhanden.' : 'Es gibt keine gebuchten Umsätze. Vorgemerkte Zahlungen werden ausgelassen.')}
     ${
       canSave &&
@@ -135,6 +137,7 @@ function preview(p) {
     ${
       canSave &&
       h`<div class="stack">
+      <div id="loanHint" hidden>${note('Eine offene Restschuld hat im Kontosaldo ein Minuszeichen. ' + loanNote)}</div>
       ${select(
         'mode',
         'Kontostand nach dem Import',
@@ -170,7 +173,7 @@ function preview(p) {
     { once: true },
   )
   const f = form('csvReview', async (v) => {
-    if (!canSave || (!p.added && v.mode === 'keep')) return close()
+    if (!canSave || (!p.added && v.mode === 'keep' && !p.linkIban)) return close()
     const result = await api('csv-import', {
       token: p.token,
       month: ui.month,
@@ -203,13 +206,15 @@ function preview(p) {
   const normal = submitLabel.textContent
   const toggle = () => {
     const mode = f.elements.mode.value
+    $('#loanHint').hidden = (f.elements.role?.value || p.role) !== 'loan'
     $('#csvBalance').hidden = f.elements.balance.disabled = mode !== 'manual'
     const { body, warn } = previewCheck(p.checks[mode], mode, inputAmount(f.elements.balance))
     $('#csvCheck').innerHTML = body
-    submitLabel.textContent = !p.added && mode === 'keep' ? 'Fertig'
+    submitLabel.textContent = !p.added && mode === 'keep' ? (p.linkIban ? 'IBAN verbinden' : 'Fertig')
       : warn ? 'Trotzdem übernehmen' : p.added ? normal : 'Nur Saldo aktualisieren'
   }
   f.elements.mode.onchange = toggle
+  if (f.elements.role) f.elements.role.onchange = toggle
   f.elements.balance.oninput = toggle
   toggle()
 }

@@ -193,7 +193,13 @@ class Session:
             abort(409)
         selection = {}
         for account, role in fields["selected"].items():
-            if account not in self.status["accounts"] or role not in ledger.ROLES:
+            if account not in self.status["accounts"] or not isinstance(role, str):
+                raise ValueError("Ungültige Kontoauswahl.")
+            if role.startswith("loan:"):
+                ledger.unbound_loan(self.vault.data, role.removeprefix("loan:"), account)
+                if role in selection.values():
+                    raise ValueError("Bitte jede IBAN einem eigenen Kreditkonto zuordnen.")
+            elif role not in ledger.ROLES:
                 raise ValueError("Ungültige Kontoauswahl.")
             selection[account] = role
         if not selection:
@@ -223,9 +229,14 @@ class Session:
                             count = 0
                             imported = []
                             for iban, role, balance, rows, asof, received in payload:
-                                old = next(
-                                    (a for a in updated["accounts"].values() if a["iban"] == iban), None
-                                )
+                                if role.startswith("loan:"):
+                                    old = ledger.unbound_loan(updated, role.removeprefix("loan:"), iban)
+                                    if old.get("bank", connection.bank) != connection.bank:
+                                        raise ValueError("Das Bankprofil passt nicht zum Kreditkonto.")
+                                    old["iban"] = iban
+                                    role = "loan"
+                                else:
+                                    old = ledger.account_by_iban(updated, iban)
                                 name = (
                                     old["name"]
                                     if old

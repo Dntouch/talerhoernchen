@@ -2559,8 +2559,50 @@ input:invalid:focus {
   cursor: pointer;
   font-weight: 600;
 }
-.savingTip .textbtn + .textbtn {
-  margin-left: 14px;
+.tipActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+}
+.tipPause {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: .88rem;
+  gap: 5px;
+}
+.tipContract {
+  display: flex;
+  flex-direction: column;
+}
+.tipContract + .tipContract {
+  border-top: 1px solid var(--line);
+}
+.tipContract .row {
+  padding-bottom: 0;
+  gap: 8px;
+}
+.tipContract .row > b:last-of-type {
+  max-width: 40%;
+  text-align: right;
+  white-space: normal;
+}
+#pausedTips {
+  padding: 10px 14px;
+  background: #f3f6fa;
+  border-radius: 12px;
+}
+#pausedTips summary {
+  font-weight: 620;
+  cursor: pointer;
+  color: var(--sub);
+}
+#pausedTips .textbtn {
+  max-width: 40%;
+  text-align: right;
+}
+#tipPause > b {
+  overflow-wrap: anywhere;
 }
 .tipButton:hover,
 .summaryButton:not(.amber):is(:hover, [aria-expanded=true]) {

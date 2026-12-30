@@ -9,7 +9,43 @@ from cost_changes import PER_YEAR
 DISCRETIONARY = {"Freizeit", "Digitales", "Gastronomie", "Einkäufe"}
 
 
-def recurring(series, by_id, changes, today):
+def active_pauses(data, today):
+    """Dates are the first day a suggestion is eligible again."""
+    return {key: until for key, until in data.get("tipPauses", {}).items()
+            if until > today and (not key.startswith("recurring:") or key.removeprefix("recurring:") in data["series"])}
+
+
+def pause_options(current):
+    from ledger import shift
+
+    return [dict(months=n, until=shift(current, "month", n).isoformat()) for n in (1, 3, 6)]
+
+
+def change_pause(data, fields, current):
+    from ledger import overview
+
+    key = fields.get("id")
+    pauses = active_pauses(data, current.isoformat())
+    if fields.get("resume") is True:
+        if key not in pauses or fields.get("previous") != pauses[key]:
+            raise ValueError("Die Pause hat sich geändert. Bitte öffne die Sparvorschläge erneut.")
+        del pauses[key]
+    else:
+        until = fields.get("until")
+        if not any(option["until"] == until for option in pause_options(current)):
+            raise ValueError("Bitte wähle die Dauer der Pause erneut.")
+        # A new import or a concurrent change may have replaced the visible suggestions.
+        tips = overview(data, current)["savingTips"]
+        if not any(item["key"] == key for tip in tips for item in tip.get("items", [tip])):
+            raise ValueError("Dieser Vorschlag ist nicht mehr aktuell. Bitte öffne die Sparvorschläge erneut.")
+        pauses[key] = until
+    if pauses:
+        data["tipPauses"] = pauses
+    else:
+        data.pop("tipPauses", None)
+
+
+def recurring(series, by_id, changes, today, paused):
     """Show the actual annual cost, without assuming any subscription is unused."""
     pending = {c["anchor"] for c in changes}
     items = []
@@ -19,7 +55,9 @@ def recurring(series, by_id, changes, today):
                 or group["id"] in pending or group["count"] < 2 or group["due"] < today
                 or row["category"] not in ("Freizeit", "Digitales")):
             continue
-        items.append(dict(id=group["id"], annual=-row["cents"] * PER_YEAR[group["period"]]))
+        key = "recurring:" + group["id"]
+        if key not in paused:
+            items.append(dict(id=group["id"], key=key, annual=-row["cents"] * PER_YEAR[group["period"]]))
     return sorted(items, key=lambda a: a["annual"], reverse=True)[:3]
 
 
@@ -38,7 +76,7 @@ def recent_months(view, reviews):
     return months[::-1]
 
 
-def spending_trend(expenses, months):
+def spending_trend(expenses, months, paused):
     """Require a repeated rise across both recent months, not one exceptional bill."""
     if len(months) < 4:
         return None
@@ -58,7 +96,7 @@ def spending_trend(expenses, months):
                 break
     best = None
     for key, values in amounts.items():
-        if len(values) != 4:
+        if len(values) != 4 or "trend:" + key in paused:
             continue
         before = (values[0] + values[1] + 1) // 2
         after = (values[2] + values[3] + 1) // 2
@@ -71,7 +109,7 @@ def spending_trend(expenses, months):
     return best
 
 
-def leftover(view, months):
+def leftover(view, months, paused):
     """Unused category limits are historical headroom, not additional cash."""
     state = view["remainder"]
     period = view["activePeriod"]
@@ -85,7 +123,7 @@ def leftover(view, months):
 
     best = None
     for key, available in state["available"].items():
-        if key in state["rules"] or not available:
+        if key in state["rules"] or not available or "leftover:" + key in paused:
             continue
         rests = []
         for p in months[-3:]:
@@ -98,15 +136,15 @@ def leftover(view, months):
     return best
 
 
-def suggest(view, reviews, expenses, series, by_id, changes, today):
+def suggest(view, reviews, expenses, series, by_id, changes, today, paused):
     if view["budgetPeriod"]["offset"]:
         return []
     months = recent_months(view, reviews)
     result = []
-    if trend := spending_trend(expenses, months):
-        result.append(dict(kind="trend", **trend))
-    if items := recurring(series, by_id, changes, today):
+    if trend := spending_trend(expenses, months, paused):
+        result.append(dict(kind="trend", key="trend:" + trend["category"], **trend))
+    if items := recurring(series, by_id, changes, today, paused):
         result.append(dict(kind="recurring", items=items))
-    if not reviews[-1]["unchecked"] and (rest := leftover(view, months)):
-        result.append(dict(kind="leftover", **rest))
+    if not reviews[-1]["unchecked"] and (rest := leftover(view, months, paused)):
+        result.append(dict(kind="leftover", key="leftover:" + rest["category"], **rest))
     return result

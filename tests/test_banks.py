@@ -205,6 +205,38 @@ class Dialog(unittest.TestCase):
             self.assertEqual(len(session.vault.data["entries"]), 1)
             self.assertEqual(next(iter(session.vault.data["accounts"].values()))["balance"], 9000)
 
+    def test_existing_manual_loan_can_receive_a_bank_statement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            session = app.Session(Path(folder) / "test", False, 90)
+            data = ledger.empty()
+            giro = ledger.add_account(data, "Giro", "budget", 500000)
+            loan = ledger.add_account(data, "Privatdarlehen", "loan", -1000000)
+            session.vault.open("Nur ein lokales Beispiel", data)
+            session.pipe = Mock()
+            session.status = {"stage": "selection", "accounts": [ACCOUNT, "SECOND"]}
+            target = "loan:" + loan
+            with self.assertRaises(ValueError):
+                session.select({"selected": {ACCOUNT: "loan:" + giro}})
+            with self.assertRaises(ValueError):
+                session.select({"selected": {ACCOUNT: target, "SECOND": target}})
+            session.select({"selected": {ACCOUNT: target}})
+            session.pipe.send.assert_called_once_with({ACCOUNT: target})
+            self.assertFalse(session.vault.data["accounts"][loan]["iban"])
+
+            process = session.process = Mock()
+            process.is_alive.return_value = False
+            reader = Mock(__enter__=Mock(), __exit__=Mock(return_value=False))
+            day = NOW.isoformat()
+            rows = [(day, "Giro", "Rate", 35000, "1"), (day, "Bank", "Sollzinsen", -5000, "2")]
+            reader.recv.return_value = ("result", [(ACCOUNT, target, -970000, rows, day, day + "T12:00:00")])
+            session.monitor(process, reader, banks.resolve(dict(bank="ing")), None, None)
+            self.assertEqual(session.status, dict(stage="done", count=2))
+            self.assertEqual(session.vault.data["accounts"][loan]["iban"], ACCOUNT)
+            view = ledger.overview(session.vault.data, NOW)
+            self.assertEqual(len(view["accounts"]), 2)
+            self.assertEqual(view["balance"], 500000)
+            self.assertEqual(view["wealth"][-1]["debt"], 970000)
+
     def test_dialog_only_persists_opted_in_login(self):
         with tempfile.TemporaryDirectory() as folder:
             session = app.Session(Path(folder) / "test", False, 90)

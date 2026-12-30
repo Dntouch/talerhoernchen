@@ -21,6 +21,12 @@ BUY = '22.12.26;23.12.26;Gebucht;Haushalt;REWE Markt;"Brot; Äpfel\nund ""Käse"
 INCOME = "18.12.26;18.12.26;Gebucht;Musterbüro;Haushalt;Gehalt;Eingang;;1.800,00;;;\r\n"
 PENDING = ";;Vorgemerkt;Haushalt;Café;Karte;Ausgang;;-5,10;;;\r\n"
 ORIGINAL = (PREFIX + HEADER + BUY + INCOME + PENDING).encode("utf-8-sig")
+LOAN = (
+    f'Kreditkonto;{ACCOUNT}\nSaldo vom 27.12.2026;-9.700,00 EUR\n'
+    'Buchungstag;Buchungstext;Verwendungszweck;Betrag\n'
+    '24.12.2026;Gutschrift;Rate;350,00\n'
+    '24.12.2026;Sollzinsen;Abrechnung Dezember;-50,00\n'
+).encode()
 
 
 class CSVTests(unittest.TestCase):
@@ -226,6 +232,42 @@ class CSVTests(unittest.TestCase):
         self.data = p.confirm(dict(mode="file", name="Tagesgeld", role="reserve"))
         with self.assertRaises(ValueError):
             self.preview(target="new")
+
+    def test_loan_csv_can_link_manual_account_and_keep_identity(self):
+        ledger.change(self.data, "account", dict(name="Privatdarlehen", role="loan", balance=-1000000), NOW)
+        key = next(iter(self.data["accounts"]))
+        p = self.preview(LOAN, key)
+        self.assertTrue(p.summary()["linkIban"])
+        self.assertFalse(self.data["accounts"][key]["iban"])
+        self.assertFalse(self.data["entries"])
+        self.data = p.confirm(dict(mode="file"))
+        self.assertEqual(self.data["accounts"][key]["iban"], ACCOUNT)
+        self.assertEqual(self.data["accounts"][key]["balance"], -970000)
+        self.assertEqual(self.preview(LOAN).summary()["duplicates"], 2)
+        self.assertEqual(ledger.add_account(self.data, "Privatdarlehen", "loan", -970000, ACCOUNT), key)
+        self.assertEqual(len(self.data["accounts"]), 1)
+        other = ledger.add_account(self.data, "Anderes Darlehen", "loan", -500000)
+        with self.assertRaisesRegex(ValueError, "IBAN"):
+            self.preview(LOAN, other)
+        with self.assertRaisesRegex(ValueError, "IBAN"):
+            self.preview(LOAN.replace(ACCOUNT.encode(), b"DE" + b"1" * 20), key)
+
+    def test_loan_statement_does_not_turn_giro_instalment_into_transfer(self):
+        giro = ledger.add_account(self.data, "Giro", "budget", 500000, "GIRO")
+        rows = [("2026-12-24", "Bank", "Rate", -35000, "1", ACCOUNT)]
+        ledger.ingest(self.data, giro, 465000, rows, source="fints", asof="2026-12-27")
+        before = ledger.overview(self.data, NOW)
+        p = self.preview(LOAN)
+        self.assertEqual(p.summary()["role"], "loan")
+        self.assertEqual([r["category"] for r in p.summary()["sample"]], ["Gutschrift", "Zinsen"])
+        self.data = p.confirm(dict(mode="file", role="loan", name="Kredit"))
+        view = ledger.overview(self.data, NOW)
+        self.assertEqual(view["balance"], 465000)
+        self.assertEqual(view["wealth"][-1]["net"], 465000 - 970000)
+        self.assertEqual(view["monthlyReviews"][-1]["everyday"], 35000)
+        self.assertEqual(view["monthlyReviews"][-1]["transfers"], 0)
+        for field in ("allowance", "spending", "forecast", "income", "monthlyReviews"):
+            self.assertEqual(view[field], before[field], field)
 
     def test_follow_up_never_replaces_newer_balance_and_preserves_role(self):
         self.data = self.preview().confirm(dict(mode="file", name="Rücklagen", role="reserve"))

@@ -39,7 +39,7 @@ def summaries(data, rows, periods, checks):
                 amounts["transfers"] += amount
             elif row.get("goal") or peer in ("reserve", "child"):
                 amounts["saving"] -= amount
-            elif peer or row["category"] == "Umbuchung":
+            elif (peer and peer != "loan") or row["category"] == "Umbuchung":
                 amounts["transfers"] += amount
             elif amount > 0:
                 amounts["refunds" if row.get("incomeGroup") == "excluded" else "income"] += amount

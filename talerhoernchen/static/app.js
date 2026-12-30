@@ -39,12 +39,13 @@ import {
   render,
   periodName,
   roles,
+  loanNote,
   init,
 } from './core.js'
 import { setupFields, bindUnlock } from './security.js'
 import './overview.js'
 import './debts.js'
-import { balanceStatus } from './balances.js'
+import { balanceStatus, loanAccounts, loanRow } from './balances.js'
 import { checkStatus, previewCheck, reviewButton } from './reconciliation.js'
 import './bookings.js'
 import './savings.js'
@@ -136,7 +137,11 @@ pages.overviewError = () => {
 pages.settings = () => {
   $('#main').innerHTML = h`${title('Einstellungen', '', 'home')}<div class="grid two">
     <article>${header('Konten', btn('account', h`${icon('plus', 18)}Konto`, 'secondary'))}
-    ${d.accounts.map((a) => btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small>${balanceStatus(a, true)}</span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
+    ${d.accounts.map((a) => a.role === 'loan' ? loanRow(a) : btn('account', h`${dot('landmark', 'blue')}<span class="grow"><b>${a.name}</b><small>${roles.find((x) => x[0] === a.role)[1]} · ${a.iban || a.csv ? info.banks[a.bank || 'dkb'].name + (a.iban ? ' ·· ' + a.iban.slice(-4) : ' · CSV') : 'Manuell'}</small>${balanceStatus(a, true)}</span><b>${euro(a.balance)}</b>${icon('chevron-right', 17)}`, 'row', a.id))}
+    ${d.debts.filter((item) => item.kind === 'loan').map((item) => btn('debtDetails', h`
+      ${dot('landmark', 'orange')}<span class="grow"><b>${item.name}</b>
+        <small>Kredit · über Raten erfasst</small></span><b>${item.activity.some((v) => v.estimated) && 'ca. '}${euro(-item.remaining || 0)}</b>
+      ${icon('chevron-right', 17)}`, 'row', item.id))}
     ${!d.accounts.length && empty('Importiere deine erste CSV-Datei oder lege ein manuelles Konto an.')}
     ${btn('go', h`${icon('credit-card')} Vermögen & Kredite`, 'row', 'wealth')}
     ${btn('csv', h`${icon('file-up')} CSV importieren`, 'row')}
@@ -169,24 +174,39 @@ actions.account = (key) => {
   show(
     a ? 'Konto bearbeiten' : 'Manuelles Konto',
     h`<form id="account" class="stack">
-    ${field('name', 'Kontoname', a?.name || 'Girokonto', 'text', h`required maxlength="80"`)}
     ${select('role', 'Verwendung', roles, a?.role)}
+    ${field('name', 'Kontoname', a?.name || 'Girokonto', 'text', h`required maxlength="80"`)}
     ${a && h`<div>${balanceStatus(a)}${checkStatus(a)}${reviewButton(a)}</div>`}
     ${a?.csv && h`<div>${csvStatus(a)}</div>${btn('csv', h`${icon('file-up')} Neue CSV importieren`, 'secondary', a.id)}`}
     ${!a?.iban ? cash('balance', a ? 'Aktueller Saldo in €' : 'Startsaldo vor der ersten Buchung in €', a?.balance || 0, true) : !a.csv && note('Saldo ' + euro(a.balance) + (a.asof ? ' vom ' + long(a.asof) : ''))}
     ${a && !a.iban && check('verified', 'Saldo heute geprüft')}
-    ${note('Nur Haushaltskonten fließen in Budget und Kontoprognose ein.')}
+    <div id="accountHint"></div>
     ${submit('Konto speichern')}</form>`,
   )
-  form('account', async (v) => {
+  const f = form('account', async (v) => {
+    const balance = v.balance ? cents(v.balance) : 0
     await save('account', {
       ...v,
       id: key,
-      balance: v.balance ? cents(v.balance) : 0,
+      balance: !a && v.role === 'loan' ? -Math.abs(balance) : balance,
       verified: !!v.verified,
     })
     if (ui.setup) actions.step('3')
   })
+  const fields = f.elements
+  fields.role.onchange = () => {
+    const loan = fields.role.value === 'loan'
+    if (!a) {
+      if (['Girokonto', 'Privatdarlehen'].includes(fields.name.value))
+        fields.name.value = loan ? 'Privatdarlehen' : 'Girokonto'
+      fields.balance.parentElement.firstChild.textContent = loan
+        ? 'Restschuld vor der ersten Buchung in €' : 'Startsaldo vor der ersten Buchung in €'
+    }
+    $('#accountHint').innerHTML = note(loan
+      ? (a && !a.iban ? 'Trage die Restschuld als negativen Saldo ein. ' : '') + loanNote
+      : 'Nur Haushaltskonten fließen in Budget und Kontoprognose ein.')
+  }
+  fields.role.onchange()
 }
 function complete() {
   ui.setup = 0
@@ -376,8 +396,15 @@ function monitor(bankName) {
         return
       }
       if (state.stage === 'selection') {
+        const loans = loanAccounts()
+          .filter((a) => !a.iban && (!a.bank || info.banks[a.bank].name === bankName))
+          .map((a) => ['loan:' + a.id, 'Mit Kreditkonto verbinden · ' + a.name])
         $('#stage').innerHTML = h`<form class="stack" id="selectAccounts"><h3>Konten auswählen</h3>
-          ${state.accounts.map((iban) => select(iban, bankName + ' ·· ' + iban.slice(-4), [['', 'Nicht importieren'], ...roles], d.accounts.find((x) => x.iban === iban)?.role || ''))}
+          ${state.accounts.map((iban) => {
+            const existing = d.accounts.find((a) => a.iban === iban)
+            return select(iban, bankName + ' ·· ' + iban.slice(-4),
+              [['', 'Nicht importieren'], ...roles, ...(existing ? [] : loans)], existing?.role || '')
+          })}
           <small>Zeitraum je Konto bis zu ${info.days} Tage. Die Bank kann diesen Zeitraum begrenzen.</small>
           ${submit('Umsätze abrufen')}</form>`
         form('selectAccounts', async (v, f) => {

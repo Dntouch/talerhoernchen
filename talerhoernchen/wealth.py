@@ -14,19 +14,21 @@ def timeline(data, current, debts):
     changes = Counter()
     today = current.isoformat()
     first = today
+    # Loan statements carry signed bank balances. Debt totals show amounts owed.
+    groups = {"reserve": ("reserves", 1), "loan": ("debt", -1)}
     for account in accounts.values():
-        group = "reserves" if account["role"] == "reserve" else "accounts"
-        balances[group] += account["balance"]
+        group, sign = groups.get(account["role"], ("accounts", 1))
+        balances[group] += sign * account["balance"]
         first = min(first, account.get("asof") or today)
         for day, amount in account.get("balanceChanges", {}).items():
-            changes[day[:7], group] += amount
+            changes[day[:7], group] += sign * amount
     for row in data["entries"].values():
         account = accounts[row["account"]]
         if row.get("card") or row["date"] > min(today, account.get("asof") or today):
             continue
         first = min(first, row["date"])
-        group = "reserves" if account["role"] == "reserve" else "accounts"
-        changes[row["date"][:7], group] += row["cents"]
+        group, sign = groups.get(account["role"], ("accounts", 1))
+        changes[row["date"][:7], group] += sign * row["cents"]
     for debt in debts:
         first = min(first, debt["start"])
         balances["debt"] += debt["remaining"]
@@ -46,15 +48,22 @@ def timeline(data, current, debts):
     return results[::-1]
 
 
+def payment_targets(data):
+    """A loan account can receive payment references but has its own statement."""
+    accounts = {key: a for key, a in data["accounts"].items() if a["role"] == "loan"}
+    return data.get("debts", {}) | accounts
+
+
 def keep_matches(data, key):
     """A rule change must never undo payments that were already matched."""
-    if "rule" not in data["debts"][key]:
+    targets = payment_targets(data)
+    if "rule" not in targets[key]:
         return
     for row in data["entries"].values():
         if "debt" in row:
             continue
         probe = dict(row, household=data["accounts"][row["account"]]["role"] == "budget", category="")
-        annotate(data, probe)
+        annotate(targets, probe)
         if probe.get("debt") == key:
             row["debt"] = key
 
@@ -106,7 +115,7 @@ def change(data, action, fields, current):
         link(data, fields["booking"], key, fields)
     elif action == "stop-debt-rule":
         keep_matches(data, key)
-        debts[key].pop("rule", None)
+        payment_targets(data)[key].pop("rule", None)
     elif action == "card-purchase":
         debt = debts[key]
         account = debt["account"]
@@ -130,13 +139,15 @@ def link(data, booking, key, fields):
         row.update(debt="")
         row.pop("interest", None)
         return
-    debt = data["debts"][key]
+    debt = payment_targets(data).get(key)
+    if not debt:
+        raise ValueError("Bitte einen Kredit, ein Kreditkonto oder eine Kreditkarte auswählen.")
     if (row["cents"] >= 0 or row.get("card") or row.get("splits") or row.get("goal")
-            or row["date"] < debt["start"] or data["accounts"][row["account"]]["role"] != "budget"):
+            or row["date"] < debt.get("start", "") or data["accounts"][row["account"]]["role"] != "budget"):
         raise ValueError("Bitte eine einzelne Abbuchung ab dem Startdatum auswählen.")
-    if debt["kind"] == "card" and debt["account"] != row["account"]:
+    if debt.get("kind") == "card" and debt["account"] != row["account"]:
         raise ValueError("Die Abbuchung gehört zu einem anderen Abrechnungskonto.")
-    interest = fields.get("interest") if debt["kind"] == "loan" else None
+    interest = fields.get("interest") if debt.get("kind") == "loan" else None
     if interest is not None:
         interest = number(interest, 0, -row["cents"])
     if fields.get("automatic") is True:
@@ -146,6 +157,8 @@ def link(data, booking, key, fields):
         keep_matches(data, key)
         debt["rule"] = dict(account=row["account"], payee=row["name"], contains=text,
                             after=data["sequence"], since=row["date"])
+    if debt.get("role") == "loan" and "Kreditrate" not in data["categories"]:
+        data["categories"].append("Kreditrate")
     row["debt"] = key
     if interest is None:
         row.pop("interest", None)
@@ -153,18 +166,17 @@ def link(data, booking, key, fields):
         row["interest"] = interest
 
 
-def annotate(data, row):
+def annotate(targets, row):
     """Manual choices, including exclusions, win. Never guess between two contracts."""
     if row["cents"] >= 0 or not row["household"] or row.get("splits") or row.get("goal") or row.get("card"):
         return
-    debts = data.get("debts", {})
-    if not debts:
+    if not targets:
         return
     if "debt" not in row:
         hits = []
-        for key, debt in debts.items():
+        for key, debt in targets.items():
             rule = debt.get("rule")
-            if (rule and row["seq"] > rule["after"] and row["date"] >= max(debt["start"], rule["since"])
+            if (rule and row["seq"] > rule["after"] and row["date"] >= max(debt.get("start", ""), rule["since"])
                     and row["account"] == rule["account"] and normalize(rule["payee"]) == normalize(row["name"])
                     and normalize(rule["contains"]) in normalize(row["purpose"])):
                 hits.append(key)
@@ -174,7 +186,7 @@ def annotate(data, row):
         elif hits:
             row["debtConflict"] = True
     if row.get("debt"):
-        if debts[row["debt"]]["kind"] == "card":
+        if targets[row["debt"]].get("kind") == "card":
             row["category"] = "Umbuchung"
             row["settlement"] = True
         elif row["category"] in ("", "Umbuchung"):
@@ -193,7 +205,8 @@ def summary(data, rows, current):
     charged = set()
     for row in reversed(rows):
         key = row.get("debt") or row.get("card")
-        if not key or row["date"] > current.isoformat():
+        # A linked Giro debit never pays down a statement balance a second time.
+        if key not in debts or row["date"] > current.isoformat():
             continue
         debt = debts[key]
         interest = row.get("interest", 0)

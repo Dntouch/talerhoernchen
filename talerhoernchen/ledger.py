@@ -31,7 +31,7 @@ from merchants import (
 
 BERLIN = ZoneInfo("Europe/Berlin")
 PERIODS = ("week", "month", "quarter", "half", "year")
-ROLES = ("budget", "reserve", "child", "other")
+ROLES = ("budget", "reserve", "child", "other", "loan")
 ART = (
     "beach",
     "umbrella",
@@ -98,10 +98,28 @@ def checked_date(value):
     raise ValueError("Bitte ein gültiges Datum eingeben.")
 
 
+def account_by_iban(data, iban):
+    if iban:
+        return next((a for a in data["accounts"].values() if a["iban"] == iban), None)
+
+
+def unbound_loan(data, key, iban):
+    account = data["accounts"].get(key)
+    if (not account or account["role"] != "loan" or account["iban"]
+            or not iban or account_by_iban(data, iban)):
+        raise ValueError("Die IBAN lässt sich diesem Kreditkonto nicht zuordnen.")
+    return account
+
+
 def add_account(data, name, role, balance, iban=""):
     if role not in ROLES:
         raise ValueError("Unbekannte Kontorolle.")
-    key = hashlib.sha256(iban.encode()).hexdigest()[:20] if iban else uid()
+    # A loan first entered by hand keeps its original ID when linked to an IBAN.
+    existing = account_by_iban(data, iban)
+    if existing:
+        key = existing["id"]
+    else:
+        key = hashlib.sha256(iban.encode()).hexdigest()[:20] if iban else uid()
     check_role(data, key, role)
     account = data["accounts"].setdefault(key, {})
     account.update(id=key, name=label(name), role=role, balance=number(balance, -(10**12)), iban=iban)
@@ -134,9 +152,13 @@ def observe_balance(data, key, balance, source, asof, updated, pending=0, *, ope
 
 
 def check_role(data, key, role):
+    account = data["accounts"].get(key)
+    if account and account["role"] == "loan" and role != "loan":
+        if account.get("rule") or any(r.get("debt") == key for r in data["entries"].values()):
+            raise ValueError("Bitte zuerst die automatische Zuordnung und die verknüpften Kreditraten lösen.")
     if role != "budget" and any(d.get("account") == key for d in data.get("debts", {}).values()):
         raise ValueError("Dieses Konto wird zur Kreditkartenabrechnung verwendet.")
-    if role == "budget" and any(g["account"] == key for g in data["goals"].values()):
+    if role in ("budget", "loan") and any(g["account"] == key for g in data["goals"].values()):
         raise ValueError("Bitte zuerst unter Sparen ein anderes Zielkonto wählen.")
 
 
@@ -184,6 +206,8 @@ def ingest(data, account, balance, rows, *, source="", added=None, asof="", rece
             entries[key]["source"] = source
         if source == "csv" and len(details) > 1 and details[1]:
             entries[key]["salaryHint"] = True
+        if source == "csv" and len(details) > 2 and details[2]:
+            entries[key]["interestHint"] = True
         if watchlist.items and cents:
             watchlist.flag_new(entries[key], describe)
         if added is not None:
@@ -241,6 +265,7 @@ def series_for(data, rows, current, *, price_changes=None):
     for row in rows:
         if (
             not row["cents"]
+            or row.get("loanAccount")
             or row.get("splits") or row.get("card")
             or "series" in row
             or row.get("incomeGroup") in ("transfer", "excluded", "special")
@@ -417,6 +442,9 @@ def set_cancellation(data, fields, current):
 def merchant_lookup(data, own=None):
     if own is None:
         own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
+    # A payment to the lender remains a household expense even when both
+    # statements have been imported. A loan payout is still not income.
+    transfers = own - {a["iban"] for a in data["accounts"].values() if a["role"] == "loan"}
     rules = sorted(data["rules"].values(), key=lambda r: r["priority"], reverse=True)
 
     def describe(entry):
@@ -424,7 +452,8 @@ def merchant_lookup(data, own=None):
         if entry.get("prior"):
             eligible.extend(data["versions"][v] for v in entry["prior"].values())
             eligible.sort(key=lambda r: r["priority"], reverse=True)
-        return decorate(entry, eligible, own)
+        return decorate(entry, eligible, transfers if entry["cents"] < 0 else own,
+                        loan_account=data["accounts"][entry["account"]]["role"] == "loan")
 
     return describe
 
@@ -432,12 +461,13 @@ def merchant_lookup(data, own=None):
 def classified(data, current, *, price_changes=None):
     own = {a["iban"] for a in data["accounts"].values() if a["iban"]}
     describe = merchant_lookup(data, own)
+    targets = wealth.payment_targets(data)
     rows = []
     for entry in data["entries"].values():
         row = describe(entry)
         row.pop("prior", None)
         row["household"] = data["accounts"][entry["account"]]["role"] == "budget"
-        wealth.annotate(data, row)
+        wealth.annotate(targets, row)
         income.classify(row, own)
         # Only count the outgoing side of a transfer towards a goal.
         if row["household"] and row["cents"] < 0 and "goal" not in row and not row.get("splits") and not row.get("card") and not row.get("debt"):
@@ -502,6 +532,7 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
                     remindOn=(deadline - timedelta(days=reminder["leadDays"])).isoformat(),
                 )
     reviews = monthly_review.summaries(data, rows, result["budgetHistory"], checks)
+    pauses = saving_tips.active_pauses(data, current.isoformat())
     return dict(
         wealth=wealth.timeline(data, current, debts),
         debts=debts,
@@ -517,7 +548,9 @@ def overview(data, current=None, month=None, budget_offset=None, *, learning=Non
         accounts=list(data["accounts"].values()),
         reconciliations=checks,
         monthlyReviews=reviews,
-        savingTips=saving_tips.suggest(result, reviews, expenses, series, by_id, price_changes, current.isoformat()),
+        savingTips=saving_tips.suggest(result, reviews, expenses, series, by_id, price_changes, current.isoformat(), pauses),
+        tipPauses=pauses,
+        tipPauseOptions=saving_tips.pause_options(current),
         tipsHidden=data.get("hiddenTipsPeriod") == result["activePeriod"]["start"],
         costChanges=sorted(price_changes, key=lambda a: abs(a["annual"]), reverse=True),
         rules=list(data["rules"].values()),
@@ -541,6 +574,8 @@ def edit(data, key, change):
     if key not in data["entries"]:
         raise ValueError("Buchung nicht gefunden.")
     row = data["entries"][key]
+    if "period" in change and data["accounts"][row["account"]]["role"] == "loan":
+        raise ValueError("Bitte die Wiederholung der Rate auf dem Haushaltskonto einrichten.")
     if "oneOff" in change:
         if type(change["oneOff"]) is not bool:
             raise ValueError("Bitte die Kennzeichnung als Sonderausgabe prüfen.")
@@ -808,6 +843,8 @@ def change(data, action, fields, current):
         set_series_end(data, fields, current)
     elif action == "cancellation":
         set_cancellation(data, fields, current)
+    elif action == "tip-pause":
+        saving_tips.change_pause(data, fields, current)
     elif action == "saving-tips":
         if fields["hide"] is True:
             data["hiddenTipsPeriod"] = checked_date(fields["start"])

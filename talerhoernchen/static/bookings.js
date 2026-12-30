@@ -1,4 +1,5 @@
 import './reports.js'
+import { paymentTarget } from './debts.js'
 import { costChangeBanner } from './cost-changes.js'
 import { reminderBanner, reminderButton } from './cancellations.js'
 import { partsOf } from './splits.js'
@@ -29,6 +30,7 @@ import {
   euro,
   cents,
   field,
+  options,
   select,
   alphabetical,
   categoryOptions,
@@ -90,7 +92,7 @@ function booking(r, edit = 'bookingEdit') {
   return btn(
     edit,
     h`${logo(r)}<div class="grow"><b>${watchMark(r)}${r.shop}</b>
-    <small>${long(r.date)} · ${r.oneOff && 'Sonderausgabe · '}${r.card && 'Kartenkauf · '}${r.debt && d.debts.find((item) => item.id === r.debt).name + ' · '}${r.periodCost && periodName(r.period) + ' · '}${r.purpose || r.name}</small>${notePreview(r.note)}</div>
+    <small>${long(r.date)} · ${r.oneOff && 'Sonderausgabe · '}${r.card && 'Kartenkauf · '}${r.debt && paymentTarget(r.debt).name + ' · '}${r.periodCost && periodName(r.period) + ' · '}${r.purpose || r.name}</small>${notePreview(r.note)}</div>
     ${r.status === 'confirmed' && icon('repeat-2', 17)}
     <span class="tag ${r.goal ? 'blue' : !r.category ? 'orange' : color(r.category)}">${r.parts ? r.parts.length + ' Teile' : r.goal ? 'Sparrate' : r.incomeType && r.incomeType !== 'other' && r.category === 'Einkommen' ? d.income.types[r.incomeType] : r.category || 'Zuordnen'}</span>
     <b class="amountText ${r.cents > 0 ? 'plus' : ''}">${euro(r.cents)}</b>${icon(edit === 'editMatch' ? 'pencil' : 'chevron-right', 16)}`,
@@ -190,7 +192,7 @@ pages.entries = () => {
         ],
         filter,
       )}
-      ${select('category', '', [['', 'Alle Kategorien'], ...categoryOptions()], category)}
+      ${select('category', '', [['', 'Alle Kategorien'], ...(d.accounts.some((a) => a.role === 'loan') ? loanCategories() : categoryOptions())], category)}
     </div>
     ${range === 'payday' && paydayRange()}
     ${range === 'custom' && h`<div id="bookingDates" class="line" role="group" aria-label="Buchungszeitraum">
@@ -221,6 +223,7 @@ pages.entries = () => {
         (bucket && r.bucket !== bucket)
       )
         return false
+      if (r.loanAccount && ['income', 'expense'].includes(filter)) return false
       if (filter === 'open' && (r.parts || r.category || r.goal || !r.household || r.cents >= 0)) return false
       if (filter === 'fixed' && !isFixedExpense(r)) return false
       if (filter === 'oneOff' && !r.oneOff) return false
@@ -398,21 +401,21 @@ function bindOneOff(f) {
   update()
 }
 
-actions.newBooking = () => {
+const loanCategories = () => alphabetical(new Set([...d.categories, 'Gutschrift', 'Zinsen', 'Belastung']))
+
+actions.newBooking = (key) => {
   const manual = d.accounts.filter((a) => !a.iban)
   if (!manual.length) return actions.account('')
+  const defaultAccount = manual.find((a) => a.role !== 'loan') || manual[0]
   show(
     'Buchung erfassen',
     h`<form id="new" class="stack">
-    ${select('account', 'Konto', namedOptions(manual), manual[0].id)}
+    ${select('account', 'Konto', namedOptions(manual), key || defaultAccount.id)}
     ${field('name', 'Zahlungspartner', '', 'text', h`required maxlength="200"`)}
     ${field('purpose', 'Verwendungszweck')}
-    <div class="pair">${select('direction', 'Art', [
-      ['out', 'Ausgabe'],
-      ['in', 'Einnahme'],
-    ])}${cash('amount', 'Betrag in €')}</div>
+    <div class="pair">${select('direction', 'Art', [])}${cash('amount', 'Betrag in €')}</div>
     ${field('date', 'Buchungstag', d.today, 'date', h`required max="${d.today}"`)}
-    ${select('category', 'Kategorie', [['', 'Automatisch erkennen'], ...categoryOptions()])}
+    ${select('category', 'Kategorie', [])}
     ${assignments()}
     ${oneOffField()}
     ${submit('Buchung speichern')}</form>`,
@@ -420,8 +423,16 @@ actions.newBooking = () => {
   const f = form('new', async (v) => {
     const previous = d.sequence
     await save('booking', { ...v, oneOff: !!v.oneOff, cents: cents(v.amount) * (v.direction === 'in' ? 1 : -1) }, '')
+    if (key && key === v.account) actions.loanDetails(key)
     announceBookings(previous, 'Buchung erfasst')
   })
+  const { account, direction, category } = f.elements
+  account.onchange = () => {
+    const loan = manual.find((a) => a.id === account.value).role === 'loan'
+    direction.innerHTML = options([['out', loan ? 'Belastung' : 'Ausgabe'], ['in', loan ? 'Gutschrift' : 'Einnahme']], direction.value).join('')
+    category.innerHTML = options([['', 'Automatisch erkennen'], ...(loan ? loanCategories() : categoryOptions())], category.value).join('')
+  }
+  account.onchange()
   bindAssignments(f)
   bindOneOff(f)
 }
@@ -436,7 +447,7 @@ export function editBooking(id, saveEdit) {
   const choices = [
     ['*', 'Automatisch' + (!r.manual && r.category ? ' · ' + r.category : '')],
     ['', 'Ohne Kategorie'],
-    ...categoryOptions(),
+    ...(r.loanAccount ? loanCategories() : categoryOptions()),
     ['+', 'Neue Kategorie …'],
   ]
   show(
@@ -447,7 +458,7 @@ export function editBooking(id, saveEdit) {
     ${watchFields(r)}
     ${r.debtConflict && note('Mehrere Kredite passen zu dieser Abbuchung. Bitte einzeln zuordnen.', 'amber')}
     ${r.cents < 0 && r.household && !r.goal && !r.parts && !r.card &&
-      btn('debtPayment', h`${icon('credit-card', 17)} ${r.debt ? 'Zugeordnet · ' + d.debts.find((item) => item.id === r.debt).name : 'Kredit oder Karte zuordnen'}`, 'textbtn', id)}
+      btn('debtPayment', h`${icon('credit-card', 17)} ${r.debt ? 'Zugeordnet · ' + paymentTarget(r.debt).name : 'Kredit oder Karte zuordnen'}`, 'textbtn', id)}
     ${r.card && note('Kartenkauf · ' + d.debts.find((item) => item.id === r.card).name)}
     ${r.incomeProposal > 0 && btn('bonusReview', h`${icon('gift', 17)} Mögliche Sonderzahlung · ${euro(r.incomeProposal)} prüfen`, 'alert', id)}
     ${r.cents < 0 && r.household && !recurring && !r.goal && !r.debt && (r.parts || r.category !== 'Umbuchung') && h`<div>
@@ -468,7 +479,7 @@ export function editBooking(id, saveEdit) {
     ${r.incomeType && h`<small>Die Art des Eingangs gilt nur für diese Buchung. Sonderzahlungen und Erstattungen bleiben außerhalb der monatlichen Planung.</small>`}
     ${btn(r.rule ? 'merchantRule' : 'merchant', h`${icon('store', 17)}Logo und Händlerregel bearbeiten`, 'textbtn', r.rule || r.shop)}
     ${canSave && select('goal', 'Einem Sparziel zuweisen', [['*', 'Automatisch' + (r.goal ? ' · ' + d.goals.find((g) => g.id === r.goal)?.name : '')], ['', 'Keine Sparrate'], ...namedOptions(d.goals)], r.goal ?? '*')}
-    ${!r.parts && !r.card && !r.settlement && select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
+    ${!r.loanAccount && !r.parts && !r.card && !r.settlement && select('period', 'Wiederholung', [['', 'Unverändert'], ...periods, ['no', 'Keine Wiederholung']], recurring ? r.period : '')}
     ${series && note((recurring ? 'Bestätigt' : 'Vorschlag') + ' · ' + periodName(series.period) + ' · ' + series.count + ' passende Buchungen. ' + seriesDates(series))}
     ${series?.endDate && r.household && btn('seriesEnd', 'Serienende ändern', 'textbtn', series.id)}
     ${(r.oneOff || (r.cents < 0 && r.household && !recurring && !r.goal && !r.card && !r.settlement && !r.costKey && !r.monthlyCost)) && oneOffField(r)}

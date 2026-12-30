@@ -52,9 +52,9 @@ def save_goal(data, fields, current):
     target = number(fields.get("target", 0), 0 if kind == "plan" else 1)
     account = fields.get("account", "")
     if account not in ("", "external") and (
-        account not in data["accounts"] or data["accounts"][account]["role"] == "budget"
+        account not in data["accounts"] or data["accounts"][account]["role"] in ("budget", "loan")
     ):
-        raise ValueError("Bitte ein Zielkonto außerhalb des Haushaltsbudgets wählen.")
+        raise ValueError("Bitte ein Rücklagenkonto, Kinderkonto oder beobachtetes Konto wählen.")
     match = label(fields.get("match", ""), 120, optional=True)
     if match and not normalize(match):
         raise ValueError("Bitte einen Suchbegriff mit Buchstaben oder Zahlen eingeben.")

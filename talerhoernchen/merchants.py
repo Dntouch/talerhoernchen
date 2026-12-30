@@ -906,12 +906,21 @@ def assignment_only(rule):
     return rule.get("assignmentOnly") or rule.get("categoryOnly")
 
 
-def decorate(row, rules, own_ibans):
+def interest_label(text):
+    return bool(re.search(r"\b(?:soll|darlehens|kredit|belastungs)?zins(?:en|belastung|abschluss)?\b", normalize(text)))
+
+
+def decorate(row, rules, own_ibans, *, loan_account=False):
     item = row.copy()
     shop, logo, category = automatic(item["name"], item["purpose"], item["cents"])
     detected_shop = shop
     processor_fallback = logo == "paypal" and shop != LOGOS["paypal"]["name"]
-    if item.get("peer") in own_ibans:
+    if loan_account:
+        item["loanAccount"] = True
+        category = "Gutschrift" if item["cents"] > 0 else "Belastung" if item["cents"] < 0 else ""
+        if item["cents"] < 0 and (item.get("interestHint") or interest_label(item["name"] + " " + item["purpose"])):
+            category = "Zinsen"
+    elif item.get("peer") in own_ibans:
         category = "Umbuchung"
     merchant_found = category_found = False
     for rule in rules:
